@@ -1,0 +1,16 @@
+.containers/
+.idea/
+quiz.db
+quiz.db-shm/
+quiz.db-wal/
+bin
+bin\\*
+obj
+obj\\*
+appsettings.Development.json
+Migrations
+
+# Docker SQLite data
+data/*.db
+data/*.db-shm
+data/*.db-wal
