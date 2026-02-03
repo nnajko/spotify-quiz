@@ -48,7 +48,7 @@ internal sealed class GetQuizQueryHandler(
             })
             .FirstOrDefaultAsync(cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        
+
         return quiz ?? Result.Failure<QuizDto>(QuizErrors.NotFound);
     }
 }

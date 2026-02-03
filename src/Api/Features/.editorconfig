@@ -1,0 +1,3 @@
+# Carter requires ICarterModule implementations to be public for assembly scanning
+[*.cs]
+dotnet_diagnostic.CA1515.severity = none

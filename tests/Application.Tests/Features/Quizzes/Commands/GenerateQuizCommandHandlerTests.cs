@@ -43,7 +43,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
             Year = 2020
         };
         _context.Songs.Add(song);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new GenerateQuizCommand
         {
@@ -51,7 +51,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -71,7 +71,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
             Year = 2020
         };
         _context.Songs.Add(existingSong);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new GenerateQuizCommand
         {
@@ -79,7 +79,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -107,7 +107,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
             Year = 2021
         };
         _context.Songs.AddRange(song1, song2);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>())
             .Returns("job-key-123");
@@ -118,12 +118,12 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.Identifier.Should().Be("job-key-123");
-        await _jobTrigger.Received(1).TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>());
+        await _jobTrigger.Received(1).TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>()).ConfigureAwait(false);
     }
 
     public void Dispose()

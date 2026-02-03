@@ -32,9 +32,9 @@ internal sealed class UpdateQuestionCommandHandler(
         }
 
         var entry = context.Questions.Entry(question);
-        entry.CurrentValues.SetValues(new 
-        { 
-            SongQuestion = command.Question, 
+        entry.CurrentValues.SetValues(new
+        {
+            SongQuestion = command.Question,
             SongAnswer = command.Answer
         });
 

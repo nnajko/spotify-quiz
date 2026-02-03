@@ -31,7 +31,7 @@ internal sealed class DeleteQuizCommandHandler(
 
         // Clear sections association (but don't delete sections themselves)
         quiz.Sections.Clear();
-        
+
         context.Quizzes.Remove(quiz);
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

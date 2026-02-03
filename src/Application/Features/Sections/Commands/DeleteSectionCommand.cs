@@ -31,7 +31,7 @@ internal sealed class DeleteSectionCommandHandler(
 
         // Remove all questions from the section first
         section.Questions.Clear();
-        
+
         context.Sections.Remove(section);
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

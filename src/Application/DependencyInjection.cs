@@ -13,9 +13,9 @@ public static class ApplicationServiceRegistration
     {
         var assembly = typeof(ApplicationServiceRegistration).Assembly;
         builder.Services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
-        
+
         builder.Services.AddDomainEventsFromAssembly(assembly);
-        
+
         builder.Services.AddMessagingFromAssembly(assembly);
     }
 }

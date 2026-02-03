@@ -81,9 +81,14 @@ docker-compose up -d
 
 ```
 src/
-├── Api/              # Web API layer (endpoints, contracts, middleware)
-│   ├── Endpoints/    # Carter modules organized by feature
-│   ├── Contracts/    # Request/Response DTOs
+├── Api/              # Web API layer (vertical slice endpoints)
+│   ├── Features/     # Carter modules with inline Request DTOs
+│   │   ├── Questions/    # CreateQuestionEndpoint, GetQuestionEndpoint, etc.
+│   │   ├── Quizzes/      # GenerateQuizEndpoint, GetQuizEndpoint, etc.
+│   │   ├── Sections/     # CreateSectionEndpoint, AddQuestionToSectionEndpoint, etc.
+│   │   ├── Songs/        # CreateSongEndpoint, GetSongEndpoint, etc.
+│   │   └── Users/        # CreateUserEndpoint, LoginEndpoint, ChangePasswordEndpoint, etc.
+│   ├── Common/       # Shared constants (Tags)
 │   └── Services/     # API-level services (CurrentUser, etc.)
 ├── Application/      # Application layer (CQRS handlers, services)
 │   ├── Features/     # Commands, Queries, Events by domain
@@ -154,27 +159,27 @@ using SharedKernel;
 
 ### CQRS Pattern
 
-**Commands** (write operations):
+**Commands** (write operations - return DTOs, not domain entities):
 ```csharp
-public sealed record CreateUserCommand : ICommand<User>
+public sealed record CreateUserCommand : ICommand<UserDto>
 {
     public required string Email { get; init; }
 }
 
 internal sealed class CreateUserCommandHandler(
     IApplicationDbContext context
-) : ICommandHandler<CreateUserCommand, User>
+) : ICommandHandler<CreateUserCommand, UserDto>
 {
-    public async Task<Result<User>> Handle(CreateUserCommand command, CancellationToken cancellationToken = default)
+    public async Task<Result<UserDto>> Handle(CreateUserCommand command, CancellationToken cancellationToken = default)
     {
         // Implementation
     }
 }
 ```
 
-**Queries** (read operations):
+**Queries** (read operations - return DTOs):
 ```csharp
-public sealed record GetUserQuery : IQuery<User>
+public sealed record GetUserQuery : IQuery<UserDto>
 {
     public required Guid Id { get; init; }
 }
@@ -196,6 +201,63 @@ return result.IsFailure
 
 ### Endpoints (Carter)
 
+Endpoints follow a vertical slice pattern with inline Request DTOs:
+
+```csharp
+using Api.Common.Constants;
+using Application.Abstractions.Messaging;
+using Application.Common.DTOs;
+using Application.Features.Users.Commands;
+using Carter;
+using SharedKernel;
+
+namespace Api.Features.Users;
+
+// Inline Request DTO (no separate Contracts folder)
+public sealed class CreateUserRequest
+{
+    public required string Email { get; init; }
+    public required string FirstName { get; init; }
+    public required string LastName { get; init; }
+    public required string Password { get; init; }
+}
+
+public sealed class CreateUserEndpoint : ICarterModule
+{
+    public const string ModuleName = "CreateUser";
+
+    public void AddRoutes(IEndpointRouteBuilder app)
+    {
+        app.MapPost("api/users",
+                async (
+                    CreateUserRequest request,
+                    ICommandHandler<CreateUserCommand, UserDto> commandHandler
+                ) =>
+                {
+                    var command = new CreateUserCommand
+                    {
+                        Email = request.Email,
+                        FirstName = request.FirstName,
+                        LastName = request.LastName,
+                        Password = request.Password
+                    };
+
+                    var result = await commandHandler.Handle(command).ConfigureAwait(false);
+
+                    return result.IsFailure
+                        ? Results.BadRequest(result.ApplicationError)
+                        : Results.Ok(result.Value);
+                })
+            .WithTags(Tags.Users)
+            .Produces<UserDto>()
+            .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
+            .WithName(ModuleName);
+    }
+}
+```
+
+Simple GET endpoint (no inline Request needed):
+
 ```csharp
 public sealed class GetUserEndpoint : ICarterModule
 {
@@ -203,7 +265,7 @@ public sealed class GetUserEndpoint : ICarterModule
 
     public void AddRoutes(IEndpointRouteBuilder app)
     {
-        app.MapGet("api/users/{id}", async (Guid id, IQueryHandler<GetUserQuery, User> handler) =>
+        app.MapGet("api/users/{id}", async (Guid id, IQueryHandler<GetUserQuery, UserDto> handler) =>
             {
                 var result = await handler.Handle(new GetUserQuery { Id = id }).ConfigureAwait(false);
                 return result.IsFailure

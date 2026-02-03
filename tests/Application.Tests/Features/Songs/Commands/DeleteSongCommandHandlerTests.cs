@@ -33,7 +33,7 @@ public sealed class DeleteSongCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -53,7 +53,7 @@ public sealed class DeleteSongCommandHandlerTests : IDisposable
             Year = 2020
         };
         _context.Songs.Add(song);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var question = new Question
         {
@@ -62,7 +62,7 @@ public sealed class DeleteSongCommandHandlerTests : IDisposable
             SongAnswer = "Test answer"
         };
         _context.Questions.Add(question);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new DeleteSongCommand
         {
@@ -70,7 +70,7 @@ public sealed class DeleteSongCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -90,7 +90,7 @@ public sealed class DeleteSongCommandHandlerTests : IDisposable
             Year = 2020
         };
         _context.Songs.Add(song);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new DeleteSongCommand
         {
@@ -98,7 +98,7 @@ public sealed class DeleteSongCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();

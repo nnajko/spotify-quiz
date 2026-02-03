@@ -29,7 +29,7 @@ internal sealed class GetSongsQueryHandler(
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        
+
         return songs;
     }
 }

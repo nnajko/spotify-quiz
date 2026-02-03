@@ -15,7 +15,7 @@ public sealed record GetUserQuery : IQuery<UserDto>
 }
 
 internal sealed class GetUserQueryHandler(
-    IApplicationDbContext context   
+    IApplicationDbContext context
 ) : IQueryHandler<GetUserQuery, UserDto>
 {
     public async Task<Result<UserDto>> Handle(GetUserQuery query, CancellationToken cancellationToken = default)

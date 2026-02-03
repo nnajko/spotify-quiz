@@ -8,7 +8,7 @@ public sealed class RefreshToken : BaseEntity
     public required Guid UserId { get; init; }
     public required DateTimeOffset ExpiresOnUtc { get; set; }
     public User? User { get; init; }
-    
+
     public void Refresh(string newToken, DateTimeOffset expiresOnUtc)
     {
         Token = newToken;

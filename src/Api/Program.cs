@@ -4,11 +4,9 @@ using System.Text.Json.Serialization;
 using Api.Infrastructure;
 using Api.Services;
 
-using Infrastructure.Options;
-
 using Application;
-using Application.Common.Interfaces;
 using Application.Behaviors;
+using Application.Common.Interfaces;
 
 using Carter;
 
@@ -16,6 +14,7 @@ using FluentValidation;
 
 using Infrastructure;
 using Infrastructure.Infrastructure;
+using Infrastructure.Options;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 

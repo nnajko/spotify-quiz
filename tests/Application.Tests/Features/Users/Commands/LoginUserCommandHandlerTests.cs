@@ -42,7 +42,7 @@ public sealed class LoginUserCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -61,7 +61,7 @@ public sealed class LoginUserCommandHandlerTests : IDisposable
             PasswordHash = "correct-hash"
         };
         _context.Users.Add(user);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         _passwordHasher.Verify("wrong-password", "correct-hash").Returns(false);
 
@@ -72,7 +72,7 @@ public sealed class LoginUserCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -91,7 +91,7 @@ public sealed class LoginUserCommandHandlerTests : IDisposable
             PasswordHash = "correct-hash"
         };
         _context.Users.Add(user);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         _passwordHasher.Verify("correct-password", "correct-hash").Returns(true);
         _tokenProvider.Create(Arg.Any<User>()).Returns(Result.Success("access-token"));
@@ -104,7 +104,7 @@ public sealed class LoginUserCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -124,7 +124,7 @@ public sealed class LoginUserCommandHandlerTests : IDisposable
             PasswordHash = "correct-hash"
         };
         _context.Users.Add(user);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         _passwordHasher.Verify("correct-password", "correct-hash").Returns(true);
         _tokenProvider.Create(Arg.Any<User>()).Returns(Result.Success("access-token"));
@@ -137,7 +137,7 @@ public sealed class LoginUserCommandHandlerTests : IDisposable
         };
 
         // Act
-        await _handler.Handle(command);
+        await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         var refreshToken = _context.RefreshTokens.FirstOrDefault(r => r.UserId == user.Id);

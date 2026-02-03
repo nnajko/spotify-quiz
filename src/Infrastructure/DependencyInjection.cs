@@ -1,6 +1,6 @@
 using Application.Abstractions.Interfaces;
-using Application.Common.Interfaces;
 using Application.Behaviors;
+using Application.Common.Interfaces;
 
 using FluentValidation;
 
@@ -68,7 +68,7 @@ public static class InfrastructureServiceRegistration
         builder.Services
             .ConfigureOptions<QuartzConfiguration>()
             .AddQuartz();
-        
+
         builder.Services.AddQuartzHostedService(options =>
         {
             options.WaitForJobsToComplete = true;

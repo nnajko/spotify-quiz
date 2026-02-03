@@ -49,7 +49,7 @@ internal sealed class LoginUserWithRefreshTokenCommandHandler(
         refreshToken.Refresh(refreshTokenResult.Value, DateTimeOffset.UtcNow.AddDays(7));
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        
+
         return new Token(accessTokenResult.Value, refreshTokenResult.Value);
     }
 }

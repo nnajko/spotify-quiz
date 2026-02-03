@@ -38,7 +38,7 @@ internal sealed class GenerateQuizCommandHandler(
         var quizId = Guid.NewGuid();
 
         var jobKey = await jobTrigger.TriggerGenerateQuizJob(quizId, songs).ConfigureAwait(false);
-        
+
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return new JobInstance
         {

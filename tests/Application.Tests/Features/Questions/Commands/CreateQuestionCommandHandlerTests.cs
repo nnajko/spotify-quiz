@@ -35,7 +35,7 @@ public sealed class CreateQuestionCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -55,7 +55,7 @@ public sealed class CreateQuestionCommandHandlerTests : IDisposable
             Year = 2020
         };
         _context.Songs.Add(song);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new CreateQuestionCommand
         {
@@ -65,13 +65,13 @@ public sealed class CreateQuestionCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().NotBeNull();
-        result.Value.SongQuestion.Should().Be(command.Question);
-        result.Value.SongAnswer.Should().Be(command.Answer);
+        result.Value.Question.Should().Be(command.Question);
+        result.Value.Answer.Should().Be(command.Answer);
         result.Value.SongId.Should().Be(song.Id);
 
         // Verify question was persisted

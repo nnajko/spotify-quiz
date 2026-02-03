@@ -1,5 +1,6 @@
 using Application.Abstractions.Interfaces;
 using Application.Abstractions.Messaging;
+using Application.Common.DTOs;
 using Application.Common.Interfaces;
 
 using Domain.Entities;
@@ -11,7 +12,7 @@ using SharedKernel.Errors;
 
 namespace Application.Features.Songs.Commands;
 
-public sealed record CreateSongCommand : ICommand<Song>
+public sealed record CreateSongCommand : ICommand<SongDto>
 {
     public required string Identifier { get; init; }
 }
@@ -19,9 +20,9 @@ public sealed record CreateSongCommand : ICommand<Song>
 internal sealed class CreateSongCommandHandler(
     IApplicationDbContext context,
     ISpotifyApiService spotifyApiService
-) : ICommandHandler<CreateSongCommand, Song>
+) : ICommandHandler<CreateSongCommand, SongDto>
 {
-    public async Task<Result<Song>> Handle(CreateSongCommand command,
+    public async Task<Result<SongDto>> Handle(CreateSongCommand command,
         CancellationToken cancellationToken = default)
     {
         var existing = await context.Songs.AsNoTracking()
@@ -29,13 +30,13 @@ internal sealed class CreateSongCommandHandler(
 
         if (existing)
         {
-            return Result.Failure<Song>(SongErrors.AlreadyExists);
+            return Result.Failure<SongDto>(SongErrors.AlreadyExists);
         }
 
         var spotifyTrack = await spotifyApiService.GetTrackAsync(command.Identifier).ConfigureAwait(false);
         if (spotifyTrack.IsFailure)
         {
-            return Result.Failure<Song>(SpotifyErrors.TrackNotFound);
+            return Result.Failure<SongDto>(SpotifyErrors.TrackNotFound);
         }
 
         var song = new Song
@@ -51,6 +52,14 @@ internal sealed class CreateSongCommandHandler(
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        return song;
+        return new SongDto
+        {
+            Id = song.Id,
+            Identifier = song.Identifier,
+            Title = song.Title,
+            Artist = song.Artist,
+            Album = song.Album,
+            Year = song.Year
+        };
     }
 }

@@ -34,7 +34,7 @@ internal sealed class GetSectionsQueryHandler(
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        
+
         return sections;
     }
 }

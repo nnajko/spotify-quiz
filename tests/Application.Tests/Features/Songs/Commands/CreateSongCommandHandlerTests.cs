@@ -43,12 +43,12 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
             Album = "Existing Album",
             Year = 2020
         });
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new CreateSongCommand { Identifier = existingIdentifier };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -66,7 +66,7 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
             .Returns(Result.Failure<Track>(SpotifyErrors.TrackNotFound));
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -92,7 +92,7 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
             .Returns(Result.Success(track));
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();

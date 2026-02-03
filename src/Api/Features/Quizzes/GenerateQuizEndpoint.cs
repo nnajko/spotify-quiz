@@ -1,0 +1,53 @@
+using Api.Common.Constants;
+
+using Application.Abstractions.Messaging;
+using Application.Common.Models;
+using Application.Features.Quizzes.Commands;
+
+using Carter;
+
+using SharedKernel;
+
+namespace Api.Features.Quizzes;
+
+public sealed class GenerateQuizRequest
+{
+    public required IReadOnlyList<Guid> SongIds { get; init; }
+}
+
+public sealed class JobResponse
+{
+    public required string Identifier { get; init; }
+}
+
+public sealed class GenerateQuizEndpoint : ICarterModule
+{
+    public const string ModuleName = "CreateQuiz";
+
+    public void AddRoutes(IEndpointRouteBuilder app)
+    {
+        app.MapPost("api/quizzes/generate", async (
+                GenerateQuizRequest request,
+                ICommandHandler<GenerateQuizCommand, JobInstance> commandHandler) =>
+            {
+                var command = new GenerateQuizCommand
+                {
+                    SongIds = request.SongIds
+                };
+
+                var result = await commandHandler.Handle(command, CancellationToken.None).ConfigureAwait(false);
+                return result.IsFailure
+                    ? Results.BadRequest(result.ApplicationError)
+                    : Results.Ok(new JobResponse
+                    {
+                        Identifier = result.Value.Identifier
+                    });
+            })
+            .WithTags(Tags.Quizzes)
+            .Produces<JobResponse>()
+            .Produces<ApplicationError>(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .RequireAuthorization()
+            .WithName(ModuleName);
+    }
+}

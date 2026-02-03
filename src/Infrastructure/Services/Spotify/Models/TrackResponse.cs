@@ -5,30 +5,38 @@ namespace Infrastructure.Services.Spotify.Models;
 
 internal sealed class TrackResponse
 {
-    [JsonPropertyName("name")] public required string Name { get; init; }
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
 
-    [JsonPropertyName("duration_ms")] public required int DurationMs { get; init; }
+    [JsonPropertyName("duration_ms")]
+    public required int DurationMs { get; init; }
 
-    [JsonPropertyName("artists")] public required ArtistResponse[] Artists { get; init; }
+    [JsonPropertyName("artists")]
+    public required ArtistResponse[] Artists { get; init; }
 
-    [JsonPropertyName("album")] public required AlbumResponse Album { get; init; }
+    [JsonPropertyName("album")]
+    public required AlbumResponse Album { get; init; }
 }
 
 internal sealed class ArtistResponse
 {
-    [JsonPropertyName("name")] public required string Name { get; init; }
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
 }
 
 internal sealed class AlbumResponse
 {
-    [JsonPropertyName("name")] public required string Name { get; init; }
-    
-    [JsonPropertyName("release_date")] public required string ReleaseDate { get; init; }
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+
+    [JsonPropertyName("release_date")]
+    public required string ReleaseDate { get; init; }
 
     [JsonPropertyName("release_date_precision")]
     public required string ReleaseDatePrecision { get; init; }
 
-    [JsonIgnore] public int GetReleaseDate
+    [JsonIgnore]
+    public int GetReleaseDate
     {
         get
         {

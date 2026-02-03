@@ -35,7 +35,7 @@ internal sealed class AddQuestionToSectionCommandHandler(
         {
             return Result.Failure(SectionErrors.NotFound);
         }
-        
+
         section.Questions.Add(question);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 

@@ -36,9 +36,9 @@ internal sealed class UpdateQuizCommandHandler(
         }
 
         var entry = context.Quizzes.Entry(quiz);
-        entry.CurrentValues.SetValues(new 
-        { 
-            Title = command.Title, 
+        entry.CurrentValues.SetValues(new
+        {
+            Title = command.Title,
             Description = command.Description,
             DecisiveQuestion = command.DecisiveQuestion,
             DecisiveAnswer = command.DecisiveAnswer

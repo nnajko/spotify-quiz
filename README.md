@@ -104,6 +104,7 @@ docker-compose up -d
 | GET | `/api/users` | Get all users |
 | GET | `/api/users/{id}` | Get user by ID |
 | PUT | `/api/users/{id}` | Update user |
+| PUT | `/api/users/change-password` | Change current user's password |
 | DELETE | `/api/users/{id}` | Delete user |
 
 ### Songs
@@ -153,8 +154,13 @@ docker-compose up -d
 ```
 src/
 ├── Api/                    # Web API Layer
-│   ├── Endpoints/          # Carter endpoint modules
-│   ├── Contracts/          # Request/Response DTOs
+│   ├── Features/           # Vertical slice endpoints (Carter modules + inline DTOs)
+│   │   ├── Questions/      # Question endpoints
+│   │   ├── Quizzes/        # Quiz endpoints
+│   │   ├── Sections/       # Section endpoints
+│   │   ├── Songs/          # Song endpoints
+│   │   └── Users/          # User & auth endpoints
+│   ├── Common/             # Shared constants (Tags, etc.)
 │   ├── Services/           # API-level services (CurrentUser, etc.)
 │   └── Program.cs          # Application entry point
 │
@@ -276,7 +282,21 @@ curl -X POST "http://localhost:5000/api/songs?identifier=4cOdK2wGLETKBW3PvgPWqT"
   -H "Authorization: Bearer <your-token>"
 ```
 
-### 4. Generate a Quiz
+### 4. Change Password
+
+```bash
+curl -X PUT http://localhost:5000/api/users/change-password \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <your-token>" \
+  -d '{
+    "currentPassword": "SecurePassword123",
+    "newPassword": "NewSecurePassword456"
+  }'
+
+# Response: 204 No Content (success)
+```
+
+### 5. Generate a Quiz
 
 ```bash
 # Returns a job identifier for async quiz generation

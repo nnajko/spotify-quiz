@@ -33,7 +33,7 @@ internal sealed class QuartzConfiguration(
                 cfg.TablePrefix = "scheduler.qrtz_";
             }, dataSourceName: "quiz");
 
-            persistentStoreOptions.UseProperties = true;  
+            persistentStoreOptions.UseProperties = true;
         });
     }
 

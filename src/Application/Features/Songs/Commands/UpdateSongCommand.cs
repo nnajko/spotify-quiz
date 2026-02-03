@@ -34,9 +34,9 @@ internal sealed class UpdateSongCommandHandler(
         }
 
         var entry = context.Songs.Entry(song);
-        entry.CurrentValues.SetValues(new 
-        { 
-            Title = command.Title, 
+        entry.CurrentValues.SetValues(new
+        {
+            Title = command.Title,
             Artist = command.Artist,
             Album = command.Album,
             Year = command.Year

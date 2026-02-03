@@ -10,6 +10,6 @@ namespace Application.Common.Interfaces;
 public interface IAiService
 {
     Task<Result<SongInformation>> GetSongInformationAsync(string artist, string title);
-    
+
     Task<Result<QuizInformation>> GetQuizInformationAsync(Song[] songs);
 }

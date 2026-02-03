@@ -41,7 +41,7 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
             LastName = "User",
             PasswordHash = "hash"
         });
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new CreateUserCommand
         {
@@ -52,7 +52,7 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -72,7 +72,7 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -80,11 +80,11 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
         result.Value.Email.Should().Be(command.Email);
         result.Value.FirstName.Should().Be(command.FirstName);
         result.Value.LastName.Should().Be(command.LastName);
-        result.Value.PasswordHash.Should().Be("hashed-password");
 
-        // Verify user was persisted
+        // Verify user was persisted with hashed password
         var savedUser = _context.Users.FirstOrDefault(u => u.Email == command.Email);
         savedUser.Should().NotBeNull();
+        savedUser!.PasswordHash.Should().Be("hashed-password");
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
         };
 
         // Act
-        await _handler.Handle(command);
+        await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         _passwordHasher.Received(1).Hash("mypassword");

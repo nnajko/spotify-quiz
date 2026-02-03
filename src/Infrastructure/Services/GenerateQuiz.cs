@@ -41,7 +41,7 @@ internal sealed class GenerateQuiz(
                         SongAnswer = question.Answer
                     }).ToArray())
                 };
-            }).ToArray()) 
+            }).ToArray())
         };
 
         return quiz;

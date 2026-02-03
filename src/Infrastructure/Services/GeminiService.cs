@@ -112,7 +112,7 @@ public partial class GeminiService(
                 LogDeserializationFailedForSong(logger, artist, title);
                 return Result.Failure<SongInformation>(GeminiErrors.DeserializationFailed);
             }
-            
+
             return songInformation;
         }
         finally

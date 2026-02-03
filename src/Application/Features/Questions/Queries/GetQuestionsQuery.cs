@@ -27,7 +27,7 @@ internal sealed class GetQuestionsQueryHandler(
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        
+
         return questions;
     }
 }

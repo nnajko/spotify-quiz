@@ -51,16 +51,18 @@ internal sealed class LoginUserCommandHandler(
         var refreshTokenResult = tokenProvider.GenerateRefreshToken();
         if (refreshTokenResult.IsFailure)
         {
-            return Result.Failure<Token>(refreshTokenResult.ApplicationError);    
+            return Result.Failure<Token>(refreshTokenResult.ApplicationError);
         }
 
         var refreshToken = new RefreshToken
         {
-            UserId = user.Id, Token = refreshTokenResult.Value, ExpiresOnUtc = DateTimeOffset.UtcNow.AddDays(7)
+            UserId = user.Id,
+            Token = refreshTokenResult.Value,
+            ExpiresOnUtc = DateTimeOffset.UtcNow.AddDays(7)
         };
-        
+
         context.RefreshTokens.Add(refreshToken);
-        
+
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         return new Token(accessTokenResult.Value, refreshTokenResult.Value);

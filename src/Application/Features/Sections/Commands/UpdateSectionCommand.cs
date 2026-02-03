@@ -33,9 +33,9 @@ internal sealed class UpdateSectionCommandHandler(
         }
 
         var entry = context.Sections.Entry(section);
-        entry.CurrentValues.SetValues(new 
-        { 
-            Title = command.Title, 
+        entry.CurrentValues.SetValues(new
+        {
+            Title = command.Title,
             Description = command.Description
         });
 

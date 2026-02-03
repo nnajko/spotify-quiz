@@ -33,7 +33,7 @@ internal sealed class SpotifyHttpClient
 
         var responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         var trackResponse = JsonSerializer.Deserialize<TrackResponse>(responseString);
-        
+
         return new Track
         {
             Title = trackResponse?.Name ?? string.Empty,
