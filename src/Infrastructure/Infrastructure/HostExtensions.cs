@@ -6,6 +6,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+using Serilog;
+
 namespace Infrastructure.Infrastructure;
 
 public static class HostExtensions
@@ -44,5 +46,15 @@ public static class HostExtensions
 
         using var dbContext = new ApplicationDbContext(optionsBuilder.Options);
         dbContext.Database.Migrate();
+    }
+
+    /// <summary>
+    /// Seeds the database with initial data including the default user.
+    /// </summary>
+    public static async Task SeedDatabaseAsync(this IHost app)
+    {
+        using IServiceScope scope = app.Services.CreateScope();
+        DatabaseSeeder seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
+        await seeder.SeedAsync().ConfigureAwait(false);
     }
 }

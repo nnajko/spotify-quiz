@@ -9,7 +9,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Songs;
 
-public sealed class DeleteSongEndpoint : ICarterModule
+internal sealed class DeleteSongEndpoint : ICarterModule
 {
     public const string ModuleName = "DeleteSong";
 

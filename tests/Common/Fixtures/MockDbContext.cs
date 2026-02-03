@@ -1,0 +1,54 @@
+using Application.Common.Interfaces;
+
+using Domain.Entities;
+
+using Microsoft.EntityFrameworkCore;
+
+namespace Common.Tests.Fixtures;
+
+/// <summary>
+/// In-memory database context for unit testing.
+/// Creates a fresh database instance for each test.
+/// </summary>
+public sealed class MockDbContext : DbContext, IApplicationDbContext
+{
+    public MockDbContext(DbContextOptions<MockDbContext> options) : base(options)
+    {
+    }
+
+    public DbSet<Song> Songs => Set<Song>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<Section> Sections => Set<Section>();
+    public DbSet<Question> Questions => Set<Question>();
+    public DbSet<Quiz> Quizzes => Set<Quiz>();
+
+    /// <summary>
+    /// Creates a new in-memory database context with a unique database name.
+    /// Each call creates a fresh, isolated database instance.
+    /// </summary>
+    public static MockDbContext Create()
+    {
+        var options = new DbContextOptionsBuilder<MockDbContext>()
+            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .Options;
+
+        var context = new MockDbContext(options);
+        context.Database.EnsureCreated();
+
+        return context;
+    }
+
+    /// <summary>
+    /// Creates a new in-memory database context with pre-seeded data.
+    /// </summary>
+    /// <param name="seedAction">Action to seed the database with test data.</param>
+    public static MockDbContext CreateWithData(Action<MockDbContext> seedAction)
+    {
+        var context = Create();
+        seedAction(context);
+        context.SaveChanges();
+
+        return context;
+    }
+}

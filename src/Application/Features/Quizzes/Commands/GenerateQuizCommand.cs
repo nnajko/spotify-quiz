@@ -1,5 +1,3 @@
-using System.Collections.ObjectModel;
-
 using Application.Abstractions.Interfaces;
 using Application.Abstractions.Messaging;
 using Application.Common.Interfaces;
@@ -14,7 +12,7 @@ namespace Application.Features.Quizzes.Commands;
 
 public sealed record GenerateQuizCommand : ICommand<JobInstance>
 {
-    public required ReadOnlyCollection<Guid> SongIds { get; init; }
+    public required IReadOnlyList<Guid> SongIds { get; init; }
 }
 
 internal sealed class GenerateQuizCommandHandler(

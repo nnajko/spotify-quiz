@@ -10,7 +10,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Users;
 
-public sealed class LogoutUserEndpoint : ICarterModule
+internal sealed class LogoutUserEndpoint : ICarterModule
 {
     public const string ModuleName = "LogoutUser";
 

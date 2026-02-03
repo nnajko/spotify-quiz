@@ -13,7 +13,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Sections;
 
-public class AddQuestionToSectionEndpoint : ICarterModule
+internal sealed class AddQuestionToSectionEndpoint : ICarterModule
 {
     public const string ModuleName = "AddQuestionToSection";
 

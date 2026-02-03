@@ -112,7 +112,7 @@ docker-compose up -d
 |--------|----------|-------------|
 | GET | `/api/songs` | Get all songs |
 | GET | `/api/songs/{id}` | Get song by ID |
-| POST | `/api/songs` | Add song (fetches from Spotify) |
+| POST | `/api/songs?identifier={spotifyId}` | Add song (fetches from Spotify) |
 | PUT | `/api/songs/{id}` | Update song |
 | DELETE | `/api/songs/{id}` | Delete song |
 
@@ -144,7 +144,7 @@ docker-compose up -d
 |--------|----------|-------------|
 | GET | `/api/quizzes` | Get all quizzes |
 | GET | `/api/quizzes/{id}` | Get quiz by ID |
-| POST | `/api/quizzes/generate` | Generate quiz with AI |
+| POST | `/api/quizzes/generate` | Generate quiz with AI (returns job ID) |
 | PUT | `/api/quizzes/{id}` | Update quiz |
 | DELETE | `/api/quizzes/{id}` | Delete quiz |
 
@@ -155,7 +155,7 @@ src/
 ├── Api/                    # Web API Layer
 │   ├── Endpoints/          # Carter endpoint modules
 │   ├── Contracts/          # Request/Response DTOs
-│   ├── Infrastructure/     # Middleware, configuration
+│   ├── Services/           # API-level services (CurrentUser, etc.)
 │   └── Program.cs          # Application entry point
 │
 ├── Application/            # Application Layer
@@ -166,25 +166,24 @@ src/
 │   │   ├── Sections/
 │   │   └── Quizzes/
 │   ├── Abstractions/       # Interfaces
-│   ├── Common/             # DTOs, Models, Interfaces
-│   └── Infrastructure/     # Decorators, Behaviors
+│   ├── Behaviors/          # Validation, decorators
+│   └── Common/             # DTOs, Models, Interfaces
 │
 ├── Domain/                 # Domain Layer
 │   ├── Entities/           # Domain entities
+│   ├── Events/             # Domain events
 │   ├── Common/             # Base classes
 │   └── Enums/              # Enumerations
 │
 ├── Infrastructure/         # Infrastructure Layer
 │   ├── Data/               # EF Core DbContext, Migrations
-│   ├── Services/           # External service implementations
+│   ├── Services/           # External service implementations (Spotify, Gemini)
 │   ├── Identity/           # Authentication services
-│   ├── Jobs/               # Background jobs
+│   ├── Jobs/               # Background jobs (Quartz)
 │   └── Options/            # Configuration options
 │
 └── SharedKernel/           # Shared Components
-    ├── Errors/             # Domain error definitions
-    ├── Result.cs           # Result pattern
-    └── ValueObject.cs      # Value object base
+    └── Errors/             # Domain error definitions
 ```
 
 ## Architecture
@@ -273,17 +272,14 @@ curl -X POST http://localhost:5000/api/users/login \
 ### 3. Add a Song (from Spotify)
 
 ```bash
-curl -X POST http://localhost:5000/api/songs \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <your-token>" \
-  -d '{
-    "identifier": "4cOdK2wGLETKBW3PvgPWqT"
-  }'
+curl -X POST "http://localhost:5000/api/songs?identifier=4cOdK2wGLETKBW3PvgPWqT" \
+  -H "Authorization: Bearer <your-token>"
 ```
 
 ### 4. Generate a Quiz
 
 ```bash
+# Returns a job identifier for async quiz generation
 curl -X POST http://localhost:5000/api/quizzes/generate \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <your-token>" \
@@ -294,6 +290,8 @@ curl -X POST http://localhost:5000/api/quizzes/generate \
       "guid-of-song-3"
     ]
   }'
+
+# Response: { "identifier": "job-guid" }
 ```
 
 ## License

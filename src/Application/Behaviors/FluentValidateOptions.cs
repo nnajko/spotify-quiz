@@ -3,7 +3,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace Application.Infrastructure;
+namespace Application.Behaviors;
 
 public sealed class FluentValidateOptions<TOptions>(
     IServiceProvider serviceProvider,

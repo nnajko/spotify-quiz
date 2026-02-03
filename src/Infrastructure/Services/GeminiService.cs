@@ -247,10 +247,20 @@ public partial class GeminiService(
 
             return quizInformation;
         }
-        catch (Exception e)
+        catch (HttpRequestException e)
         {
             LogQuizGenerationRequestFailed(logger, e);
             return Result.Failure<QuizInformation>(GeminiErrors.RequestFailed(e.Message));
+        }
+        catch (JsonException e)
+        {
+            LogQuizGenerationRequestFailed(logger, e);
+            return Result.Failure<QuizInformation>(GeminiErrors.DeserializationFailed);
+        }
+        catch (OperationCanceledException e)
+        {
+            LogQuizGenerationRequestFailed(logger, e);
+            return Result.Failure<QuizInformation>(GeminiErrors.RequestFailed("Operation was cancelled"));
         }
         finally
         {

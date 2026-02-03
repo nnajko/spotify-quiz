@@ -13,7 +13,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Users;
 
-public sealed class LoginUserWithRefreshTokenEndpoint : ICarterModule
+internal sealed class LoginUserWithRefreshTokenEndpoint : ICarterModule
 {
     public const string ModuleName = "LoginUserWithRefreshToken";
     

@@ -13,7 +13,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Sections;
 
-public sealed class CreateSectionEndpoint : ICarterModule
+internal sealed class CreateSectionEndpoint : ICarterModule
 {
     public const string ModuleName = "CreateSection";
 

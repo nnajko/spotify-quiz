@@ -1,18 +1,13 @@
-using Application.Common.Interfaces;
-
-using Domain.Enums;
-using Domain.Users;
-
-using Microsoft.EntityFrameworkCore;
+using Domain.Events;
 
 using SharedKernel;
 
 namespace Application.Features.Quizzes.Events;
 
-internal sealed class QuizGeneratedDomainEventHandler(IApplicationDbContext context) : IDomainEventHandler<QuizGeneratedDomainEvent>
+internal sealed class QuizGeneratedDomainEventHandler : IDomainEventHandler<QuizGeneratedDomainEvent>
 {
-    public async Task Handle(QuizGeneratedDomainEvent domainEvent, CancellationToken cancellationToken)
+    public Task Handle(QuizGeneratedDomainEvent domainEvent, CancellationToken cancellationToken)
     {
-        return;
+        return Task.CompletedTask;
     }
 }

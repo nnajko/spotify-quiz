@@ -7,6 +7,10 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - Db__ConnectionString=Data Source=/var/data/quiz.db
+      - DefaultUser__Email=admin@example.com
+      - DefaultUser__Password=Admin123!
+      - DefaultUser__FirstName=Admin
+      - DefaultUser__LastName=User
     ports:
       - "8080:8080"
     volumes:

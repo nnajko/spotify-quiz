@@ -10,7 +10,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Sections;
 
-public sealed class GetSectionEndpoint : ICarterModule
+internal sealed class GetSectionEndpoint : ICarterModule
 {
     public const string ModuleName = "GetSection";
 

@@ -2,12 +2,13 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json.Serialization;
 
 using Api.Infrastructure;
-using Api.Options;
 using Api.Services;
+
+using Infrastructure.Options;
 
 using Application;
 using Application.Common.Interfaces;
-using Application.Infrastructure;
+using Application.Behaviors;
 
 using Carter;
 
@@ -29,7 +30,6 @@ builder.Host.UseSerilog((context, configuration) =>
 builder.ApplyMigrations();
 
 builder.Services.AddValidatorsFromAssembly(typeof(Program).Assembly, includeInternalTypes: true);
-builder.Services.AddOptionsWithFluentValidation<JwtOptions>(JwtOptions.SectionName);
 
 builder.AddApplication();
 builder.AddInfrastructure();
@@ -47,13 +47,15 @@ builder.Services.AddCarter();
 
 builder.Services.AddAuthorization();
 builder.Services
-    .ConfigureOptions<ConfigurationsJwtBearerOptions>()
+    .ConfigureOptions<ConfigureJwtBearerOptions>()
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer();
 
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
 
 var app = builder.Build();
+
+await app.SeedDatabaseAsync().ConfigureAwait(false);
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -74,4 +76,4 @@ JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.Run();
+await app.RunAsync().ConfigureAwait(false);

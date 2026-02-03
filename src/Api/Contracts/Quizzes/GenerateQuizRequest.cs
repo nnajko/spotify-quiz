@@ -1,6 +1,6 @@
 namespace Api.Contracts.Quizzes;
 
-public class GenerateQuizRequest
+internal sealed class GenerateQuizRequest
 {
-    public List<Guid> SongIds { get; set; }
+    public required IReadOnlyList<Guid> SongIds { get; init; }
 }

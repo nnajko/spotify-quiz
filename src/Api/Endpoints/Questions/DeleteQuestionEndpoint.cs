@@ -9,7 +9,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Questions;
 
-public sealed class DeleteQuestionEndpoint : ICarterModule
+internal sealed class DeleteQuestionEndpoint : ICarterModule
 {
     public const string ModuleName = "DeleteQuestion";
 

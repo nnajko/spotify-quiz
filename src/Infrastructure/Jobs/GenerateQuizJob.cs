@@ -1,7 +1,7 @@
 using Application.Common.Interfaces;
 
 using Domain.Entities;
-using Domain.Users;
+using Domain.Events;
 
 using Infrastructure.Services;
 

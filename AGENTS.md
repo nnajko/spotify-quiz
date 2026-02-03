@@ -48,6 +48,25 @@ dotnet ef database update --project src/Infrastructure --startup-project src/Api
 dotnet ef migrations remove --project src/Infrastructure --startup-project src/Api
 ```
 
+### Testing
+
+```bash
+# Run all tests
+dotnet test
+
+# Run specific test project
+dotnet test tests/Application.Tests
+
+# Run tests with detailed output
+dotnet test --logger "console;verbosity=detailed"
+
+# Run tests with coverage (outputs to TestResults folder)
+dotnet test --collect:"XPlat Code Coverage"
+
+# Run specific test by name
+dotnet test --filter "FullyQualifiedName~CreateSongCommandHandlerTests"
+```
+
 ### Docker
 
 ```bash
@@ -65,16 +84,31 @@ src/
 ├── Api/              # Web API layer (endpoints, contracts, middleware)
 │   ├── Endpoints/    # Carter modules organized by feature
 │   ├── Contracts/    # Request/Response DTOs
-│   └── Infrastructure/
+│   └── Services/     # API-level services (CurrentUser, etc.)
 ├── Application/      # Application layer (CQRS handlers, services)
 │   ├── Features/     # Commands, Queries, Events by domain
-│   └── Abstractions/ # Messaging interfaces
+│   ├── Abstractions/ # Messaging interfaces
+│   ├── Behaviors/    # Validation, decorators
+│   └── Common/       # DTOs, Models, Interfaces
 ├── Domain/           # Domain entities, value objects, events
 │   ├── Entities/
-│   └── Common/
+│   ├── Events/       # Domain events
+│   ├── Common/       # Base entity classes
+│   └── Enums/
 ├── Infrastructure/   # EF Core, external services
-│   └── Data/         # DbContext, configurations, migrations
+│   ├── Data/         # DbContext, configurations, migrations
+│   ├── Services/     # External service implementations (Spotify, Gemini)
+│   ├── Identity/     # Authentication services
+│   ├── Jobs/         # Background jobs (Quartz)
+│   └── Options/      # Configuration options
 └── SharedKernel/     # Cross-cutting concerns (Result, errors)
+    └── Errors/       # Domain error definitions
+
+tests/
+├── Common.Tests/     # Shared test utilities and fixtures
+│   └── Fixtures/     # Reusable test helpers (MockDbContext, etc.)
+└── Application.Tests/# Unit tests for Application layer
+    └── Features/     # Tests organized by feature
 ```
 
 ## Code Style Guidelines

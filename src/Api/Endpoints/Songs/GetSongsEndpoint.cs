@@ -10,7 +10,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Songs;
 
-public sealed class GetSongsEndpoint : ICarterModule
+internal sealed class GetSongsEndpoint : ICarterModule
 {
     public const string ModuleName = "GetSongs";
     

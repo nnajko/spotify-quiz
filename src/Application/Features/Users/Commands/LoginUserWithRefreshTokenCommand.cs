@@ -29,7 +29,7 @@ internal sealed class LoginUserWithRefreshTokenCommandHandler(
             .FirstOrDefaultAsync(x => x.Token == command.RefreshToken, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
-        if (refreshToken == null || refreshToken.ExpiresOnUtc < DateTimeOffset.UtcNow)
+        if (refreshToken == null || refreshToken.User == null || refreshToken.ExpiresOnUtc < DateTimeOffset.UtcNow)
         {
             return Result.Failure<Token>(UserErrors.TokenExpired);
         }

@@ -5,7 +5,7 @@ using FluentValidation;
 using SharedKernel;
 using SharedKernel.Errors;
 
-namespace Application.Infrastructure.Behaviors;
+namespace Application.Behaviors;
 
 internal sealed class ValidationCommandHandlerDecorator<TCommand, TResponse>(
     ICommandHandler<TCommand, TResponse> inner,

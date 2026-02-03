@@ -9,7 +9,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Users;
 
-public sealed class DeleteUserEndpoint : ICarterModule
+internal sealed class DeleteUserEndpoint : ICarterModule
 {
     public const string ModuleName = "DeleteUser";
 

@@ -9,7 +9,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Sections;
 
-public sealed class DeleteSectionEndpoint : ICarterModule
+internal sealed class DeleteSectionEndpoint : ICarterModule
 {
     public const string ModuleName = "DeleteSection";
 

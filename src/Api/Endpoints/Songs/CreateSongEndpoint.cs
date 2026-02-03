@@ -13,7 +13,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Songs;
 
-public sealed class CreateSongEndpoint : ICarterModule
+internal sealed class CreateSongEndpoint : ICarterModule
 {
     public const string ModuleName = "CreateSong";
     
@@ -38,7 +38,7 @@ public sealed class CreateSongEndpoint : ICarterModule
                         Year = result.Value.Year,
                         Album = result.Value.Album,
                         CreatedOnUtc = result.Value.Created,
-                        CreatedBy = result.Value.CreatedBy,
+                        CreatedBy = result.Value.CreatedBy ?? "Unknown",
                         ModifiedOnUtc = result.Value.LastModified,
                         ModifiedBy = result.Value.LastModifiedBy
                     });

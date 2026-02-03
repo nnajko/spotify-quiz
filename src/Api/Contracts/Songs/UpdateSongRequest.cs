@@ -1,6 +1,6 @@
 namespace Api.Contracts.Songs;
 
-public sealed class UpdateSongRequest
+internal sealed class UpdateSongRequest
 {
     public required string Title { get; init; }
     public required string Artist { get; init; }

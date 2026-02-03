@@ -3,7 +3,7 @@ using Application.Abstractions.Messaging;
 using Application.Common.Interfaces;
 
 using Domain.Entities;
-using Domain.Users;
+using Domain.Events;
 
 using Microsoft.EntityFrameworkCore;
 

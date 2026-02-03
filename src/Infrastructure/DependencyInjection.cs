@@ -1,6 +1,6 @@
 using Application.Abstractions.Interfaces;
 using Application.Common.Interfaces;
-using Application.Infrastructure;
+using Application.Behaviors;
 
 using FluentValidation;
 
@@ -23,17 +23,18 @@ using Quartz;
 
 namespace Infrastructure;
 
-public static class DependencyInjection
+public static class InfrastructureServiceRegistration
 {
     public static void AddInfrastructure(this IHostApplicationBuilder builder)
     {
-        builder.Services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly, includeInternalTypes: true);
+        builder.Services.AddValidatorsFromAssembly(typeof(InfrastructureServiceRegistration).Assembly, includeInternalTypes: true);
 
         builder.Services
             .AddOptionsWithFluentValidation<DbOptions>(DbOptions.SectionName)
             .AddOptionsWithFluentValidation<JwtOptions>(JwtOptions.SectionName)
             .AddOptionsWithFluentValidation<GeminiOptions>(GeminiOptions.SectionName)
-            .AddOptionsWithFluentValidation<SpotifyOptions>(SpotifyOptions.SectionName);
+            .AddOptionsWithFluentValidation<SpotifyOptions>(SpotifyOptions.SectionName)
+            .AddOptionsWithFluentValidation<DefaultUserOptions>(DefaultUserOptions.SectionName);
 
         builder.Services.AddScoped<ISaveChangesInterceptor, AuditableEntityInterceptor>();
         builder.Services.AddScoped<ISaveChangesInterceptor, DispatchDomainEventsInterceptor>();
@@ -51,6 +52,7 @@ public static class DependencyInjection
 
         builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
         builder.Services.AddSingleton<ITokenProvider, TokenProvider>();
+        builder.Services.AddScoped<DatabaseSeeder>();
         builder.Services.AddScoped<IJobTrigger, JobTrigger>();
         builder.Services.AddScoped<IAiService, GeminiService>();
         builder.Services.AddScoped<GenerateQuiz>();

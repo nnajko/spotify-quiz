@@ -11,7 +11,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Sections;
 
-public sealed class UpdateSectionEndpoint : ICarterModule
+internal sealed class UpdateSectionEndpoint : ICarterModule
 {
     public const string ModuleName = "UpdateSection";
 

@@ -10,7 +10,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Users;
 
-public sealed class GetUserEndpoint : ICarterModule
+internal sealed class GetUserEndpoint : ICarterModule
 {
     public const string ModuleName = "GetUser";
 

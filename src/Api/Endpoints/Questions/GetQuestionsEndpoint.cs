@@ -10,7 +10,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Questions;
 
-public sealed class GetQuestionEndpoint : ICarterModule
+internal sealed class GetQuestionEndpoint : ICarterModule
 {
     public const string ModuleName = "GetQuestions";
 

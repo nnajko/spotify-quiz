@@ -12,7 +12,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Quizzes;
 
-public class GenerateQuizEndpoint : ICarterModule
+internal sealed class GenerateQuizEndpoint : ICarterModule
 {
     public const string ModuleName = "CreateQuiz";
 
@@ -24,7 +24,7 @@ public class GenerateQuizEndpoint : ICarterModule
             {
                 var command = new GenerateQuizCommand
                 {
-                    SongIds = request.SongIds.AsReadOnly()
+                    SongIds = request.SongIds
                 };
 
                 var result = await commandHandler.Handle(command, CancellationToken.None).ConfigureAwait(false);

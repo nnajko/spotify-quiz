@@ -13,7 +13,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Users;
 
-public class CreateUserEndpoint : ICarterModule
+internal sealed class CreateUserEndpoint : ICarterModule
 {
     public const string ModuleName = "CreateUser";
     

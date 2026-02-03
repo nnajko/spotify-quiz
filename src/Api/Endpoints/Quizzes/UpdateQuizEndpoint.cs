@@ -11,7 +11,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Quizzes;
 
-public sealed class UpdateQuizEndpoint : ICarterModule
+internal sealed class UpdateQuizEndpoint : ICarterModule
 {
     public const string ModuleName = "UpdateQuiz";
 

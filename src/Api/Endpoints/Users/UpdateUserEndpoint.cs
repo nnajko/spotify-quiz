@@ -11,7 +11,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Users;
 
-public sealed class UpdateUserEndpoint : ICarterModule
+internal sealed class UpdateUserEndpoint : ICarterModule
 {
     public const string ModuleName = "UpdateUser";
 

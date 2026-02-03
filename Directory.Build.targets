@@ -1,0 +1,88 @@
+<Project>
+  
+  <!-- 
+    Directory.Build.targets - MSBuild targets applied to all projects
+    This file runs AFTER the project file is loaded.
+    Use Directory.Build.props for properties that should be set BEFORE.
+  -->
+
+  <!-- 
+    Treat specific warnings as errors in Release builds.
+    Uncomment TreatWarningsAsErrors when codebase is clean.
+    Uncomment WarningsAsErrors for nullable references when ready.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <!-- Full strict mode - enable when all warnings are fixed -->
+    <!-- <TreatWarningsAsErrors>true</TreatWarningsAsErrors> -->
+    
+    <!-- Nullable reference type warnings as errors - enable when ready -->
+    <!-- <WarningsAsErrors>$(WarningsAsErrors);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625</WarningsAsErrors> -->
+  </PropertyGroup>
+
+  <!-- Common package versions for consistency across projects -->
+  <PropertyGroup>
+    <MicrosoftEntityFrameworkCoreVersion>10.0.2</MicrosoftEntityFrameworkCoreVersion>
+    <SerilogVersion>10.0.0</SerilogVersion>
+    <FluentValidationVersion>12.1.1</FluentValidationVersion>
+    <XunitVersion>2.9.3</XunitVersion>
+    <NSubstituteVersion>5.3.0</NSubstituteVersion>
+    <FluentAssertionsVersion>8.0.1</FluentAssertionsVersion>
+  </PropertyGroup>
+
+  <!-- Suppress specific warnings for test projects -->
+  <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
+    <!-- CA1707: Identifiers should not contain underscores (test method naming convention) -->
+    <!-- CA1812: Avoid uninstantiated internal classes (test classes are instantiated by xUnit) -->
+    <NoWarn>$(NoWarn);CA1707;CA1812</NoWarn>
+  </PropertyGroup>
+
+  <!-- Suppress common warnings for Clean Architecture patterns -->
+  <PropertyGroup>
+    <!-- CA1040: Avoid empty interfaces (marker interfaces are valid in DDD) -->
+    <!-- CA1062: Validate arguments of public methods (covered by nullable reference types) -->
+    <!-- CA1812: Avoid uninstantiated internal classes (DI instantiates handlers/validators) -->
+    <!-- CA2225: Operator overloads have named alternates (Result pattern uses implicit operators) -->
+    <NoWarn>$(NoWarn);CA1040;CA1062;CA1812;CA2225</NoWarn>
+  </PropertyGroup>
+
+  <!-- Enable deterministic builds for reproducibility -->
+  <PropertyGroup>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!-- Generate documentation XML for src projects (not tests) -->
+  <PropertyGroup Condition="'$(IsTestProject)' != 'true' and '$(IsPackable)' != 'false'">
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Suppress missing XML comment warnings -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <!-- Ensure consistent line endings -->
+  <PropertyGroup>
+    <CheckEolTargetFramework>true</CheckEolTargetFramework>
+  </PropertyGroup>
+
+  <!-- Add common analyzers to all projects -->
+  <ItemGroup Condition="'$(IsTestProject)' != 'true'">
+    <!-- Add more analyzers here if needed -->
+  </ItemGroup>
+
+  <!-- 
+    Custom target: Clean additional artifacts 
+    Runs when 'dotnet clean' is executed
+  -->
+  <Target Name="CleanAdditionalArtifacts" AfterTargets="Clean">
+    <RemoveDir Directories="$(BaseOutputPath)" Condition="Exists('$(BaseOutputPath)')" />
+    <RemoveDir Directories="$(BaseIntermediateOutputPath)" Condition="Exists('$(BaseIntermediateOutputPath)')" />
+  </Target>
+
+  <!--
+    Custom target: Display build info
+    Runs at the start of the build (only for Release)
+  -->
+  <Target Name="DisplayBuildInfo" BeforeTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <Message Importance="high" Text="Building $(MSBuildProjectName) [$(Configuration)|$(TargetFramework)]" />
+  </Target>
+
+</Project>

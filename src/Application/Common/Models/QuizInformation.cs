@@ -2,23 +2,23 @@ namespace Application.Common.Models;
 
 public sealed class QuizInformation
 {
-    public required string Title { get; set; }
-    public required string Description { get; set; }
-    public required string DecisiveQuestion { get; set; }
-    public required string DecisiveAnswer { get; set; }
-    public required List<SectionInformation> Sections { get; set; } = [];
+    public required string Title { get; init; }
+    public required string Description { get; init; }
+    public required string DecisiveQuestion { get; init; }
+    public required string DecisiveAnswer { get; init; }
+    public required IReadOnlyList<SectionInformation> Sections { get; init; }
 }
 
 public sealed class SectionInformation
 {
-    public required string Title { get; set; }
-    public required string Description { get; set; }
-    public required List<QuestionInformation> Questions { get; set; } = [];
+    public required string Title { get; init; }
+    public required string Description { get; init; }
+    public required IReadOnlyList<QuestionInformation> Questions { get; init; }
 }
 
 public sealed class QuestionInformation
 {
-    public required string Id { get; set; }
-    public required string Question { get; set; }
-    public required string Answer { get; set; }
+    public required string Id { get; init; }
+    public required string Question { get; init; }
+    public required string Answer { get; init; }
 }

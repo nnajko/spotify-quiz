@@ -11,7 +11,7 @@ using SharedKernel;
 
 namespace Api.Endpoints.Songs;
 
-public sealed class UpdateSongEndpoint : ICarterModule
+internal sealed class UpdateSongEndpoint : ICarterModule
 {
     public const string ModuleName = "UpdateSong";
 

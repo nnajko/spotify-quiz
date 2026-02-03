@@ -1,4 +1,4 @@
-﻿using Application.Common.Interfaces;
+using Application.Common.Interfaces;
 
 using Domain.Common;
 
@@ -53,7 +53,7 @@ public class AuditableEntityInterceptor(
     }
 }
 
-public static class Extensions
+internal static class EntityEntryExtensions
 {
     public static bool HasChangedOwnedEntities(this EntityEntry entry) =>
         entry.References.Any(r =>
