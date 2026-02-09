@@ -1,6 +1,7 @@
 using Application.Abstractions.Interfaces;
 
 using Domain.Entities;
+using Domain.Enums;
 
 using Infrastructure.Options;
 
@@ -36,18 +37,19 @@ internal sealed partial class DatabaseSeeder(
             Email = defaultUser.Email,
             PasswordHash = passwordHasher.Hash(defaultUser.Password),
             FirstName = defaultUser.FirstName,
-            LastName = defaultUser.LastName
+            LastName = defaultUser.LastName,
+            Role = UserRole.Admin // Default seeded user is an admin
         };
 
         context.Users.Add(user);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        LogUserCreated(logger, defaultUser.Email);
+        LogAdminUserCreated(logger, defaultUser.Email);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Default user already exists, skipping seed")]
     private static partial void LogUserAlreadyExists(ILogger logger);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Default user created: {Email}")]
-    private static partial void LogUserCreated(ILogger logger, string email);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Admin user created: {Email}")]
+    private static partial void LogAdminUserCreated(ILogger logger, string email);
 }

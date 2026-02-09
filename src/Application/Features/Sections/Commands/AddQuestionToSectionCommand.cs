@@ -15,7 +15,8 @@ public sealed record AddQuestionToSectionCommand : ICommand
 }
 
 internal sealed class AddQuestionToSectionCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICurrentUser currentUser
 ) : ICommandHandler<AddQuestionToSectionCommand>
 {
     public async Task<Result> Handle(AddQuestionToSectionCommand command, CancellationToken cancellationToken = default)
@@ -28,12 +29,24 @@ internal sealed class AddQuestionToSectionCommandHandler(
             return Result.Failure(QuestionErrors.NotFound);
         }
 
-        var section = await context.Sections.FirstOrDefaultAsync(x => x.Id == command.SectionId, cancellationToken)
+        var section = await context.Sections
+            .Include(x => x.Quizzes)
+            .FirstOrDefaultAsync(x => x.Id == command.SectionId, cancellationToken)
             .ConfigureAwait(false);
 
         if (section == null)
         {
             return Result.Failure(SectionErrors.NotFound);
+        }
+
+        // Check authorization: user must own at least one quiz containing this section, or be admin
+        if (!currentUser.IsAdmin)
+        {
+            var userOwnsQuiz = section.Quizzes.Any(q => q.OwnerId == currentUser.UserId);
+            if (!userOwnsQuiz)
+            {
+                return Result.Failure(SectionErrors.NotAuthorized);
+            }
         }
 
         section.Questions.Add(question);

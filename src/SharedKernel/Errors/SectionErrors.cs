@@ -3,4 +3,5 @@ namespace SharedKernel.Errors;
 public static class SectionErrors
 {
     public static readonly ApplicationError NotFound = new("Section.NotFound", "Section with the given id does not exist.");
+    public static readonly ApplicationError NotAuthorized = new("Section.NotAuthorized", "You are not authorized to modify this section.");
 }

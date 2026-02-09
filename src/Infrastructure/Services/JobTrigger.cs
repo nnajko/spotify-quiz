@@ -10,20 +10,71 @@ namespace Infrastructure.Services;
 
 public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
 {
-    public async Task<string> TriggerGenerateQuizJob(Guid quizId, Song[] songs)
+    public async Task<string> TriggerGenerateQuizJob(Guid quizId, Song[] songs, Guid? ownerId)
     {
         var scheduler = await schedulerFactory.GetScheduler().ConfigureAwait(false);
 
         var jobData = new JobDataMap
         {
             { "QuizId", quizId },
-            { "Songs", songs }
+            { "Songs", songs },
+            { "OwnerId", ownerId }
         };
+
+        var jobKey = new JobKey(GenerateQuizJob.Name);
+
+        // Check if job exists, if not add it
+        if (!await scheduler.CheckExists(jobKey).ConfigureAwait(false))
+        {
+            var jobDetail = JobBuilder.Create<GenerateQuizJob>()
+                .WithIdentity(jobKey)
+                .StoreDurably()
+                .Build();
+
+            await scheduler.AddJob(jobDetail, true).ConfigureAwait(false);
+        }
 
         var trigger = TriggerBuilder
             .Create()
-            .ForJob(GenerateQuizJob.Name)
+            .ForJob(jobKey)
             .WithIdentity($"trigger-generate-quiz-{quizId}")
+            .UsingJobData(jobData)
+            .StartNow()
+            .Build();
+
+        await scheduler.ScheduleJob(trigger).ConfigureAwait(false);
+
+        return trigger.JobKey.Name;
+    }
+
+    public async Task<string> TriggerUpdateSongsAndGenerateQuizJob(Guid quizId, Guid[] songIds, Guid? ownerId)
+    {
+        var scheduler = await schedulerFactory.GetScheduler().ConfigureAwait(false);
+
+        var jobData = new JobDataMap
+        {
+            { "QuizId", quizId },
+            { "SongIds", songIds },
+            { "OwnerId", ownerId }
+        };
+
+        var jobKey = new JobKey(UpdateSongsJob.Name);
+
+        // Check if job exists, if not add it
+        if (!await scheduler.CheckExists(jobKey).ConfigureAwait(false))
+        {
+            var jobDetail = JobBuilder.Create<UpdateSongsJob>()
+                .WithIdentity(jobKey)
+                .StoreDurably()
+                .Build();
+
+            await scheduler.AddJob(jobDetail, true).ConfigureAwait(false);
+        }
+
+        var trigger = TriggerBuilder
+            .Create()
+            .ForJob(jobKey)
+            .WithIdentity($"trigger-update-songs-{quizId}")
             .UsingJobData(jobData)
             .StartNow()
             .Build();

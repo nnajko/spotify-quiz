@@ -36,6 +36,7 @@ public sealed class ConfigureJwtBearerOptions(
     public void Configure(JwtBearerOptions bearerOptions)
     {
         bearerOptions.RequireHttpsMetadata = false;
+        bearerOptions.MapInboundClaims = false;  // Don't remap JWT claims to .NET claim types
         bearerOptions.TokenValidationParameters = new TokenValidationParameters
         {
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Value.Secret)),

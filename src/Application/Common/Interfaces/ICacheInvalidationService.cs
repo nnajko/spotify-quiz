@@ -1,0 +1,27 @@
+namespace Application.Common.Interfaces;
+
+/// <summary>
+/// Provides cache invalidation functionality for the application.
+/// Centralizes cache invalidation logic for maintainability.
+/// </summary>
+public interface ICacheInvalidationService
+{
+    /// <summary>
+    /// Invalidates all cached public quiz listings.
+    /// Should be called when a quiz is approved, rejected, updated, or deleted.
+    /// </summary>
+    void InvalidatePublicQuizzes();
+
+    /// <summary>
+    /// Invalidates the cache for a specific quiz.
+    /// Also invalidates related public quiz listings.
+    /// </summary>
+    /// <param name="quizId">The ID of the quiz to invalidate.</param>
+    void InvalidateQuiz(Guid quizId);
+
+    /// <summary>
+    /// Invalidates all cached quizzes for a specific user.
+    /// </summary>
+    /// <param name="userId">The ID of the user whose quizzes should be invalidated.</param>
+    void InvalidateUserQuizzes(Guid userId);
+}

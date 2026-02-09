@@ -1,6 +1,7 @@
 using Application.Common.Interfaces;
 
 using Domain.Entities;
+using Domain.Enums;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -16,12 +17,27 @@ public sealed class MockDbContext : DbContext, IApplicationDbContext
     {
     }
 
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<QuizGenerationStatus>(builder =>
+        {
+            builder.HasKey(x => x.QuizId);
+            builder.Property(x => x.Phase).HasConversion<string>();
+        });
+    }
+
     public DbSet<Song> Songs => Set<Song>();
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Section> Sections => Set<Section>();
     public DbSet<Question> Questions => Set<Question>();
     public DbSet<Quiz> Quizzes => Set<Quiz>();
+    public DbSet<Credit> Credits => Set<Credit>();
+    public DbSet<CreditTransaction> CreditTransactions => Set<CreditTransaction>();
+    public DbSet<ContactMessage> ContactMessages => Set<ContactMessage>();
+    public DbSet<QuizGenerationStatus> QuizGenerationStatuses => Set<QuizGenerationStatus>();
 
     /// <summary>
     /// Creates a new in-memory database context with a unique database name.

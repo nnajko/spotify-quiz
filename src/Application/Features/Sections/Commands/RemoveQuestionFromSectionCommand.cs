@@ -15,19 +15,31 @@ public sealed record RemoveQuestionFromSectionCommand : ICommand
 }
 
 internal sealed class RemoveQuestionFromSectionCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICurrentUser currentUser
 ) : ICommandHandler<RemoveQuestionFromSectionCommand>
 {
     public async Task<Result> Handle(RemoveQuestionFromSectionCommand command, CancellationToken cancellationToken = default)
     {
         var section = await context.Sections
             .Include(x => x.Questions)
+            .Include(x => x.Quizzes)
             .FirstOrDefaultAsync(x => x.Id == command.SectionId, cancellationToken)
             .ConfigureAwait(false);
 
         if (section == null)
         {
             return Result.Failure(SectionErrors.NotFound);
+        }
+
+        // Check authorization: user must own at least one quiz containing this section, or be admin
+        if (!currentUser.IsAdmin)
+        {
+            var userOwnsQuiz = section.Quizzes.Any(q => q.OwnerId == currentUser.UserId);
+            if (!userOwnsQuiz)
+            {
+                return Result.Failure(SectionErrors.NotAuthorized);
+            }
         }
 
         var question = section.Questions.FirstOrDefault(q => q.Id == command.QuestionId);

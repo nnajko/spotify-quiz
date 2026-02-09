@@ -30,7 +30,7 @@ public sealed class CreateSectionCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command).ConfigureAwait(false);
+        var result = await _handler.Handle(command);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -61,8 +61,8 @@ public sealed class CreateSectionCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result1 = await _handler.Handle(command1).ConfigureAwait(false);
-        var result2 = await _handler.Handle(command2).ConfigureAwait(false);
+        var result1 = await _handler.Handle(command1);
+        var result2 = await _handler.Handle(command2);
 
         // Assert
         result1.Value.Id.Should().NotBe(result2.Value.Id);

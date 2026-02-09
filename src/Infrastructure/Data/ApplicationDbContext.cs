@@ -14,6 +14,10 @@ internal sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext
     public DbSet<Section> Sections => Set<Section>();
     public DbSet<Question> Questions => Set<Question>();
     public DbSet<Quiz> Quizzes => Set<Quiz>();
+    public DbSet<Credit> Credits => Set<Credit>();
+    public DbSet<CreditTransaction> CreditTransactions => Set<CreditTransaction>();
+    public DbSet<ContactMessage> ContactMessages => Set<ContactMessage>();
+    public DbSet<QuizGenerationStatus> QuizGenerationStatuses => Set<QuizGenerationStatus>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

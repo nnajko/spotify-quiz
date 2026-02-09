@@ -14,7 +14,9 @@ public sealed record DeleteQuizCommand : ICommand
 }
 
 internal sealed class DeleteQuizCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<DeleteQuizCommand>
 {
     public async Task<Result> Handle(DeleteQuizCommand command, CancellationToken cancellationToken = default)
@@ -29,12 +31,31 @@ internal sealed class DeleteQuizCommandHandler(
             return Result.Failure(QuizErrors.NotFound);
         }
 
+        // Check authorization: user must be the owner or an admin
+        if (!currentUser.IsAdmin)
+        {
+            if (quiz.OwnerId is null || quiz.OwnerId != currentUser.UserId)
+            {
+                return Result.Failure(QuizErrors.NotAuthorized);
+            }
+        }
+
+        // Store quiz info before deletion for cache invalidation
+        var wasPublic = quiz.IsPublic;
+        var quizId = quiz.Id;
+
         // Clear sections association (but don't delete sections themselves)
         quiz.Sections.Clear();
 
         context.Quizzes.Remove(quiz);
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // Invalidate cache if quiz was public
+        if (wasPublic)
+        {
+            cacheInvalidation.InvalidateQuiz(quizId);
+        }
 
         return Result.Success();
     }

@@ -1,4 +1,5 @@
 using Domain.Entities;
+using Domain.Enums;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -17,6 +18,44 @@ internal sealed class QuizConfiguration : IEntityTypeConfiguration<Quiz>
         builder.Property(x => x.DecisiveQuestion).HasMaxLength(200);
         builder.Property(x => x.DecisiveAnswer).HasMaxLength(100);
 
+        // Publication status fields
+        builder.Property(x => x.PublicationStatus)
+            .HasDefaultValue(PublicationStatus.Draft)
+            .HasConversion<int>();
+
+        builder.Property(x => x.RejectionReason).HasMaxLength(500);
+
+        // Ignore the computed IsPublic property (not stored in DB)
+        builder.Ignore(x => x.IsPublic);
+
+        // Owner relationship
+        builder.HasOne(x => x.Owner)
+            .WithMany()
+            .HasForeignKey(x => x.OwnerId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        // Reviewer relationship
+        builder.HasOne(x => x.ReviewedBy)
+            .WithMany()
+            .HasForeignKey(x => x.ReviewedById)
+            .OnDelete(DeleteBehavior.SetNull);
+
         builder.HasMany(x => x.Sections).WithMany(x => x.Quizzes);
+
+        // Indexes for performance
+        builder.HasIndex(x => x.PublicationStatus)
+            .HasDatabaseName("IX_Quizzes_PublicationStatus");
+
+        builder.HasIndex(x => x.OwnerId)
+            .HasDatabaseName("IX_Quizzes_OwnerId");
+
+        builder.HasIndex(x => x.Created)
+            .IsDescending()
+            .HasDatabaseName("IX_Quizzes_Created_Desc");
+
+        // Composite index for common query pattern (public quizzes sorted by date)
+        builder.HasIndex(x => new { x.PublicationStatus, x.Created })
+            .IsDescending(false, true)
+            .HasDatabaseName("IX_Quizzes_PublicationStatus_Created");
     }
 }

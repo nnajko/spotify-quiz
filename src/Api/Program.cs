@@ -1,4 +1,4 @@
-using System.IdentityModel.Tokens.Jwt;
+using System.IO.Compression;
 using System.Text.Json.Serialization;
 
 using Api.Infrastructure;
@@ -17,6 +17,7 @@ using Infrastructure.Infrastructure;
 using Infrastructure.Options;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.ResponseCompression;
 
 using Serilog;
 
@@ -44,13 +45,38 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddCarter();
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("Admin", policy => policy.RequireRole("Admin"));
+});
 builder.Services
     .ConfigureOptions<ConfigureJwtBearerOptions>()
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer();
 
-builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+    options.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+    // Use null naming policy to preserve original enum names (e.g., "User", "Admin" instead of "user", "admin")
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+});
+
+// Response compression
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(options =>
+{
+    options.Level = CompressionLevel.Fastest;
+});
+builder.Services.Configure<GzipCompressionProviderOptions>(options =>
+{
+    options.Level = CompressionLevel.SmallestSize;
+});
 
 var app = builder.Build();
 
@@ -63,7 +89,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.MapCarter();
+app.UseCors(CorsOptions.PolicyName);
+
+app.UseResponseCompression();
 
 app.UseHttpsRedirection();
 
@@ -71,8 +99,9 @@ app.UseMiddleware<RequestLogContextMiddleware>();
 
 app.UseSerilogRequestLogging();
 
-JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapCarter();
 
 await app.RunAsync().ConfigureAwait(false);

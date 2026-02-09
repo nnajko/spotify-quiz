@@ -12,6 +12,10 @@ public interface IApplicationDbContext
     public DbSet<Section> Sections { get; }
     public DbSet<Question> Questions { get; }
     public DbSet<Quiz> Quizzes { get; }
+    public DbSet<Credit> Credits { get; }
+    public DbSet<CreditTransaction> CreditTransactions { get; }
+    public DbSet<ContactMessage> ContactMessages { get; }
+    public DbSet<QuizGenerationStatus> QuizGenerationStatuses { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -17,19 +17,31 @@ public sealed record UpdateSectionCommand : ICommand<SectionDto>
 }
 
 internal sealed class UpdateSectionCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICurrentUser currentUser
 ) : ICommandHandler<UpdateSectionCommand, SectionDto>
 {
     public async Task<Result<SectionDto>> Handle(UpdateSectionCommand command, CancellationToken cancellationToken = default)
     {
         var section = await context.Sections
             .Include(x => x.Questions)
+            .Include(x => x.Quizzes)
             .FirstOrDefaultAsync(x => x.Id == command.Id, cancellationToken)
             .ConfigureAwait(false);
 
         if (section == null)
         {
             return Result.Failure<SectionDto>(SectionErrors.NotFound);
+        }
+
+        // Check authorization: user must own at least one quiz containing this section, or be admin
+        if (!currentUser.IsAdmin)
+        {
+            var userOwnsQuiz = section.Quizzes.Any(q => q.OwnerId == currentUser.UserId);
+            if (!userOwnsQuiz)
+            {
+                return Result.Failure<SectionDto>(SectionErrors.NotAuthorized);
+            }
         }
 
         var entry = context.Sections.Entry(section);

@@ -1,6 +1,9 @@
 using Application.Abstractions.Messaging;
+using Application.Common.Constants;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
+
+using Domain.Enums;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -15,40 +18,93 @@ public sealed record GetQuizQuery : IQuery<QuizDto>
 }
 
 internal sealed class GetQuizQueryHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICacheService cacheService
 ) : IQueryHandler<GetQuizQuery, QuizDto>
 {
+    private static readonly TimeSpan PublicQuizCacheDuration = TimeSpan.FromMinutes(15);
+
     public async Task<Result<QuizDto>> Handle(GetQuizQuery query, CancellationToken cancellationToken = default)
     {
+        // Try to get from cache first (only for public quizzes)
+        var cacheKey = CacheKeys.Quiz(query.Id);
+        var cachedResult = cacheService.GetValue<QuizDto>(cacheKey);
+        if (cachedResult is not null)
+        {
+            return cachedResult;
+        }
+
         var quiz = await context.Quizzes
             .AsNoTracking()
             .Include(x => x.Sections)
             .ThenInclude(x => x.Questions)
             .Where(x => x.Id == query.Id)
-            .Select(x => new QuizDto
-            {
-                Id = x.Id,
-                Title = x.Title,
-                Description = x.Description,
-                DecisiveQuestion = x.DecisiveQuestion,
-                DecisiveAnswer = x.DecisiveAnswer,
-                Sections = x.Sections.Select(s => new SectionDto
-                {
-                    Id = s.Id,
-                    Title = s.Title,
-                    Description = s.Description,
-                    Questions = s.Questions.Select(q => new QuestionDto
-                    {
-                        Id = q.Id,
-                        SongId = q.SongId,
-                        Question = q.SongQuestion,
-                        Answer = q.SongAnswer
-                    }).ToList()
-                }).ToList()
-            })
             .FirstOrDefaultAsync(cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
-        return quiz ?? Result.Failure<QuizDto>(QuizErrors.NotFound);
+        if (quiz is null)
+        {
+            return Result.Failure<QuizDto>(QuizErrors.NotFound);
+        }
+
+        // Get all song IDs from the quiz questions
+        var songIds = quiz.Sections
+            .SelectMany(s => s.Questions)
+            .Select(q => q.SongId)
+            .Distinct()
+            .ToList();
+
+        // Fetch all songs in a single query
+        var songs = await context.Songs
+            .AsNoTracking()
+            .Where(s => songIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+        // Map to DTOs with song data
+        var quizDto = new QuizDto
+        {
+            Id = quiz.Id,
+            Title = quiz.Title,
+            Description = quiz.Description,
+            DecisiveQuestion = quiz.DecisiveQuestion,
+            DecisiveAnswer = quiz.DecisiveAnswer,
+            IsPublic = quiz.IsPublic,
+            PublicationStatus = quiz.PublicationStatus.ToString(),
+            RejectionReason = quiz.RejectionReason,
+            OwnerId = quiz.OwnerId,
+            Sections = quiz.Sections.Select(s => new SectionDto
+            {
+                Id = s.Id,
+                Title = s.Title,
+                Description = s.Description,
+                Questions = s.Questions.Select(q => new QuestionDto
+                {
+                    Id = q.Id,
+                    SongId = q.SongId,
+                    Question = q.SongQuestion,
+                    Answer = q.SongAnswer,
+                    Song = songs.TryGetValue(q.SongId, out var song)
+                        ? new SongDto
+                        {
+                            Id = song.Id,
+                            Identifier = song.Identifier,
+                            Title = song.Title,
+                            Artist = song.Artist,
+                            Album = song.Album,
+                            Year = song.Year
+                        }
+                        : null
+                }).ToList()
+            }).ToList()
+        };
+
+        // Cache only approved (public) quizzes
+        if (quiz.PublicationStatus == PublicationStatus.Approved)
+        {
+            cacheService.SetValue(cacheKey, quizDto, PublicQuizCacheDuration);
+        }
+
+        return quizDto;
     }
 }

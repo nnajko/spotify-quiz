@@ -17,7 +17,8 @@ public sealed record UpdateUserCommand : ICommand<UserDto>
 }
 
 internal sealed class UpdateUserCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICurrentUser currentUser
 ) : ICommandHandler<UpdateUserCommand, UserDto>
 {
     public async Task<Result<UserDto>> Handle(UpdateUserCommand command, CancellationToken cancellationToken = default)
@@ -29,6 +30,12 @@ internal sealed class UpdateUserCommandHandler(
         if (user == null)
         {
             return Result.Failure<UserDto>(UserErrors.NotFound);
+        }
+
+        // Check authorization: user can only update themselves, or admin can update anyone
+        if (!currentUser.IsAdmin && currentUser.UserId != command.Id)
+        {
+            return Result.Failure<UserDto>(UserErrors.NotAuthorized);
         }
 
         // Update user properties using reflection to work around init-only setters
@@ -43,7 +50,8 @@ internal sealed class UpdateUserCommandHandler(
             Id = user.Id,
             Email = user.Email,
             FirstName = command.FirstName,
-            LastName = command.LastName
+            LastName = command.LastName,
+            Role = user.Role
         };
     }
 }

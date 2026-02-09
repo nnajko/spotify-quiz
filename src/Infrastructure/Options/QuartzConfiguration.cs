@@ -6,12 +6,13 @@ using Quartz;
 
 namespace Infrastructure.Options;
 
-internal sealed class QuartzConfiguration(
-    IOptions<DbOptions> dbOptions
-) : IConfigureNamedOptions<IServiceCollectionQuartzConfigurator>
+internal sealed class QuartzConfiguration : IConfigureNamedOptions<IServiceCollectionQuartzConfigurator>
 {
     public void Configure(IServiceCollectionQuartzConfigurator options)
     {
+        // Use in-memory store (jobs are re-registered on each app startup)
+        options.UseInMemoryStore();
+
         options.AddJob<GenerateQuizJob>(c => c
             .StoreDurably()
             .WithIdentity(GenerateQuizJob.Name));
@@ -24,17 +25,6 @@ internal sealed class QuartzConfiguration(
             .WithIdentity(CleanupExpiredRefreshTokensJob.TriggerName)
             .WithCronSchedule("0 0 * * * ?") // Run every hour at minute 0
             .WithDescription("Trigger for cleaning up expired refresh tokens"));
-
-        options.UsePersistentStore(persistentStoreOptions =>
-        {
-            persistentStoreOptions.UseSQLite(cfg =>
-            {
-                cfg.ConnectionString = dbOptions.Value.ConnectionString;
-                cfg.TablePrefix = "scheduler.qrtz_";
-            }, dataSourceName: "quiz");
-
-            persistentStoreOptions.UseProperties = true;
-        });
     }
 
     public void Configure(string? name, IServiceCollectionQuartzConfigurator options)

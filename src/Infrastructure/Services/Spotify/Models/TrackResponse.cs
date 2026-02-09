@@ -5,6 +5,9 @@ namespace Infrastructure.Services.Spotify.Models;
 
 internal sealed class TrackResponse
 {
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+
     [JsonPropertyName("name")]
     public required string Name { get; init; }
 
@@ -16,6 +19,12 @@ internal sealed class TrackResponse
 
     [JsonPropertyName("album")]
     public required AlbumResponse Album { get; init; }
+}
+
+internal sealed class TracksResponse
+{
+    [JsonPropertyName("tracks")]
+    public required TrackResponse[] Tracks { get; init; }
 }
 
 internal sealed class ArtistResponse
@@ -42,7 +51,7 @@ internal sealed class AlbumResponse
         {
             return int.Parse(this.ReleaseDatePrecision.Equals("day", StringComparison.OrdinalIgnoreCase)
                 ? this.ReleaseDate.Split("-").First()
-                : this.ReleaseDate, new CultureInfo("sv-SE"));
+                : this.ReleaseDate, CultureInfo.InvariantCulture);
         }
     }
 }

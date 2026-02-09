@@ -1,4 +1,21 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: quiz.postgres
+    environment:
+      POSTGRES_USER: spotify_quiz
+      POSTGRES_PASSWORD: spotify_quiz_dev
+      POSTGRES_DB: spotify_quiz
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spotify_quiz -d spotify_quiz"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   quiz.api:
     container_name: quiz.api
     build:
@@ -6,12 +23,12 @@ services:
       dockerfile: Dockerfile
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
-      - Db__ConnectionString=Data Source=/var/data/quiz.db
-    #   - DefaultUser__Email=admin@example.com
-    #   - DefaultUser__Password=Admin123!
-    #   - DefaultUser__FirstName=Admin
-    #   - DefaultUser__LastName=User
+      - Db__ConnectionString=Host=postgres;Port=5432;Database=spotify_quiz;Username=spotify_quiz;Password=spotify_quiz_dev
     ports:
       - "8080:8080"
-    volumes:
-      - ./data:/var/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

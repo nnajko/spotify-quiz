@@ -7,4 +7,8 @@ internal abstract class Tags
     public const string Questions = nameof(Questions);
     public const string Sections = nameof(Sections);
     public const string Quizzes = nameof(Quizzes);
+    public const string Credits = nameof(Credits);
+    public const string Payments = nameof(Payments);
+    public const string Admin = nameof(Admin);
+    public const string Contact = nameof(Contact);
 }

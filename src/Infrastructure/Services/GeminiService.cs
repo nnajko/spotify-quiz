@@ -13,10 +13,12 @@ using Infrastructure.Options;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using Polly;
+using Polly.Retry;
+
 using SharedKernel;
 using SharedKernel.Errors;
 
-using Environment = System.Environment;
 using Type = Google.GenAI.Types.Type;
 
 namespace Infrastructure.Services;
@@ -26,94 +28,203 @@ public partial class GeminiService(
     ILogger<GeminiService> logger
 ) : IAiService
 {
-    public async Task<Result<SongInformation>> GetSongInformationAsync(string artist, string title)
+    private static readonly JsonSerializerOptions JsonSerializerOptions = new() { PropertyNameCaseInsensitive = true };
+
+    public async Task<Result<IReadOnlyList<BatchSongInformationItem>>> GetBatchSongInformationAsync(Song[] songs)
+    {
+        var batchSize = options.Value.BatchSize;
+        var timeoutSeconds = options.Value.TimeoutSeconds;
+
+        var retryPipeline = new ResiliencePipelineBuilder()
+            .AddRetry(new RetryStrategyOptions
+            {
+                MaxRetryAttempts = 3,
+                Delay = TimeSpan.FromSeconds(2),
+                BackoffType = DelayBackoffType.Exponential,
+                UseJitter = true,
+                ShouldHandle = new PredicateBuilder()
+                    .Handle<HttpRequestException>()
+                    .Handle<TaskCanceledException>()
+                    .Handle<OperationCanceledException>(),
+                OnRetry = args =>
+                {
+                    LogRetryAttempt(logger, args.AttemptNumber, args.Outcome.Exception?.Message ?? "Unknown error");
+                    return ValueTask.CompletedTask;
+                }
+            })
+            .Build();
+
+        var allResults = new List<BatchSongInformationItem>();
+        var chunks = songs.Chunk(batchSize).ToArray();
+
+        LogStartingBatchProcessing(logger, songs.Length, chunks.Length, batchSize);
+
+        for (var i = 0; i < chunks.Length; i++)
+        {
+            var chunk = chunks[i];
+            LogProcessingBatch(logger, i + 1, chunks.Length, chunk.Length);
+
+            try
+            {
+                var batchResult = await retryPipeline.ExecuteAsync(async ct =>
+                {
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+
+                    return await ProcessSongBatchAsync(chunk, cts.Token).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+
+                if (batchResult.IsFailure)
+                {
+                    LogBatchFailed(logger, i + 1, chunks.Length, batchResult.ApplicationError.Message);
+                    return Result.Failure<IReadOnlyList<BatchSongInformationItem>>(batchResult.ApplicationError);
+                }
+
+                allResults.AddRange(batchResult.Value);
+                LogBatchCompleted(logger, i + 1, chunks.Length, batchResult.Value.Count);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+            {
+                // All retries exhausted
+                LogBatchExhaustedRetries(logger, i + 1, chunks.Length, ex);
+                return Result.Failure<IReadOnlyList<BatchSongInformationItem>>(
+                    GeminiErrors.RequestFailed($"Batch {i + 1}/{chunks.Length} failed after all retries: {ex.Message}"));
+            }
+        }
+
+        LogAllBatchesCompleted(logger, allResults.Count, songs.Length);
+        return allResults.AsReadOnly();
+    }
+
+    private async Task<Result<IReadOnlyList<BatchSongInformationItem>>> ProcessSongBatchAsync(
+        Song[] songs,
+        CancellationToken cancellationToken)
     {
         var client = new Client(apiKey: options.Value.ApiKey);
         try
         {
-            var songSchema = new Schema
+            var songItemSchema = new Schema
             {
                 Properties = new Dictionary<string, Schema>
                 {
-                    { "title", new Schema { Type = Type.STRING, Description = "Låtens titel" } },
-                    { "artist", new Schema { Type = Type.STRING, Description = "Artist eller band" } },
-                    { "releasedate", new Schema { Type = Type.INTEGER, Description = "Utgivningsår" } },
-                    { "album", new Schema { Type = Type.STRING, Description = "Album låten först släpptes på" } },
-                    { "question", new Schema { Type = Type.STRING, Description = "Triviafrågan på svenska" } },
-                    { "answer", new Schema { Type = Type.STRING, Description = "Svaret på frågan" } }
+                    { "id", new Schema { Type = Type.STRING, Description = "The song ID from the input list" } },
+                    { "album", new Schema { Type = Type.STRING, Description = "The FIRST studio album this song appeared on (not compilations, greatest hits, remasters, or re-recordings)" } },
+                    { "releasedate", new Schema { Type = Type.INTEGER, Description = "The year the song was FIRST commercially released (single or album, whichever came first)" } },
+                    { "confidence", new Schema { Type = Type.STRING, Description = "high, medium, or low - how confident you are this is the true original release" } },
                 },
-                Required = ["title", "artist", "releasedate", "album", "question", "answer"],
-                Title = "SongInformation",
+                Required = ["id", "album", "releasedate", "confidence"],
                 Type = Type.OBJECT
             };
 
+            var responseSchema = new Schema
+            {
+                Type = Type.ARRAY,
+                Items = songItemSchema
+            };
+
+            var songList = string.Join(System.Environment.NewLine,
+                songs.Select(s => $"- Id: {s.Id} | Artist: {s.Artist} | Title: {s.Title} | Spotify Album: \"{s.Album}\" | Spotify Year: {s.Year}"));
+
             var prompt = $"""
-                Du är en musikexpert som skapar triviafrågor för en musikquiz.
+                You are a music historian. Find the ORIGINAL release information for these songs.
 
-                Ge mig information om denna låt:
-                - Artist: {artist}
-                - Titel: {title}
+                ## YOUR TASK
+                For each song, return the ORIGINAL release year and album - meaning the FIRST time this song was publicly released.
 
-                Skapa EN triviafråga om låten som följer dessa regler:
-                1. Frågan får INTE handla om låtens titel, artist, utgivningsår eller genre
-                2. Svaret ska vara ETT ord eller ett kort svar (max 3 ord)
-                3. Svaret får INTE finnas i låtens titel eller artistens namn
-                4. Frågan ska vara medel till svår - inte allmänkunskap
+                ## RULES
 
-                Bra frågetyper:
-                - En intressant anekdot om låten eller artisten
-                - Något oväntat kopplat till artistnamnet (t.ex. för "Queen" - fråga om drottningar i historia)
-                - Ett historiskt faktum från året låten släpptes
+                1. **Year**: Return the year the song was FIRST commercially released (single or album, whichever came first).
+                2. **Album**: Return the FIRST studio album the song appeared on (not the single).
+                   - If the song was never on a studio album, return the single name as the album.
+                3. **Album name**: Return the CLEAN album name without edition suffixes.
+                   - CORRECT: "Abbey Road"
+                   - WRONG: "Abbey Road (2019 Remaster)", "Abbey Road (Remastered)"
 
-                Exempel på BRA frågor:
-                - "Vilken brittisk forskare upptäckte penicillinet 1928?" (för en låt från 1928)
-                - "Vad kallas en grupp lejon?" (för artisten "Lion King" - svar: flock)
+                ## THESE ARE NOT ORIGINAL RELEASES - ALWAYS LOOK PAST THEM
+                - Remastered versions: "(Remaster)", "(Remastered)", "(20XX Remaster)", "(20XX Remastered)"
+                - Re-recorded versions: "(Taylor's Version)", "(Re-recorded)"
+                - Deluxe/expanded editions: "(Deluxe)", "(Deluxe Edition)", "(Super Deluxe)", "(Expanded Edition)"
+                - Compilations: "Greatest Hits", "Best Of", "The Collection", "Gold", "Legend", "The Essential", "Chronicles"
+                - Live albums: "(Live)", "(Live at...)", "(Live from...)"
+                - Box sets, anthologies, anniversary editions: "(50th Anniversary)", "(Box Set)"
 
-                Exempel på DÅLIGA frågor (undvik dessa):
-                - "Vad använder man för att gå?" (för grundläggande)
-                - "Vilken färg har solen?" (för lätt)
-                - "Vem sjunger denna låt?" (avslöjar artisten)
+                ## EXAMPLES
+
+                | Spotify Input | Correct Year | Correct Album |
+                |---|---|---|
+                | "Come Together" from "Abbey Road (2019 Remaster)" year 2019 | 1969 | Abbey Road |
+                | "Shake It Off" from "1989 (Taylor's Version)" year 2023 | 2014 | 1989 |
+                | "Bohemian Rhapsody" from "Greatest Hits" year 1981 | 1975 | A Night at the Opera |
+                | "Hotel California" from "Hotel California (2013 Remaster)" year 2013 | 1977 | Hotel California |
+                | "Billie Jean" from "Thriller 25 Super Deluxe" year 2008 | 1982 | Thriller |
+                | "Dancing Queen" from "Gold: Greatest Hits" year 1992 | 1976 | Arrival |
+                | "Smells Like Teen Spirit" from "Nevermind (Remastered)" year 2021 | 1991 | Nevermind |
+                | "Under Pressure" from "Hot Space" year 1982 | 1981 | Hot Space |
+
+                ## VALIDATION HINTS
+                - If the Spotify year seems much more recent than when the artist was active, it is almost certainly a remaster or compilation.
+                - If the Spotify album name contains keywords like "Remaster", "Greatest", "Best Of", "Deluxe", "Version", strip them and find the original.
+                - If the Spotify data already looks like the original release (reasonable year, clean album name), return it as-is with high confidence.
+
+                ## CONFIDENCE LEVELS
+                - **high**: Well-known song, you are certain of the original release.
+                - **medium**: Likely correct but some uncertainty (complex release history, lesser-known song).
+                - **low**: Uncertain (obscure song, conflicting sources, regional release variations).
+
+                ## SONGS TO PROCESS ({songs.Length} total)
+                {songList}
+
+                Return results for ALL {songs.Length} songs. Use the exact same Id values from the input.
                 """;
 
             var response = await client.Models.GenerateContentAsync(
-                model: options.Value.ModelName,
+                model: options.Value.EffectiveSongInfoModelName,
                 contents: prompt,
                 config: new GenerateContentConfig
                 {
                     ResponseMimeType = "application/json",
-                    ResponseSchema = songSchema,
-                    Temperature = 0.8f
-                }).ConfigureAwait(false);
+                    ResponseSchema = responseSchema,
+                    Temperature = 0.0f
+                }).WaitAsync(cancellationToken).ConfigureAwait(false);
 
             if (response.Candidates == null)
             {
-                LogNoCandidatesForSong(logger, artist, title);
-                return Result.Failure<SongInformation>(GeminiErrors.NoCandidates);
+                LogNoCandidatesForBatchSongs(logger, songs.Length);
+                return Result.Failure<IReadOnlyList<BatchSongInformationItem>>(GeminiErrors.NoCandidates);
             }
 
             var content = response.Candidates.FirstOrDefault()?.Content;
             if (content?.Parts == null)
             {
-                LogNoContentForSong(logger, artist, title);
-                return Result.Failure<SongInformation>(GeminiErrors.NoContent);
+                LogNoContentForBatchSongs(logger, songs.Length);
+                return Result.Failure<IReadOnlyList<BatchSongInformationItem>>(GeminiErrors.NoContent);
             }
 
             var text = content.Parts.FirstOrDefault()?.Text;
-
             if (text == null)
             {
-                LogNoTextForSong(logger, artist, title);
-                return Result.Failure<SongInformation>(GeminiErrors.NoText);
+                LogNoTextForBatchSongs(logger, songs.Length);
+                return Result.Failure<IReadOnlyList<BatchSongInformationItem>>(GeminiErrors.NoText);
             }
 
-            var songInformation = JsonSerializer.Deserialize<SongInformation>(text, JsonSerializerOptions);
-            if (songInformation == null)
+            var batchResult = JsonSerializer.Deserialize<List<BatchSongInformationItem>>(text, JsonSerializerOptions);
+            if (batchResult == null)
             {
-                LogDeserializationFailedForSong(logger, artist, title);
-                return Result.Failure<SongInformation>(GeminiErrors.DeserializationFailed);
+                LogDeserializationFailedForBatchSongs(logger, songs.Length);
+                return Result.Failure<IReadOnlyList<BatchSongInformationItem>>(GeminiErrors.DeserializationFailed);
             }
 
-            return songInformation;
+            return batchResult.AsReadOnly();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            // Let these propagate so Polly can retry them
+            throw;
+        }
+        catch (JsonException e)
+        {
+            LogBatchSongRequestFailed(logger, e);
+            return Result.Failure<IReadOnlyList<BatchSongInformationItem>>(GeminiErrors.DeserializationFailed);
         }
         finally
         {
@@ -122,6 +233,48 @@ public partial class GeminiService(
     }
 
     public async Task<Result<QuizInformation>> GetQuizInformationAsync(Song[] songs)
+    {
+        var timeoutSeconds = options.Value.TimeoutSeconds;
+
+        var retryPipeline = new ResiliencePipelineBuilder()
+            .AddRetry(new RetryStrategyOptions
+            {
+                MaxRetryAttempts = 3,
+                Delay = TimeSpan.FromSeconds(2),
+                BackoffType = DelayBackoffType.Exponential,
+                UseJitter = true,
+                ShouldHandle = new PredicateBuilder()
+                    .Handle<HttpRequestException>()
+                    .Handle<TaskCanceledException>()
+                    .Handle<OperationCanceledException>(),
+                OnRetry = args =>
+                {
+                    LogRetryAttempt(logger, args.AttemptNumber, args.Outcome.Exception?.Message ?? "Unknown error");
+                    return ValueTask.CompletedTask;
+                }
+            })
+            .Build();
+
+        try
+        {
+            return await retryPipeline.ExecuteAsync(async ct =>
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+
+                return await ProcessQuizGenerationAsync(songs, cts.Token).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            LogQuizGenerationRequestFailed(logger, ex);
+            return Result.Failure<QuizInformation>(GeminiErrors.RequestFailed($"Quiz generation failed after all retries: {ex.Message}"));
+        }
+    }
+
+    private async Task<Result<QuizInformation>> ProcessQuizGenerationAsync(
+        Song[] songs,
+        CancellationToken cancellationToken)
     {
         var client = new Client(apiKey: options.Value.ApiKey);
         try
@@ -171,15 +324,20 @@ public partial class GeminiService(
                 Temperature = 0.8f
             };
 
-            var songList = string.Join(Environment.NewLine,
+            var songList = string.Join(System.Environment.NewLine,
                 songs.Select(s => $"- Id: {s.Id} | Artist: {s.Artist} | Titel: {s.Title} | År: {s.Year}"));
 
             var prompt = $"""
                 Du är en quizmaster som skapar musikquiz på svenska. Skapa ett quiz baserat på låtarna nedan.
 
+                ## VIKTIGT - ANVÄND ALLA LÅTAR
+                Du MÅSTE använda ALLA {songs.Length} låtar som listas nedan. Varje låt ska ha exakt EN fråga.
+                Det totala antalet frågor i quizet ska vara exakt {songs.Length}.
+
                 ## STRUKTUR
-                - Gruppera låtarna i 2-4 sektioner baserat på tydliga teman
-                - Varje sektion: 2-4 låtar med EN fråga per låt
+                - Gruppera ALLA låtar i logiska sektioner baserat på teman
+                - Antalet sektioner beror på hur många låtar det är (t.ex. 2-3 sektioner för 6-10 låtar, 3-5 för 10-20 låtar)
+                - Varje sektion ska ha minst 2 låtar
                 - Totalt: en titel, beskrivning, sektioner med frågor, och en avgörande fråga
 
                 ## GRUPPERINGSTEMAN (välj tydliga kopplingar)
@@ -197,14 +355,14 @@ public partial class GeminiService(
 
                 ## FRÅGETYPER (använd alla tre typer, blanda i quizet)
                 
-                1. **Anekdot** (minst 2 frågor): Intressant fakta om artisten/bandet utan att avslöja vem
+                1. **Anekdot**: Intressant fakta om artisten/bandet utan att avslöja vem
                    Exempel: "Denna brittiska artists bröllop med en fotbollsspelare 1999 blev världsnyheter. Vad heter hon i förnamn?"
                 
-                2. **Ordlek på artistnamn** (minst 1 fråga): Relatera till något i artistens namn
+                2. **Ordlek på artistnamn**: Relatera till något i artistens namn
                    Exempel för "Queen": "Vilken brittisk drottning regerade längst före Elizabeth II?"
                    Exempel för "Eagles": "Vad kallas en örns bo?"
                 
-                3. **Historiskt från utgivningsåret** (minst 1 fråga): Något som hände samma år
+                3. **Historiskt från utgivningsåret**: Något som hände samma år
                    Exempel: "Vilket land vann fotbolls-VM 1986?" (för en låt från 1986)
 
                 ## SEKTIONSTITLAR OCH BESKRIVNINGAR
@@ -218,8 +376,9 @@ public partial class GeminiService(
                 - BRA: "Hur många öar har Filippinerna?" (svar: 7641)
                 - BRA: "Hur många dagar tog det att spela in Beatles album Abbey Road?" (svar: cirka 40)
                 - DÅLIGT: Frågor om quizets innehåll eller godtyckliga tal
+                Använd INTE några av dessa exempel ovan.
 
-                ## LÅTAR
+                ## LÅTAR (totalt {songs.Length} stycken - ALLA måste användas)
                 {songList}
                 """;
 
@@ -227,6 +386,7 @@ public partial class GeminiService(
                     model: options.Value.ModelName,
                     contents: prompt,
                     config: config)
+                .WaitAsync(cancellationToken)
                 .ConfigureAwait(false);
 
             var answerPart = response.Candidates?.FirstOrDefault()?.Content?.Parts?.FirstOrDefault()?.Text;
@@ -247,20 +407,15 @@ public partial class GeminiService(
 
             return quizInformation;
         }
-        catch (HttpRequestException e)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            LogQuizGenerationRequestFailed(logger, e);
-            return Result.Failure<QuizInformation>(GeminiErrors.RequestFailed(e.Message));
+            // Let these propagate so Polly can retry them
+            throw;
         }
         catch (JsonException e)
         {
             LogQuizGenerationRequestFailed(logger, e);
             return Result.Failure<QuizInformation>(GeminiErrors.DeserializationFailed);
-        }
-        catch (OperationCanceledException e)
-        {
-            LogQuizGenerationRequestFailed(logger, e);
-            return Result.Failure<QuizInformation>(GeminiErrors.RequestFailed("Operation was cancelled"));
         }
         finally
         {
@@ -268,20 +423,45 @@ public partial class GeminiService(
         }
     }
 
-    private static readonly JsonSerializerOptions JsonSerializerOptions = new() { PropertyNameCaseInsensitive = true };
+    // Batch processing logs
+    [LoggerMessage(Level = LogLevel.Information, Message = "Starting batch processing: {totalSongs} songs in {batchCount} batches of {batchSize}")]
+    private static partial void LogStartingBatchProcessing(ILogger logger, int totalSongs, int batchCount, int batchSize);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Gemini API returned no candidates for song: {artist} - {title}")]
-    private static partial void LogNoCandidatesForSong(ILogger logger, string artist, string title);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Processing batch {batchNumber}/{totalBatches} ({songCount} songs)")]
+    private static partial void LogProcessingBatch(ILogger logger, int batchNumber, int totalBatches, int songCount);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Gemini API response contained no content for song: {artist} - {title}")]
-    private static partial void LogNoContentForSong(ILogger logger, string artist, string title);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Batch {batchNumber}/{totalBatches} completed successfully ({resultCount} results)")]
+    private static partial void LogBatchCompleted(ILogger logger, int batchNumber, int totalBatches, int resultCount);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Gemini API response contained no text for song: {artist} - {title}")]
-    private static partial void LogNoTextForSong(ILogger logger, string artist, string title);
+    [LoggerMessage(Level = LogLevel.Error, Message = "Batch {batchNumber}/{totalBatches} failed: {errorMessage}")]
+    private static partial void LogBatchFailed(ILogger logger, int batchNumber, int totalBatches, string errorMessage);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to deserialize Gemini response for song: {artist} - {title}")]
-    private static partial void LogDeserializationFailedForSong(ILogger logger, string artist, string title);
+    [LoggerMessage(Level = LogLevel.Error, Message = "Batch {batchNumber}/{totalBatches} failed after all retries")]
+    private static partial void LogBatchExhaustedRetries(ILogger logger, int batchNumber, int totalBatches, Exception exception);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "All batches completed: {totalResults}/{totalSongs} results")]
+    private static partial void LogAllBatchesCompleted(ILogger logger, int totalResults, int totalSongs);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Retry attempt {attemptNumber}: {errorMessage}")]
+    private static partial void LogRetryAttempt(ILogger logger, int attemptNumber, string errorMessage);
+
+    // Single batch Gemini response logs
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Gemini API returned no candidates for batch of {songCount} songs")]
+    private static partial void LogNoCandidatesForBatchSongs(ILogger logger, int songCount);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Gemini API response contained no content for batch of {songCount} songs")]
+    private static partial void LogNoContentForBatchSongs(ILogger logger, int songCount);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Gemini API response contained no text for batch of {songCount} songs")]
+    private static partial void LogNoTextForBatchSongs(ILogger logger, int songCount);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to deserialize Gemini batch response for {songCount} songs")]
+    private static partial void LogDeserializationFailedForBatchSongs(ILogger logger, int songCount);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Gemini API request failed for batch song information")]
+    private static partial void LogBatchSongRequestFailed(ILogger logger, Exception exception);
+
+    // Quiz generation logs
     [LoggerMessage(Level = LogLevel.Warning, Message = "Gemini API returned empty response for quiz generation")]
     private static partial void LogEmptyResponseForQuizGeneration(ILogger logger);
 

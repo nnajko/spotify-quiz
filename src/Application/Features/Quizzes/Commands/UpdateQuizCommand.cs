@@ -19,7 +19,9 @@ public sealed record UpdateQuizCommand : ICommand<QuizDto>
 }
 
 internal sealed class UpdateQuizCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<UpdateQuizCommand, QuizDto>
 {
     public async Task<Result<QuizDto>> Handle(UpdateQuizCommand command, CancellationToken cancellationToken = default)
@@ -35,6 +37,15 @@ internal sealed class UpdateQuizCommandHandler(
             return Result.Failure<QuizDto>(QuizErrors.NotFound);
         }
 
+        // Check authorization: user must be the owner or an admin
+        if (!currentUser.IsAdmin)
+        {
+            if (quiz.OwnerId is null || quiz.OwnerId != currentUser.UserId)
+            {
+                return Result.Failure<QuizDto>(QuizErrors.NotAuthorized);
+            }
+        }
+
         var entry = context.Quizzes.Entry(quiz);
         entry.CurrentValues.SetValues(new
         {
@@ -46,6 +57,12 @@ internal sealed class UpdateQuizCommandHandler(
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
+        // Invalidate cache if quiz is public
+        if (quiz.IsPublic)
+        {
+            cacheInvalidation.InvalidateQuiz(quiz.Id);
+        }
+
         return new QuizDto
         {
             Id = quiz.Id,
@@ -53,6 +70,10 @@ internal sealed class UpdateQuizCommandHandler(
             Description = command.Description,
             DecisiveQuestion = command.DecisiveQuestion,
             DecisiveAnswer = command.DecisiveAnswer,
+            IsPublic = quiz.IsPublic,
+            PublicationStatus = quiz.PublicationStatus.ToString(),
+            RejectionReason = quiz.RejectionReason,
+            OwnerId = quiz.OwnerId,
             Sections = quiz.Sections.Select(s => new SectionDto
             {
                 Id = s.Id,

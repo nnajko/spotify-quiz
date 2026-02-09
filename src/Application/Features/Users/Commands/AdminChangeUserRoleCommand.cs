@@ -1,0 +1,93 @@
+using Application.Abstractions.Messaging;
+using Application.Common.Interfaces;
+
+using Domain.Enums;
+
+using Microsoft.EntityFrameworkCore;
+
+using SharedKernel;
+using SharedKernel.Errors;
+
+namespace Application.Features.Users.Commands;
+
+/// <summary>
+/// Response DTO for admin change user role operation.
+/// </summary>
+public sealed record AdminChangeUserRoleResponse
+{
+    public required Guid UserId { get; init; }
+    public required string Email { get; init; }
+    public required UserRole PreviousRole { get; init; }
+    public required UserRole NewRole { get; init; }
+}
+
+/// <summary>
+/// Admin-only command to change a user's role.
+/// </summary>
+public sealed record AdminChangeUserRoleCommand : ICommand<AdminChangeUserRoleResponse>
+{
+    public required Guid UserId { get; init; }
+    public required UserRole NewRole { get; init; }
+}
+
+internal sealed class AdminChangeUserRoleCommandHandler(
+    IApplicationDbContext context,
+    ICurrentUser currentUser
+) : ICommandHandler<AdminChangeUserRoleCommand, AdminChangeUserRoleResponse>
+{
+    public async Task<Result<AdminChangeUserRoleResponse>> Handle(
+        AdminChangeUserRoleCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        // Only admins can change roles
+        if (!currentUser.IsAdmin)
+        {
+            return Result.Failure<AdminChangeUserRoleResponse>(UserErrors.NotAuthorized);
+        }
+
+        // Prevent admin from changing their own role (safety measure)
+        if (currentUser.UserId == command.UserId)
+        {
+            return Result.Failure<AdminChangeUserRoleResponse>(
+                new ApplicationError("CannotChangeOwnRole", "You cannot change your own role"));
+        }
+
+        // Find the target user
+        var user = await context.Users
+            .FirstOrDefaultAsync(u => u.Id == command.UserId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (user is null)
+        {
+            return Result.Failure<AdminChangeUserRoleResponse>(UserErrors.NotFound);
+        }
+
+        var previousRole = user.Role;
+
+        // No change needed
+        if (previousRole == command.NewRole)
+        {
+            return new AdminChangeUserRoleResponse
+            {
+                UserId = user.Id,
+                Email = user.Email,
+                PreviousRole = previousRole,
+                NewRole = command.NewRole
+            };
+        }
+
+        // Update the role using EF Core's SetValues (works with init-only properties)
+        var entry = context.Users.Entry(user);
+        entry.CurrentValues.SetValues(new { Role = command.NewRole });
+
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        return new AdminChangeUserRoleResponse
+        {
+            UserId = user.Id,
+            Email = user.Email,
+            PreviousRole = previousRole,
+            NewRole = command.NewRole
+        };
+    }
+}

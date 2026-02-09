@@ -44,8 +44,9 @@ internal sealed class CreateSongCommandHandler(
             Title = spotifyTrack.Value.Title,
             Artist = spotifyTrack.Value.Artist,
             Identifier = command.Identifier,
-            Year = spotifyTrack.Value.Year,
             Album = spotifyTrack.Value.Album,
+            Year = spotifyTrack.Value.Year,
+            IsOriginalReleaseVerified = false
         };
 
         context.Songs.Add(song);

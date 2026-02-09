@@ -14,7 +14,8 @@ public sealed record DeleteUserCommand : ICommand
 }
 
 internal sealed class DeleteUserCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICurrentUser currentUser
 ) : ICommandHandler<DeleteUserCommand>
 {
     public async Task<Result> Handle(DeleteUserCommand command, CancellationToken cancellationToken = default)
@@ -26,6 +27,12 @@ internal sealed class DeleteUserCommandHandler(
         if (user == null)
         {
             return Result.Failure(UserErrors.NotFound);
+        }
+
+        // Check authorization: user can only delete themselves, or admin can delete anyone
+        if (!currentUser.IsAdmin && currentUser.UserId != command.Id)
+        {
+            return Result.Failure(UserErrors.NotAuthorized);
         }
 
         // Also delete associated refresh tokens

@@ -2,6 +2,8 @@ using System.Security.Claims;
 
 using Application.Common.Interfaces;
 
+using Domain.Enums;
+
 using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace Api.Services;
@@ -17,5 +19,17 @@ internal sealed class CurrentUser(
             : null;
 
     public string? Name => httpContextAccessor.HttpContext?.User.Claims.FirstOrDefault(x => x.Type == JwtRegisteredClaimNames.Name)?.Value;
-    public bool IsAuthenticated => httpContextAccessor.HttpContext?.User != null;
+
+    public bool IsAuthenticated => httpContextAccessor.HttpContext?.User.Identity?.IsAuthenticated == true;
+
+    public bool IsAdmin
+    {
+        get
+        {
+            var roleClaim = httpContextAccessor.HttpContext?.User.Claims
+                .FirstOrDefault(x => x.Type == ClaimTypes.Role)?.Value;
+
+            return Enum.TryParse<UserRole>(roleClaim, out var role) && role == UserRole.Admin;
+        }
+    }
 }

@@ -14,18 +14,33 @@ public sealed record DeleteQuestionCommand : ICommand
 }
 
 internal sealed class DeleteQuestionCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICurrentUser currentUser
 ) : ICommandHandler<DeleteQuestionCommand>
 {
     public async Task<Result> Handle(DeleteQuestionCommand command, CancellationToken cancellationToken = default)
     {
         var question = await context.Questions
+            .Include(x => x.Sections)
+            .ThenInclude(x => x.Quizzes)
             .FirstOrDefaultAsync(x => x.Id == command.Id, cancellationToken)
             .ConfigureAwait(false);
 
         if (question == null)
         {
             return Result.Failure(QuestionErrors.NotFound);
+        }
+
+        // Check authorization: user must own at least one quiz that contains a section with this question, or be admin
+        if (!currentUser.IsAdmin)
+        {
+            var userOwnsQuiz = question.Sections
+                .SelectMany(s => s.Quizzes)
+                .Any(q => q.OwnerId == currentUser.UserId);
+            if (!userOwnsQuiz)
+            {
+                return Result.Failure(QuestionErrors.NotAuthorized);
+            }
         }
 
         context.Questions.Remove(question);

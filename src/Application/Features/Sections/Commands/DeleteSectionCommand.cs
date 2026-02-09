@@ -14,19 +14,31 @@ public sealed record DeleteSectionCommand : ICommand
 }
 
 internal sealed class DeleteSectionCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICurrentUser currentUser
 ) : ICommandHandler<DeleteSectionCommand>
 {
     public async Task<Result> Handle(DeleteSectionCommand command, CancellationToken cancellationToken = default)
     {
         var section = await context.Sections
             .Include(x => x.Questions)
+            .Include(x => x.Quizzes)
             .FirstOrDefaultAsync(x => x.Id == command.Id, cancellationToken)
             .ConfigureAwait(false);
 
         if (section == null)
         {
             return Result.Failure(SectionErrors.NotFound);
+        }
+
+        // Check authorization: user must own at least one quiz containing this section, or be admin
+        if (!currentUser.IsAdmin)
+        {
+            var userOwnsQuiz = section.Quizzes.Any(q => q.OwnerId == currentUser.UserId);
+            if (!userOwnsQuiz)
+            {
+                return Result.Failure(SectionErrors.NotAuthorized);
+            }
         }
 
         // Remove all questions from the section first

@@ -4,10 +4,32 @@ namespace Application.Features.Quizzes.Commands;
 
 internal sealed class GenerateQuizCommandValidator : AbstractValidator<GenerateQuizCommand>
 {
+    public const int MinSongs = 2;
+    public const int MaxSongs = 25;
+
     public GenerateQuizCommandValidator()
     {
-        RuleFor(x => x.SongIds)
-            .NotNull().WithMessage("Song IDs are required.")
-            .Must(x => x.Count >= 2).WithMessage("At least 2 songs are required to generate a quiz.");
+        // Either SongIds or SpotifyTrackIds must be provided
+        RuleFor(x => x)
+            .Must(x => (x.SongIds is { Count: > 0 }) || (x.SpotifyTrackIds is { Count: > 0 }))
+            .WithMessage("Either Song IDs or Spotify Track IDs are required.");
+
+        When(x => x.SongIds is { Count: > 0 }, () =>
+        {
+            RuleFor(x => x.SongIds!.Count)
+                .GreaterThanOrEqualTo(MinSongs).WithMessage($"At least {MinSongs} songs are required to generate a quiz.")
+                .LessThanOrEqualTo(MaxSongs).WithMessage($"Maximum {MaxSongs} songs are allowed per quiz.");
+        });
+
+        When(x => x.SpotifyTrackIds is { Count: > 0 }, () =>
+        {
+            RuleFor(x => x.SpotifyTrackIds!.Count)
+                .GreaterThanOrEqualTo(MinSongs).WithMessage($"At least {MinSongs} songs are required to generate a quiz.")
+                .LessThanOrEqualTo(MaxSongs).WithMessage($"Maximum {MaxSongs} songs are allowed per quiz.");
+
+            RuleForEach(x => x.SpotifyTrackIds!)
+                .NotEmpty().WithMessage("Spotify track identifier must not be empty.")
+                .MaximumLength(36).WithMessage("Spotify track identifier must not exceed 36 characters.");
+        });
     }
 }

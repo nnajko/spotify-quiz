@@ -27,6 +27,10 @@ internal sealed class GetQuizzesQueryHandler(
                 Description = x.Description,
                 DecisiveQuestion = x.DecisiveQuestion,
                 DecisiveAnswer = x.DecisiveAnswer,
+                IsPublic = x.IsPublic,
+                PublicationStatus = x.PublicationStatus.ToString(),
+                RejectionReason = x.RejectionReason,
+                OwnerId = x.OwnerId,
                 Sections = x.Sections.Select(s => new SectionDto
                 {
                     Id = s.Id,

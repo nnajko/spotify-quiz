@@ -1,4 +1,5 @@
 using Application.Abstractions.Interfaces;
+using Application.Common.Interfaces;
 using Application.Common.Models;
 using Application.Features.Songs.Commands;
 
@@ -27,6 +28,7 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
     {
         _context = MockDbContext.Create();
         _spotifyApiService = Substitute.For<ISpotifyApiService>();
+
         _handler = new CreateSongCommandHandler(_context, _spotifyApiService);
     }
 
@@ -34,7 +36,7 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
     public async Task Handle_WhenSongAlreadyExists_ReturnsFailure()
     {
         // Arrange
-        var existingIdentifier = "existing-spotify-id";
+        const string existingIdentifier = "existing-spotify-id";
         _context.Songs.Add(new Song
         {
             Identifier = existingIdentifier,
@@ -43,12 +45,12 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
             Album = "Existing Album",
             Year = 2020
         });
-        await _context.SaveChangesAsync().ConfigureAwait(false);
+        await _context.SaveChangesAsync();
 
         var command = new CreateSongCommand { Identifier = existingIdentifier };
 
         // Act
-        var result = await _handler.Handle(command).ConfigureAwait(false);
+        var result = await _handler.Handle(command);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -59,14 +61,14 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
     public async Task Handle_WhenSpotifyTrackNotFound_ReturnsFailure()
     {
         // Arrange
-        var identifier = "non-existing-spotify-id";
+        const string identifier = "non-existing-spotify-id";
         var command = new CreateSongCommand { Identifier = identifier };
 
         _spotifyApiService.GetTrackAsync(identifier)
             .Returns(Result.Failure<Track>(SpotifyErrors.TrackNotFound));
 
         // Act
-        var result = await _handler.Handle(command).ConfigureAwait(false);
+        var result = await _handler.Handle(command);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -74,14 +76,15 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Handle_WhenValidIdentifier_CreatesSongAndSavesToDatabase()
+    public async Task Handle_WhenValidIdentifier_CreatesSongWithSpotifyData()
     {
         // Arrange
-        var identifier = "valid-spotify-id";
+        const string identifier = "valid-spotify-id";
         var command = new CreateSongCommand { Identifier = identifier };
 
         var track = new Track
         {
+            Identifier = identifier,
             Title = "Test Song",
             Artist = "Test Artist",
             Album = "Test Album",
@@ -92,7 +95,7 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
             .Returns(Result.Success(track));
 
         // Act
-        var result = await _handler.Handle(command).ConfigureAwait(false);
+        var result = await _handler.Handle(command);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -103,10 +106,13 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
         result.Value.Album.Should().Be(track.Album);
         result.Value.Year.Should().Be(track.Year);
 
-        // Verify song was persisted
+        // Verify song was persisted with Spotify data and marked as unverified
         var savedSong = _context.Songs.FirstOrDefault(s => s.Identifier == identifier);
         savedSong.Should().NotBeNull();
         savedSong!.Title.Should().Be(track.Title);
+        savedSong.Album.Should().Be(track.Album);
+        savedSong.Year.Should().Be(track.Year);
+        savedSong.IsOriginalReleaseVerified.Should().BeFalse();
     }
 
     public void Dispose()
