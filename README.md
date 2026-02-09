@@ -46,7 +46,7 @@
 <!-- ABOUT THE PROJECT -->
 ## About The Project
 
-Quizlas API is the backend for a music trivia platform. It integrates with the Spotify Web API to fetch song metadata, uses Google Gemini AI to generate creative quiz questions, and provides a credit-based system for quiz generation with Stripe payments. The API includes admin functionality for user management, quiz approval workflows, and contact message handling.
+Quizlas API is the backend for a music trivia platform. It integrates with the Spotify Web API to fetch song metadata, uses Google Gemini AI to generate creative quiz questions, fetches cover images from Unsplash for each quiz, and provides a credit-based system for quiz generation with Stripe payments. The API includes admin functionality for user management, quiz approval workflows, and contact message handling.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -129,6 +129,9 @@ Create or update `appsettings.json` with your credentials:
     "UseSsl": true,
     "SendEmailNotifications": false
   },
+  "Unsplash": {
+    "AccessKey": "your-unsplash-access-key"
+  },
   "Seq": {
     "ServerUrl": "http://localhost:5341",
     "ApiKey": ""
@@ -182,44 +185,44 @@ A default admin user is seeded on startup using the `DefaultUser` configuration.
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| GET | `/api/users` | Yes | Get all users |
-| GET | `/api/users/{id}` | Yes | Get user by ID |
-| PUT | `/api/users/{id}` | Yes | Update user |
+| GET | `/api/users` | Admin | Get all users |
+| GET | `/api/users/{id}` | Admin | Get user by ID |
+| PUT | `/api/users/{id}` | Admin | Update user |
 | PUT | `/api/users/change-password` | Yes | Change current user's password |
-| DELETE | `/api/users/{id}` | Yes | Delete user |
+| DELETE | `/api/users/{id}` | Admin | Delete user |
 | DELETE | `/api/users/me` | Yes | Delete current user's account |
 
 ### Songs
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| GET | `/api/songs` | Yes | Get all songs |
-| GET | `/api/songs/{id}` | Yes | Get song by ID |
-| POST | `/api/songs?identifier={spotifyId}` | Yes | Add song (fetches from Spotify) |
-| PUT | `/api/songs/{id}` | Yes | Update song |
-| DELETE | `/api/songs/{id}` | Yes | Delete song |
+| GET | `/api/songs` | Admin | Get all songs |
+| GET | `/api/songs/{id}` | Admin | Get song by ID |
+| POST | `/api/songs?identifier={spotifyId}` | Admin | Add song (fetches from Spotify) |
+| PUT | `/api/songs/{id}` | Admin | Update song |
+| DELETE | `/api/songs/{id}` | Admin | Delete song |
 
 ### Questions
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| GET | `/api/questions` | Yes | Get all questions |
-| GET | `/api/questions/{id}` | Yes | Get question by ID |
-| POST | `/api/questions` | Yes | Create question |
-| PUT | `/api/questions/{id}` | Yes | Update question |
-| DELETE | `/api/questions/{id}` | Yes | Delete question |
+| GET | `/api/questions` | Admin | Get all questions |
+| GET | `/api/questions/{id}` | Admin | Get question by ID |
+| POST | `/api/questions` | Admin | Create question |
+| PUT | `/api/questions/{id}` | Admin | Update question |
+| DELETE | `/api/questions/{id}` | Admin | Delete question |
 
 ### Sections
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| GET | `/api/sections` | Yes | Get all sections |
-| GET | `/api/sections/{id}` | Yes | Get section by ID |
-| POST | `/api/sections` | Yes | Create section |
-| PUT | `/api/sections/{id}` | Yes | Update section |
-| DELETE | `/api/sections/{id}` | Yes | Delete section |
-| POST | `/api/sections/add-question` | Yes | Add question to section |
-| DELETE | `/api/sections/{sectionId}/questions/{questionId}` | Yes | Remove question from section |
+| GET | `/api/sections` | Admin | Get all sections |
+| GET | `/api/sections/{id}` | Admin | Get section by ID |
+| POST | `/api/sections` | Admin | Create section |
+| PUT | `/api/sections/{id}` | Admin | Update section |
+| DELETE | `/api/sections/{id}` | Admin | Delete section |
+| POST | `/api/sections/add-question` | Admin | Add question to section |
+| DELETE | `/api/sections/{sectionId}/questions/{questionId}` | Admin | Remove question from section |
 
 ### Quizzes
 
@@ -265,6 +268,7 @@ A default admin user is seeded on startup using the `DefaultUser` configuration.
 | POST | `/api/admin/credits/grant` | Grant credit to user |
 | POST | `/api/admin/credits/adjust` | Adjust user credits (set/delta) |
 | GET | `/api/admin/users/{userId}/credits` | Get user's credit balance |
+| GET | `/api/admin/quizzes` | All quizzes (paginated, search, status filter) |
 | GET | `/api/admin/quizzes/pending-approval` | Paginated quizzes awaiting approval |
 | GET | `/api/admin/quizzes/pending` | All pending quiz generation jobs |
 | POST | `/api/admin/quizzes/{id}/approve` | Approve quiz for public listing |

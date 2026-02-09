@@ -73,6 +73,10 @@ internal sealed class GetQuizQueryHandler(
             PublicationStatus = quiz.PublicationStatus.ToString(),
             RejectionReason = quiz.RejectionReason,
             OwnerId = quiz.OwnerId,
+            CoverImageUrl = quiz.CoverImageUrl,
+            CoverImageThumbUrl = quiz.CoverImageThumbUrl,
+            CoverImageAuthor = quiz.CoverImageAuthor,
+            CoverImageAuthorUrl = quiz.CoverImageAuthorUrl,
             Sections = quiz.Sections.Select(s => new SectionDto
             {
                 Id = s.Id,

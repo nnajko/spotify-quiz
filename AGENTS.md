@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-A Spotify Quiz API (Quizlas) built with ASP.NET Core (.NET 10.0) following Clean Architecture and CQRS patterns. The application integrates with Spotify API for music data, Google Gemini AI for quiz generation, Stripe for payment processing, and SMTP for email notifications. It includes a credit-based quiz generation system, admin panel, quiz publication workflow, and contact form functionality.
+A Spotify Quiz API (Quizlas) built with ASP.NET Core (.NET 10.0) following Clean Architecture and CQRS patterns. The application integrates with Spotify API for music data, Google Gemini AI for quiz generation, Unsplash for quiz cover images, Stripe for payment processing, and SMTP for email notifications. It includes a credit-based quiz generation system, admin panel, quiz publication workflow, and contact form functionality.
 
 **Live site**: https://www.quizlas.se
 **Repository**: https://github.com/nnajko/spotify-quiz
@@ -93,19 +93,19 @@ docker-compose up -d
 src/
 ├── Api/              # Web API layer (vertical slice endpoints)
 │   ├── Features/     # Carter modules with inline Request DTOs
-│   │   ├── Admin/        # Admin endpoints (13 files)
+│   │   ├── Admin/        # Admin endpoints (14 files)
 │   │   │   ├── Credits (Grant, Adjust, GetUserCredits)
 │   │   │   ├── Users (ChangeRole)
-│   │   │   ├── Quizzes (PendingApproval, Pending, Approve, Reject, Unpublish)
+│   │   │   ├── Quizzes (GetAllQuizzes, PendingApproval, Pending, Approve, Reject, Unpublish)
 │   │   │   └── Contact (GetMessages, UnreadCount, MarkRead, Delete)
 │   │   ├── Contact/      # SendContactMessageEndpoint
 │   │   ├── Credits/      # GetCreditsEndpoint
 │   │   ├── Payments/     # CheckoutEndpoint, PackagesEndpoint, WebhookEndpoint
-│   │   ├── Questions/    # CRUD endpoints
+│   │   ├── Questions/    # CRUD endpoints (Admin only)
 │   │   ├── Quizzes/      # CRUD + Generate + Public + Submit/Withdraw + Visibility + Pending
-│   │   ├── Sections/     # CRUD + AddQuestion/RemoveQuestion
-│   │   ├── Songs/        # CRUD endpoints
-│   │   └── Users/        # CRUD + Login + Logout + RefreshToken + ChangePassword + DeleteMe
+│   │   ├── Sections/     # CRUD + AddQuestion/RemoveQuestion (Admin only)
+│   │   ├── Songs/        # CRUD endpoints (Admin only)
+│   │   └── Users/        # CRUD (Admin) + Login + Logout + RefreshToken + ChangePassword + DeleteMe
 │   ├── Common/       # Shared constants (Tags: Songs, Users, Questions, Sections, Quizzes, Credits, Payments, Admin, Contact)
 │   ├── Infrastructure/  # Middleware (RequestLogContextMiddleware), ServiceCollectionExtensions
 │   └── Services/     # API-level services (CurrentUser)
@@ -114,6 +114,7 @@ src/
 │   │   ├── Contact/      # SendContactMessage, MarkRead, Delete commands; GetMessages, GetUnreadCount queries
 │   │   ├── Credits/      # AdminAdjustCredits, AdminGrantCredit commands; GetUserCredits, AdminGetUserCredits queries
 │   │   ├── Quizzes/      # Generate, Update, Delete, UpdateVisibility, Submit, Withdraw, Approve, Reject, Unpublish commands
+│   │   │                 # Queries: GetAllQuizzes (admin paginated with search + status filter)
 │   │   │   └── Events/   # QuizGeneratedDomainEventHandler
 │   │   ├── Questions/    # CRUD commands/queries
 │   │   ├── Sections/     # CRUD + AddQuestion/RemoveQuestion commands/queries
@@ -129,7 +130,7 @@ src/
 │       └── Interfaces/   # IApplicationDbContext, IPaymentService, ICreditService, IEmailService,
 │                         # ICacheService, ICacheInvalidationService, IRateLimitService, IContactEmailSettings,
 │                         # ICurrentUser, ITokenProvider, IPasswordHasher, ISpotifyApiService, IAiService,
-│                         # IJobTrigger, IJobStatusService
+│                         # IJobTrigger, IJobStatusService, IImageSearchService
 ├── Domain/           # Domain entities, value objects, events
 │   ├── Entities/
 │   │   ├── Song, User, Question, Section, Quiz, RefreshToken
@@ -160,7 +161,8 @@ src/
 │   │   ├── TokenProvider           # JWT token generation
 │   │   ├── PasswordHasher          # Bcrypt password hashing
 │   │   ├── JobTrigger              # Quartz job triggering
-│   │   └── JobStatusService        # Quiz generation job status tracking
+│   │   ├── JobStatusService        # Quiz generation job status tracking
+│   │   └── UnsplashImageService    # Unsplash cover image search
 │   ├── Identity/     # Authentication services
 │   ├── Jobs/
 │   │   ├── GenerateQuizJob              # On-demand quiz generation
@@ -168,7 +170,7 @@ src/
 │   │   └── CleanupExpiredRefreshTokensJob # Hourly token cleanup (cron: 0 0 * * * ?)
 │   ├── Options/
 │   │   ├── DbOptions, JwtOptions, SpotifyOptions, GeminiOptions
-│   │   ├── StripeOptions, SmtpOptions, CorsOptions, DefaultUserOptions
+│   │   ├── StripeOptions, SmtpOptions, CorsOptions, DefaultUserOptions, UnsplashOptions
 │   │   └── QuartzConfiguration, ConfigureJwtBearerOptions, ConfigureCorsOptions
 │   └── DomainEvents/ # DomainEventsDispatcher
 └── SharedKernel/     # Cross-cutting concerns (Result, errors)
@@ -448,6 +450,7 @@ internal sealed class UserRegisteredDomainEventHandler(
 | `Smtp` | `SmtpOptions` | SMTP host, port, credentials, email settings |
 | `DefaultUser` | `DefaultUserOptions` | Seeded admin user credentials |
 | `Cors` | `CorsOptions` | Allowed origins |
+| `Unsplash` | `UnsplashOptions` | Unsplash API access key |
 | `Seq` | (inline) | Seq server URL, API key |
 
 ## Architecture Rules
@@ -459,9 +462,20 @@ internal sealed class UserRegisteredDomainEventHandler(
 5. All handlers are `internal sealed` classes
 6. Commands/Queries are `public sealed record` types
 7. Domain events are dispatched via interceptor during `SaveChangesAsync`
-8. Admin endpoints require the `"Admin"` authorization policy
-9. All external HTTP calls use resilience/Polly policies
-10. Response compression (Brotli + Gzip) is enabled globally
+8. All external HTTP calls use resilience/Polly policies
+9. Response compression (Brotli + Gzip) is enabled globally
+
+## Authorization Levels
+
+Endpoints use three authorization levels:
+
+| Level | Usage | Method |
+|-------|-------|--------|
+| **Anonymous** | Login, register, refresh token, public quizzes, credit packages, Stripe webhook, contact form | `.AllowAnonymous()` |
+| **Authenticated** | User self-service (logout, change password, delete own account), quiz CRUD, quiz generation, credits, Stripe checkout, quiz submit/withdraw | `.RequireAuthorization()` |
+| **Admin** | Users CRUD (by ID), Songs CRUD, Questions CRUD, Sections CRUD, all `/api/admin/*` endpoints, quiz visibility | `.RequireAuthorization("Admin")` |
+
+Key principle: Regular users interact with their own data via scoped endpoints (e.g., `DELETE /api/users/me`). Direct entity CRUD by ID (e.g., `DELETE /api/users/{id}`) requires Admin.
 
 ## Common Tasks
 

@@ -30,7 +30,7 @@ public sealed class GetQuestionsEndpoint : ICarterModule
         .Produces<IReadOnlyList<QuestionDto>>()
         .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
-        .RequireAuthorization()
+        .RequireAuthorization("Admin")
         .WithName(ModuleName);
     }
 }

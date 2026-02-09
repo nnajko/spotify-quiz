@@ -33,7 +33,7 @@ public sealed class DeleteSongEndpoint : ICarterModule
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
-            .RequireAuthorization()
+            .RequireAuthorization("Admin")
             .WithName(ModuleName);
     }
 }

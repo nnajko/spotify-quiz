@@ -50,7 +50,7 @@ public sealed class UpdateSongEndpoint : ICarterModule
             .Produces<SongDto>()
             .Produces<ApplicationError>(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status401Unauthorized)
-            .RequireAuthorization()
+            .RequireAuthorization("Admin")
             .WithName(ModuleName);
     }
 }

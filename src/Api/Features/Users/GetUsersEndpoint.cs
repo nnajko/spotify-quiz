@@ -31,7 +31,7 @@ public sealed class GetUsersEndpoint : ICarterModule
             .Produces<IReadOnlyList<UserDto>>()
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
-            .RequireAuthorization()
+            .RequireAuthorization("Admin")
             .WithName(ModuleName);
     }
 }

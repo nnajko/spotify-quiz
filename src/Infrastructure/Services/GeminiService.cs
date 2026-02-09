@@ -311,9 +311,10 @@ public partial class GeminiService(
                     { "description", new Schema { Type = Type.STRING, Description = "Quizets beskrivning" } },
                     { "sections", new Schema { Type = Type.ARRAY, Items = sectionSchema } },
                     { "decisivequestion", new Schema { Type = Type.STRING, Description = "Avgörande fråga" } },
-                    { "decisiveanswer", new Schema { Type = Type.STRING, Description = "Svar (ett tal)" } }
+                    { "decisiveanswer", new Schema { Type = Type.STRING, Description = "Svar (ett tal)" } },
+                    { "imagesearchkeywords", new Schema { Type = Type.STRING, Description = "3-5 English keywords for stock photo search, comma-separated, describing the quiz mood/theme" } }
                 },
-                Required = ["title", "description", "sections", "decisivequestion", "decisiveanswer"],
+                Required = ["title", "description", "sections", "decisivequestion", "decisiveanswer", "imagesearchkeywords"],
                 Type = Type.OBJECT
             };
 
@@ -377,6 +378,13 @@ public partial class GeminiService(
                 - BRA: "Hur många dagar tog det att spela in Beatles album Abbey Road?" (svar: cirka 40)
                 - DÅLIGT: Frågor om quizets innehåll eller godtyckliga tal
                 Använd INTE några av dessa exempel ovan.
+
+                ## BILDSÖKORD (imagesearchkeywords)
+                Ange 3-5 engelska nyckelord (kommaseparerade) som beskriver quizets tema och stämning,
+                lämpliga för att söka stockfoton. Tänk på musikgenre, era, instrument, eller konsertmiljö.
+                Exempel: "rock concert, electric guitar, neon stage lights"
+                Exempel: "vinyl records, 80s disco, retro music"
+                Exempel: "acoustic guitar, folk music, campfire"
 
                 ## LÅTAR (totalt {songs.Length} stycken - ALLA måste användas)
                 {songList}

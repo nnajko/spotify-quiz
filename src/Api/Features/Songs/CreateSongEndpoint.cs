@@ -32,7 +32,7 @@ public sealed class CreateSongEndpoint : ICarterModule
             .Produces<SongDto>()
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
-            .RequireAuthorization()
+            .RequireAuthorization("Admin")
             .WithName(ModuleName);
     }
 }

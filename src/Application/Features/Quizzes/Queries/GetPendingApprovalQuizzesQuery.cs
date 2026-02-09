@@ -23,6 +23,7 @@ public sealed record PendingApprovalQuizDto
     public required Guid OwnerId { get; init; }
     public required string OwnerName { get; init; }
     public required string OwnerEmail { get; init; }
+    public string? CoverImageThumbUrl { get; init; }
 }
 
 /// <summary>
@@ -87,7 +88,8 @@ internal sealed class GetPendingApprovalQuizzesQueryHandler(
                     : "Unknown",
                 OwnerEmail = q.Owner != null
                     ? q.Owner.Email
-                    : "Unknown"
+                    : "Unknown",
+                CoverImageThumbUrl = q.CoverImageThumbUrl
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

@@ -34,7 +34,7 @@ public sealed class GetQuestionEndpoint : ICarterModule
             .Produces<QuestionDto>()
             .Produces<ApplicationError>(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status401Unauthorized)
-            .RequireAuthorization()
+            .RequireAuthorization("Admin")
             .WithName(ModuleName);
     }
 }

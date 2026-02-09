@@ -1,16 +1,65 @@
-.containers/
-.idea/
-quiz.db
-quiz.db-shm/
-quiz.db-wal/
-bin
-bin\\*
-obj
-obj\\*
-appsettings.Development.json
-Migrations
+# Build output
+bin/
+obj/
+publish/
+out/
 
-# Docker SQLite data
+# .NET
+*.user
+*.userosscache
+*.sln.docstats
+project.lock.json
+project.fragment.lock.json
+
+# NuGet
+*.nupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+
+# IDE / Editor
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.DotSettings.user
+
+# Rider
+*.sln.iml
+
+# Test results
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+
+# Database
+quiz.db
+quiz.db-shm
+quiz.db-wal
+Migrations/
+
+# Docker
+.containers/
 data/*.db
 data/*.db-shm
 data/*.db-wal
+
+# Secrets / Environment
+appsettings.Development.json
+appsettings.*.local.json
+*.pfx
+*.pem
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+ehthumbs.db
+
+# Logs
+*.log
+
+# Misc
+.cache/

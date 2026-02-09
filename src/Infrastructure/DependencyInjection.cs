@@ -38,7 +38,8 @@ public static class InfrastructureServiceRegistration
             .AddOptionsWithFluentValidation<StripeOptions>(StripeOptions.SectionName)
             .AddOptionsWithFluentValidation<DefaultUserOptions>(DefaultUserOptions.SectionName)
             .AddOptionsWithFluentValidation<CorsOptions>(CorsOptions.SectionName)
-            .AddOptionsWithFluentValidation<SmtpOptions>(SmtpOptions.SectionName);
+            .AddOptionsWithFluentValidation<SmtpOptions>(SmtpOptions.SectionName)
+            .AddOptionsWithFluentValidation<UnsplashOptions>(UnsplashOptions.SectionName);
 
         builder.Services
             .ConfigureOptions<ConfigureCorsOptions>()
@@ -79,6 +80,15 @@ public static class InfrastructureServiceRegistration
         builder.Services.AddMemoryCache();
         builder.Services.AddSingleton<ICacheService, MemoryCacheService>();
         builder.Services.AddSingleton<ICacheInvalidationService, CacheInvalidationService>();
+
+        // Unsplash API service
+        builder.Services.AddHttpClient<IImageSearchService, UnsplashImageService>((provider, client) =>
+            {
+                var unsplashOptions = provider.GetRequiredService<IOptions<UnsplashOptions>>();
+                client.BaseAddress = new Uri("https://api.unsplash.com/");
+                client.DefaultRequestHeaders.Add("Authorization", $"Client-ID {unsplashOptions.Value.AccessKey}");
+            })
+            .AddStandardResilienceHandler();
 
         // Spotify API services
         builder.Services.AddSingleton<AuthTokenAccessorService>();

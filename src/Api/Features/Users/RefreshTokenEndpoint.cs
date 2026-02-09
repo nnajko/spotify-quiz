@@ -35,6 +35,7 @@ public sealed class RefreshTokenEndpoint : ICarterModule
             .WithTags(Tags.Users)
             .Produces<TokenResponse>()
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
+            .AllowAnonymous()
             .WithName(ModuleName);
     }
 }

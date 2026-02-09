@@ -28,4 +28,24 @@ public sealed record QuizDto
     /// The ID of the quiz owner. Null for system quizzes.
     /// </summary>
     public Guid? OwnerId { get; init; }
+
+    /// <summary>
+    /// Cover image URL from Unsplash (regular size, ~1080px).
+    /// </summary>
+    public string? CoverImageUrl { get; init; }
+
+    /// <summary>
+    /// Cover image thumbnail URL from Unsplash (small size, ~400px).
+    /// </summary>
+    public string? CoverImageThumbUrl { get; init; }
+
+    /// <summary>
+    /// Name of the Unsplash photographer (for required attribution).
+    /// </summary>
+    public string? CoverImageAuthor { get; init; }
+
+    /// <summary>
+    /// URL to the Unsplash photographer's profile (for required attribution).
+    /// </summary>
+    public string? CoverImageAuthorUrl { get; init; }
 }

@@ -31,7 +31,7 @@ public sealed class GetSongsEndpoint : ICarterModule
         .Produces<IReadOnlyList<SongDto>>()
         .Produces<ApplicationError>(StatusCodes.Status404NotFound)
         .Produces(StatusCodes.Status401Unauthorized)
-        .RequireAuthorization()
+        .RequireAuthorization("Admin")
         .WithName(ModuleName);
     }
 }

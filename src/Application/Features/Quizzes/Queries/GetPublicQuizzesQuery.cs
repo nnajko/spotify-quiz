@@ -24,6 +24,10 @@ public sealed record PublicQuizSummaryDto
     public required int QuestionCount { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
     public required string CreatorName { get; init; }
+    public string? CoverImageUrl { get; init; }
+    public string? CoverImageThumbUrl { get; init; }
+    public string? CoverImageAuthor { get; init; }
+    public string? CoverImageAuthorUrl { get; init; }
 }
 
 /// <summary>
@@ -117,7 +121,11 @@ internal sealed class GetPublicQuizzesQueryHandler(
                 CreatedAt = q.Created,
                 CreatorName = q.Owner != null
                     ? $"{q.Owner.FirstName} {q.Owner.LastName}"
-                    : SystemQuizCreatorName
+                    : SystemQuizCreatorName,
+                CoverImageUrl = q.CoverImageUrl,
+                CoverImageThumbUrl = q.CoverImageThumbUrl,
+                CoverImageAuthor = q.CoverImageAuthor,
+                CoverImageAuthorUrl = q.CoverImageAuthorUrl
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

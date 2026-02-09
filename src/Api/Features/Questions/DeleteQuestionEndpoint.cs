@@ -33,7 +33,7 @@ public sealed class DeleteQuestionEndpoint : ICarterModule
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ApplicationError>(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status401Unauthorized)
-            .RequireAuthorization()
+            .RequireAuthorization("Admin")
             .WithName(ModuleName);
     }
 }

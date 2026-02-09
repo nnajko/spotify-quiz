@@ -25,6 +25,13 @@ internal sealed class QuizConfiguration : IEntityTypeConfiguration<Quiz>
 
         builder.Property(x => x.RejectionReason).HasMaxLength(500);
 
+        // Cover image fields (Unsplash)
+        builder.Property(x => x.CoverImageUrl).HasMaxLength(500);
+        builder.Property(x => x.CoverImageThumbUrl).HasMaxLength(500);
+        builder.Property(x => x.CoverImageAuthor).HasMaxLength(100);
+        builder.Property(x => x.CoverImageAuthorUrl).HasMaxLength(500);
+        builder.Property(x => x.CoverImageSearchKeywords).HasMaxLength(300);
+
         // Ignore the computed IsPublic property (not stored in DB)
         builder.Ignore(x => x.IsPublic);
 

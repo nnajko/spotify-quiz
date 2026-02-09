@@ -34,7 +34,7 @@ public sealed class GetUserEndpoint : ICarterModule
             .Produces<UserDto>()
             .Produces<ApplicationError>(StatusCodes.Status404NotFound)
             .Produces(StatusCodes.Status401Unauthorized)
-            .RequireAuthorization()
+            .RequireAuthorization("Admin")
             .WithName(ModuleName);
     }
 }

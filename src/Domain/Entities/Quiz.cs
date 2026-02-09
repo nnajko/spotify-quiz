@@ -50,6 +50,32 @@ public class Quiz : BaseAuditableEntity
     public Collection<Section> Sections { get; init; } = [];
 
     /// <summary>
+    /// Cover image URL from Unsplash (regular size, ~1080px).
+    /// </summary>
+    public string? CoverImageUrl { get; set; }
+
+    /// <summary>
+    /// Cover image thumbnail URL from Unsplash (small size, ~400px).
+    /// </summary>
+    public string? CoverImageThumbUrl { get; set; }
+
+    /// <summary>
+    /// Name of the Unsplash photographer (for required attribution).
+    /// </summary>
+    public string? CoverImageAuthor { get; set; }
+
+    /// <summary>
+    /// URL to the Unsplash photographer's profile (for required attribution).
+    /// </summary>
+    public string? CoverImageAuthorUrl { get; set; }
+
+    /// <summary>
+    /// AI-generated English keywords for cover image search (comma-separated).
+    /// Used by Unsplash image search for better results than the (often Swedish) title.
+    /// </summary>
+    public string? CoverImageSearchKeywords { get; set; }
+
+    /// <summary>
     /// Whether this quiz is publicly visible (derived from PublicationStatus).
     /// </summary>
     public bool IsPublic => PublicationStatus == PublicationStatus.Approved;
