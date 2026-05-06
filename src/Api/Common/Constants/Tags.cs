@@ -11,4 +11,5 @@ internal abstract class Tags
     public const string Payments = nameof(Payments);
     public const string Admin = nameof(Admin);
     public const string Contact = nameof(Contact);
+    public const string Banners = nameof(Banners);
 }
