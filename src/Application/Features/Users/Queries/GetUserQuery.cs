@@ -29,7 +29,8 @@ internal sealed class GetUserQueryHandler(
                 Email = x.Email,
                 FirstName = x.FirstName,
                 LastName = x.LastName,
-                Role = x.Role
+                Role = x.Role,
+                LanguagePreference = x.LanguagePreference
             })
             .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);

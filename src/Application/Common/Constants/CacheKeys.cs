@@ -51,4 +51,29 @@ public static class CacheKeys
     /// <param name="trackId">The Spotify track ID.</param>
     /// <returns>The cache key.</returns>
     public static string SpotifyTrack(string trackId) => $"{SpotifyTrackPrefix}{trackId}";
+
+    /// <summary>
+    /// Prefix for Spotify playlist caches.
+    /// </summary>
+    public const string SpotifyPlaylistPrefix = "spotify_playlist_";
+
+    /// <summary>
+    /// Generates a cache key for a Spotify playlist's tracks.
+    /// </summary>
+    public static string SpotifyPlaylist(string playlistId) => $"{SpotifyPlaylistPrefix}{playlistId}";
+
+    /// <summary>
+    /// Prefix for iTunes preview-URL lookups.
+    /// </summary>
+    public const string ITunesPreviewPrefix = "itunes_preview_";
+
+    /// <summary>
+    /// Generates a cache key for an iTunes preview-URL lookup keyed by ISRC.
+    /// </summary>
+    public static string ITunesPreviewByIsrc(string isrc) => $"{ITunesPreviewPrefix}isrc_{isrc}";
+
+    /// <summary>
+    /// Generates a cache key for an iTunes preview-URL lookup keyed by artist+title.
+    /// </summary>
+    public static string ITunesPreviewByQuery(string artist, string title) => $"{ITunesPreviewPrefix}q_{artist}|{title}";
 }

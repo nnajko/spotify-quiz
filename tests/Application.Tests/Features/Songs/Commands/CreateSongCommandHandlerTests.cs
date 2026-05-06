@@ -22,14 +22,19 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
 {
     private readonly MockDbContext _context;
     private readonly ISpotifyApiService _spotifyApiService;
+    private readonly IPreviewLookupService _previewLookupService;
     private readonly CreateSongCommandHandler _handler;
 
     public CreateSongCommandHandlerTests()
     {
         _context = MockDbContext.Create();
         _spotifyApiService = Substitute.For<ISpotifyApiService>();
+        _previewLookupService = Substitute.For<IPreviewLookupService>();
+        _previewLookupService
+            .LookupPreviewUrlAsync(Arg.Any<string?>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success<string?>(null));
 
-        _handler = new CreateSongCommandHandler(_context, _spotifyApiService);
+        _handler = new CreateSongCommandHandler(_context, _spotifyApiService, _previewLookupService);
     }
 
     [Fact]
@@ -45,12 +50,12 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
             Album = "Existing Album",
             Year = 2020
         });
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new CreateSongCommand { Identifier = existingIdentifier };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -68,7 +73,7 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
             .Returns(Result.Failure<Track>(SpotifyErrors.TrackNotFound));
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -95,7 +100,7 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
             .Returns(Result.Success(track));
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -113,6 +118,42 @@ public sealed class CreateSongCommandHandlerTests : IDisposable
         savedSong.Album.Should().Be(track.Album);
         savedSong.Year.Should().Be(track.Year);
         savedSong.IsOriginalReleaseVerified.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Handle_WhenPreviewLookupSucceeds_PersistsIsrcAndPreviewUrl()
+    {
+        // Arrange
+        const string identifier = "valid-spotify-id-2";
+        const string isrc = "USRC11900001";
+        const string previewUrl = "https://example.com/preview.mp3";
+        var command = new CreateSongCommand { Identifier = identifier };
+
+        var track = new Track
+        {
+            Identifier = identifier,
+            Title = "Test Song",
+            Artist = "Test Artist",
+            Album = "Test Album",
+            Year = 2023,
+            Isrc = isrc
+        };
+
+        _spotifyApiService.GetTrackAsync(identifier)
+            .Returns(Result.Success(track));
+        _previewLookupService
+            .LookupPreviewUrlAsync(isrc, track.Artist, track.Title, Arg.Any<CancellationToken>())
+            .Returns(Result.Success<string?>(previewUrl));
+
+        // Act
+        var result = await _handler.Handle(command).ConfigureAwait(false);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        var savedSong = _context.Songs.FirstOrDefault(s => s.Identifier == identifier);
+        savedSong.Should().NotBeNull();
+        savedSong!.Isrc.Should().Be(isrc);
+        savedSong.PreviewUrl.Should().Be(previewUrl);
     }
 
     public void Dispose()

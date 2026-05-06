@@ -14,6 +14,7 @@ public sealed class UpdateUserRequest
 {
     public required string FirstName { get; init; }
     public required string LastName { get; init; }
+    public string? LanguagePreference { get; init; }
 }
 
 public sealed class UpdateUserEndpoint : ICarterModule
@@ -33,7 +34,8 @@ public sealed class UpdateUserEndpoint : ICarterModule
                     {
                         Id = id,
                         FirstName = request.FirstName,
-                        LastName = request.LastName
+                        LastName = request.LastName,
+                        LanguagePreference = request.LanguagePreference
                     };
 
                     var result = await commandHandler.Handle(command).ConfigureAwait(false);

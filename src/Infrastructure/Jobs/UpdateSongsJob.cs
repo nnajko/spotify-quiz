@@ -13,6 +13,7 @@ internal sealed partial class UpdateSongsJob(
     IAiService aiService,
     IJobTrigger jobTrigger,
     IJobStatusService jobStatusService,
+    IPreviewLookupService previewLookupService,
     ILogger<UpdateSongsJob> logger
 ) : IJob
 {
@@ -90,6 +91,30 @@ internal sealed partial class UpdateSongsJob(
         else
         {
             LogAllSongsAlreadyVerified(logger, quizId);
+        }
+
+        // Backfill iTunes preview URLs for songs missing them (legacy data created
+        // before the iTunes integration, or songs whose initial lookup failed).
+        var songsMissingPreview = await dbContext.Songs
+            .Where(s => songIds.Contains(s.Id) && s.PreviewUrl == null)
+            .ToArrayAsync()
+            .ConfigureAwait(false);
+
+        if (songsMissingPreview.Length > 0)
+        {
+            foreach (var song in songsMissingPreview)
+            {
+                var lookup = await previewLookupService
+                    .LookupPreviewUrlAsync(song.Isrc, song.Artist, song.Title)
+                    .ConfigureAwait(false);
+
+                if (lookup.IsSuccess && !string.IsNullOrEmpty(lookup.Value))
+                {
+                    song.PreviewUrl = lookup.Value;
+                }
+            }
+
+            await dbContext.SaveChangesAsync().ConfigureAwait(false);
         }
 
         // Chain to quiz generation

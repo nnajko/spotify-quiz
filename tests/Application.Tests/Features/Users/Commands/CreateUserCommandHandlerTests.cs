@@ -1,4 +1,5 @@
 using Application.Abstractions.Interfaces;
+using Application.Common.Interfaces;
 using Application.Features.Users.Commands;
 
 using Common.Tests.Fixtures;
@@ -7,8 +8,12 @@ using Domain.Entities;
 
 using FluentAssertions;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 using NSubstitute;
 
+using SharedKernel;
 using SharedKernel.Errors;
 
 using Xunit;
@@ -19,6 +24,7 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
 {
     private readonly MockDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IEmailService _emailService;
     private readonly CreateUserCommandHandler _handler;
 
     public CreateUserCommandHandlerTests()
@@ -26,7 +32,12 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
         _context = MockDbContext.Create();
         _passwordHasher = Substitute.For<IPasswordHasher>();
         _passwordHasher.Hash(Arg.Any<string>()).Returns("hashed-password");
-        _handler = new CreateUserCommandHandler(_context, _passwordHasher);
+        _emailService = Substitute.For<IEmailService>();
+        _emailService.SendEmailVerificationAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success());
+        var logger = NullLogger<CreateUserCommandHandler>.Instance;
+        _handler = new CreateUserCommandHandler(_context, _passwordHasher, _emailService, logger);
     }
 
     [Fact]
@@ -41,7 +52,7 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
             LastName = "User",
             PasswordHash = "hash"
         });
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new CreateUserCommand
         {
@@ -52,7 +63,7 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -72,7 +83,7 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -100,7 +111,7 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
         };
 
         // Act
-        await _handler.Handle(command);
+        await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         _passwordHasher.Received(1).Hash("mypassword");

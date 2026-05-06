@@ -46,7 +46,7 @@
 <!-- ABOUT THE PROJECT -->
 ## About The Project
 
-Quizlas API is the backend for a music trivia platform. It integrates with the Spotify Web API to fetch song metadata, uses Google Gemini AI to generate creative quiz questions, fetches cover images from Unsplash for each quiz, and provides a credit-based system for quiz generation with Stripe payments. The API includes admin functionality for user management, quiz approval workflows, and contact message handling.
+Quizlas API is the backend for a music trivia platform. It uses the Spotify Web API server-side (Client Credentials flow only — no user OAuth) to fetch song and public-playlist metadata, the iTunes Search API to fetch 30-second song previews, Google Gemini AI to generate creative quiz questions, Unsplash for cover images, and provides a credit-based system for quiz generation with Stripe payments. The API includes admin functionality for user management, quiz approval workflows, and contact message handling.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -61,7 +61,8 @@ Quizlas API is the backend for a music trivia platform. It integrates with the S
 * [Serilog](https://serilog.net/) - Structured logging (with Seq sink)
 * [Quartz.NET](https://www.quartz-scheduler.net/) - Background job scheduling
 * [Google Gemini AI](https://ai.google.dev/) - Quiz generation
-* [Spotify Web API](https://developer.spotify.com/documentation/web-api) - Music data
+* [Spotify Web API](https://developer.spotify.com/documentation/web-api) - Track + public-playlist metadata (server-side, Client Credentials only)
+* [iTunes Search API](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/) - 30-second track previews
 * [Stripe](https://stripe.com/) - Payment processing
 * [Scrutor](https://github.com/khellang/Scrutor) - Assembly scanning for DI
 

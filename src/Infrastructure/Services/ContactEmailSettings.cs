@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace Infrastructure.Services;
 
-internal sealed class ContactEmailSettings(IOptions<SmtpOptions> options) : IContactEmailSettings
+internal sealed class ContactEmailSettings(IOptions<SesOptions> options) : IContactEmailSettings
 {
     public bool SendEmailNotifications => options.Value.SendEmailNotifications;
 }

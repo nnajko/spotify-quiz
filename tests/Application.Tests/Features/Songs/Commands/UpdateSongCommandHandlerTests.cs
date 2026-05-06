@@ -37,7 +37,7 @@ public sealed class UpdateSongCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -57,7 +57,7 @@ public sealed class UpdateSongCommandHandlerTests : IDisposable
             Year = 2020
         };
         _context.Songs.Add(song);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new UpdateSongCommand
         {
@@ -69,7 +69,7 @@ public sealed class UpdateSongCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -95,7 +95,7 @@ public sealed class UpdateSongCommandHandlerTests : IDisposable
             Year = 2020
         };
         _context.Songs.Add(song);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new UpdateSongCommand
         {
@@ -107,7 +107,7 @@ public sealed class UpdateSongCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.Value.Identifier.Should().Be(originalIdentifier);

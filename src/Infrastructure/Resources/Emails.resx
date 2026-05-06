@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <!-- Welcome Email -->
+  <data name="WelcomeSubject" xml:space="preserve">
+    <value>Welcome to Quizlas!</value>
+  </data>
+  <data name="WelcomeHeading" xml:space="preserve">
+    <value>Welcome to Quizlas!</value>
+  </data>
+  <data name="WelcomeGreeting" xml:space="preserve">
+    <value>Hi {0},</value>
+  </data>
+  <data name="WelcomeBody" xml:space="preserve">
+    <value>Thanks for signing up! Your account has been created and you're ready to start creating and playing music quizzes.</value>
+  </data>
+  <data name="WelcomeCredit" xml:space="preserve">
+    <value>We've given you a free credit to get started. Use it to generate your first AI-powered quiz!</value>
+  </data>
+  <data name="WelcomeClosing" xml:space="preserve">
+    <value>Happy quizzing!</value>
+  </data>
+  <!-- Password Reset Email -->
+  <data name="PasswordResetSubject" xml:space="preserve">
+    <value>Reset Your Password - Quizlas</value>
+  </data>
+  <data name="PasswordResetHeading" xml:space="preserve">
+    <value>Reset Your Password</value>
+  </data>
+  <data name="PasswordResetBody" xml:space="preserve">
+    <value>You requested a password reset for your Quizlas account.</value>
+  </data>
+  <data name="PasswordResetAction" xml:space="preserve">
+    <value>Click the button below to set a new password. This link will expire in 1 hour.</value>
+  </data>
+  <data name="PasswordResetButton" xml:space="preserve">
+    <value>Reset Password</value>
+  </data>
+  <data name="PasswordResetFallback" xml:space="preserve">
+    <value>If the button doesn't work, copy and paste this link into your browser:</value>
+  </data>
+  <data name="PasswordResetIgnore" xml:space="preserve">
+    <value>If you didn't request this, you can safely ignore this email. Your password will not be changed.</value>
+  </data>
+  <!-- Password Reset Confirmation Email -->
+  <data name="PasswordResetConfirmSubject" xml:space="preserve">
+    <value>Password Successfully Reset - Quizlas</value>
+  </data>
+  <data name="PasswordResetConfirmHeading" xml:space="preserve">
+    <value>Password Reset Successful</value>
+  </data>
+  <data name="PasswordResetConfirmBody" xml:space="preserve">
+    <value>Your password has been successfully reset.</value>
+  </data>
+  <data name="PasswordResetConfirmLogin" xml:space="preserve">
+    <value>You can now log in with your new password.</value>
+  </data>
+  <data name="PasswordResetConfirmWarning" xml:space="preserve">
+    <value>If you didn't make this change, please contact us immediately.</value>
+  </data>
+  <!-- Email Verification -->
+  <data name="VerifyEmailSubject" xml:space="preserve">
+    <value>Verify Your Email - Quizlas</value>
+  </data>
+  <data name="VerifyEmailHeading" xml:space="preserve">
+    <value>Verify Your Email</value>
+  </data>
+  <data name="VerifyEmailGreeting" xml:space="preserve">
+    <value>Hi {0},</value>
+  </data>
+  <data name="VerifyEmailBody" xml:space="preserve">
+    <value>Thanks for signing up for Quizlas! Please verify your email address by clicking the button below.</value>
+  </data>
+  <data name="VerifyEmailButton" xml:space="preserve">
+    <value>Verify Email</value>
+  </data>
+  <data name="VerifyEmailFallback" xml:space="preserve">
+    <value>If the button doesn't work, copy and paste this link into your browser:</value>
+  </data>
+  <data name="VerifyEmailExpiry" xml:space="preserve">
+    <value>This link will expire in 24 hours. If you didn't create an account, you can safely ignore this email.</value>
+  </data>
+  <!-- Common -->
+  <data name="Footer" xml:space="preserve">
+    <value>Quizlas - Music Quiz Platform</value>
+  </data>
+</root>

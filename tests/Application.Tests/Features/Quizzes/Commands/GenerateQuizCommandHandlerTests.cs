@@ -27,6 +27,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
     private readonly ICurrentUser _currentUser;
     private readonly ICreditService _creditService;
     private readonly ISpotifyApiService _spotifyApiService;
+    private readonly IPreviewLookupService _previewLookupService;
     private readonly IJobStatusService _jobStatusService;
     private readonly GenerateQuizCommandHandler _handler;
 
@@ -37,6 +38,10 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         _currentUser = Substitute.For<ICurrentUser>();
         _creditService = Substitute.For<ICreditService>();
         _spotifyApiService = Substitute.For<ISpotifyApiService>();
+        _previewLookupService = Substitute.For<IPreviewLookupService>();
+        _previewLookupService
+            .LookupPreviewUrlAsync(Arg.Any<string?>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Result.Success<string?>(null));
         _jobStatusService = Substitute.For<IJobStatusService>();
 
         var userId = Guid.NewGuid();
@@ -54,7 +59,55 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
                 Source = "test"
             }));
 
-        _handler = new GenerateQuizCommandHandler(_context, _jobTrigger, _currentUser, _creditService, _spotifyApiService, _jobStatusService);
+        _handler = new GenerateQuizCommandHandler(_context, _jobTrigger, _currentUser, _creditService, _spotifyApiService, _previewLookupService, _jobStatusService);
+    }
+
+    [Fact]
+    public async Task Handle_WhenPlaylistUrlProvided_ResolvesTracksAndTriggersJob()
+    {
+        // Arrange — 22-char playlist ID per Spotify spec
+        const string playlistId = "37i9dQZF1DXcBWIGoYBM5M";
+        var command = new GenerateQuizCommand
+        {
+            PlaylistUrl = $"https://open.spotify.com/playlist/{playlistId}"
+        };
+
+        var tracks = new[]
+        {
+            new Track { Identifier = "track-id-1", Title = "T1", Artist = "A1", Album = "Al1", Year = 2020 },
+            new Track { Identifier = "track-id-2", Title = "T2", Artist = "A2", Album = "Al2", Year = 2021 }
+        };
+        _spotifyApiService.GetPlaylistTracksAsync(playlistId)
+            .Returns(Result.Success<IReadOnlyList<Track>>(tracks));
+        _spotifyApiService.GetTracksAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(Result.Success<IReadOnlyList<Track>>(tracks));
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>())
+            .Returns("job-key");
+
+        // Act
+        var result = await _handler.Handle(command).ConfigureAwait(false);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Identifier.Should().Be("job-key");
+        await _spotifyApiService.Received(1).GetPlaylistTracksAsync(playlistId).ConfigureAwait(false);
+    }
+
+    [Fact]
+    public async Task Handle_WhenPlaylistUrlInvalid_ReturnsFailure()
+    {
+        // Arrange
+        var command = new GenerateQuizCommand
+        {
+            PlaylistUrl = "not-a-spotify-url"
+        };
+
+        // Act
+        var result = await _handler.Handle(command).ConfigureAwait(false);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.ApplicationError.Should().Be(SpotifyErrors.InvalidPlaylistUrl);
     }
 
     [Fact]
@@ -70,7 +123,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
             Year = 2020
         };
         _context.Songs.Add(song);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new GenerateQuizCommand
         {
@@ -78,7 +131,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -98,7 +151,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
             Year = 2020
         };
         _context.Songs.Add(existingSong);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var command = new GenerateQuizCommand
         {
@@ -106,7 +159,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -136,7 +189,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
             IsOriginalReleaseVerified = false
         };
         _context.Songs.AddRange(song1, song2);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>())
             .Returns("update-job-key");
@@ -147,13 +200,13 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.Identifier.Should().Be("update-job-key");
-        await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>());
-        await _jobTrigger.DidNotReceive().TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>());
+        await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>()).ConfigureAwait(false);
+        await _jobTrigger.DidNotReceive().TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>()).ConfigureAwait(false);
     }
 
     [Fact]
@@ -179,7 +232,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
             IsOriginalReleaseVerified = true
         };
         _context.Songs.AddRange(song1, song2);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>())
             .Returns("quiz-job-key");
@@ -190,13 +243,13 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.Identifier.Should().Be("quiz-job-key");
-        await _jobTrigger.Received(1).TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>());
-        await _jobTrigger.DidNotReceive().TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>());
+        await _jobTrigger.Received(1).TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>()).ConfigureAwait(false);
+        await _jobTrigger.DidNotReceive().TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>()).ConfigureAwait(false);
     }
 
     [Fact]
@@ -221,7 +274,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -233,7 +286,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         _context.Songs.Should().Contain(s => s.Identifier == "track-2");
 
         // New songs should be unverified, triggering UpdateSongsJob
-        await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>());
+        await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>()).ConfigureAwait(false);
     }
 
     [Fact]
@@ -250,7 +303,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
             IsOriginalReleaseVerified = true
         };
         _context.Songs.Add(existingSong);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync().ConfigureAwait(false);
 
         var spotifyTrackIds = new ReadOnlyCollection<string>(["track-1", "track-2"]);
 
@@ -270,7 +323,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         };
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -279,7 +332,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         _context.Songs.Count().Should().Be(2);
 
         // Spotify API should only have been called for the new track
-        await _spotifyApiService.Received(1).GetTracksAsync(Arg.Is<IReadOnlyList<string>>(ids => ids.Count == 1));
+        await _spotifyApiService.Received(1).GetTracksAsync(Arg.Is<IReadOnlyList<string>>(ids => ids.Count == 1)).ConfigureAwait(false);
     }
 
     [Fact]
@@ -289,7 +342,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         var command = new GenerateQuizCommand();
 
         // Act
-        var result = await _handler.Handle(command);
+        var result = await _handler.Handle(command).ConfigureAwait(false);
 
         // Assert
         result.IsFailure.Should().BeTrue();

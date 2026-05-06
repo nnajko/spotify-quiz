@@ -19,7 +19,8 @@ public sealed record CreateSongCommand : ICommand<SongDto>
 
 internal sealed class CreateSongCommandHandler(
     IApplicationDbContext context,
-    ISpotifyApiService spotifyApiService
+    ISpotifyApiService spotifyApiService,
+    IPreviewLookupService previewLookupService
 ) : ICommandHandler<CreateSongCommand, SongDto>
 {
     public async Task<Result<SongDto>> Handle(CreateSongCommand command,
@@ -39,6 +40,10 @@ internal sealed class CreateSongCommandHandler(
             return Result.Failure<SongDto>(SpotifyErrors.TrackNotFound);
         }
 
+        var previewLookup = await previewLookupService
+            .LookupPreviewUrlAsync(spotifyTrack.Value.Isrc, spotifyTrack.Value.Artist, spotifyTrack.Value.Title, cancellationToken)
+            .ConfigureAwait(false);
+
         var song = new Song
         {
             Title = spotifyTrack.Value.Title,
@@ -46,7 +51,9 @@ internal sealed class CreateSongCommandHandler(
             Identifier = command.Identifier,
             Album = spotifyTrack.Value.Album,
             Year = spotifyTrack.Value.Year,
-            IsOriginalReleaseVerified = false
+            IsOriginalReleaseVerified = false,
+            Isrc = spotifyTrack.Value.Isrc,
+            PreviewUrl = previewLookup.IsSuccess ? previewLookup.Value : null
         };
 
         context.Songs.Add(song);

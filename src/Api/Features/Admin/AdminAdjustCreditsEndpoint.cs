@@ -50,14 +50,14 @@ public sealed record AdminAdjustCreditsRequest
     /// The user ID to adjust credits for.
     /// </summary>
     public required Guid UserId { get; init; }
-    
+
     /// <summary>
     /// The amount to set or adjust by.
     /// When Mode is Set: the absolute value to set credits to.
     /// When Mode is Adjust: the delta to add (positive) or remove (negative).
     /// </summary>
     public required int Amount { get; init; }
-    
+
     /// <summary>
     /// The adjustment mode: Set for absolute value, Adjust for delta.
     /// </summary>

@@ -72,6 +72,50 @@ internal sealed class SpotifyHttpClient
         return allTracks;
     }
 
+    public async Task<Result<IReadOnlyList<Track>>> GetPlaylistTracksAsync(string accessToken, string playlistId)
+    {
+        var allTracks = new List<Track>();
+        var url = $"playlists/{playlistId}/tracks?market=SE&limit=100&fields=items(track(id,name,duration_ms,artists(name),album(name,release_date,release_date_precision),external_ids(isrc))),next";
+
+        while (!string.IsNullOrEmpty(url))
+        {
+            using var httpRequestMessage = new HttpRequestMessage(HttpMethod.Get, url);
+            httpRequestMessage.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+
+            var response = await _httpClient.SendAsync(httpRequestMessage).ConfigureAwait(false);
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                return Result.Failure<IReadOnlyList<Track>>(SpotifyErrors.PlaylistNotFound);
+            }
+
+            var responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            var page = JsonSerializer.Deserialize<PlaylistTracksResponse>(responseString);
+            if (page?.Items is null)
+            {
+                return Result.Failure<IReadOnlyList<Track>>(SpotifyErrors.InvalidResponse);
+            }
+
+            foreach (var item in page.Items)
+            {
+                if (item.Track is null || string.IsNullOrEmpty(item.Track.Id))
+                {
+                    continue;
+                }
+
+                allTracks.Add(MapPlaylistTrackToTrack(item.Track));
+            }
+
+            // Subsequent pages: Spotify returns absolute URL in `next`. HttpClient handles it via base address only for relative URLs; use absolute.
+            url = page.Next;
+            if (!string.IsNullOrEmpty(url) && url.StartsWith("https://api.spotify.com/v1/", StringComparison.OrdinalIgnoreCase))
+            {
+                url = url.Substring("https://api.spotify.com/v1/".Length);
+            }
+        }
+
+        return allTracks;
+    }
+
     private static Track MapToTrack(TrackResponse? trackResponse, string trackId)
     {
         return new Track
@@ -84,7 +128,23 @@ internal sealed class SpotifyHttpClient
                         .ToArray())
                 : string.Empty,
             Year = trackResponse?.Album.GetReleaseDate ?? 0,
-            Album = trackResponse?.Album.Name ?? string.Empty
+            Album = trackResponse?.Album.Name ?? string.Empty,
+            Isrc = trackResponse?.ExternalIds?.Isrc
+        };
+    }
+
+    private static Track MapPlaylistTrackToTrack(PlaylistTrack track)
+    {
+        return new Track
+        {
+            Identifier = track.Id ?? string.Empty,
+            Title = track.Name ?? string.Empty,
+            Artist = track.Artists is not null
+                ? string.Join(", ", track.Artists.Select(a => a.Name).ToArray())
+                : string.Empty,
+            Year = track.Album?.GetReleaseDate ?? 0,
+            Album = track.Album?.Name ?? string.Empty,
+            Isrc = track.ExternalIds?.Isrc
         };
     }
 }

@@ -8,4 +8,5 @@ public sealed record SongDto
     public required string Artist { get; init; }
     public required string Album { get; init; }
     public required int Year { get; init; }
+    public string? PreviewUrl { get; init; }
 }

@@ -15,7 +15,7 @@ public enum CreditAdjustmentMode
 {
     /// <summary>Set credits to the specified absolute value.</summary>
     Set,
-    
+
     /// <summary>Adjust credits by the specified amount (positive to add, negative to remove).</summary>
     Adjust
 }
@@ -85,7 +85,7 @@ internal sealed class AdminAdjustCreditsCommandHandler(
                 return Result.Failure<AdminAdjustCreditsResponse>(
                     new ApplicationError("InvalidAmount", "Amount cannot be negative when setting credits"));
             }
-            
+
             targetBalance = command.Amount;
             delta = targetBalance - currentBalance;
         }
@@ -94,7 +94,7 @@ internal sealed class AdminAdjustCreditsCommandHandler(
             // Adjust by delta
             delta = command.Amount;
             targetBalance = currentBalance + delta;
-            
+
             if (targetBalance < 0)
             {
                 return Result.Failure<AdminAdjustCreditsResponse>(
@@ -118,7 +118,7 @@ internal sealed class AdminAdjustCreditsCommandHandler(
                 {
                     return Result.Failure<AdminAdjustCreditsResponse>(result.ApplicationError);
                 }
-                
+
                 creditsAdded++;
             }
         }
@@ -133,7 +133,7 @@ internal sealed class AdminAdjustCreditsCommandHandler(
             {
                 return Result.Failure<AdminAdjustCreditsResponse>(removeResult.ApplicationError);
             }
-            
+
             creditsRemoved = removeResult.Value;
         }
 

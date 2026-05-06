@@ -11,6 +11,7 @@ using Infrastructure.Identity;
 using Infrastructure.Jobs;
 using Infrastructure.Options;
 using Infrastructure.Services;
+using Infrastructure.Services.ITunes;
 using Infrastructure.Services.Spotify;
 
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http.Resilience;
+using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 
 using Quartz;
@@ -28,6 +30,7 @@ public static class InfrastructureServiceRegistration
 {
     public static void AddInfrastructure(this IHostApplicationBuilder builder)
     {
+        builder.Services.AddLocalization();
         builder.Services.AddValidatorsFromAssembly(typeof(InfrastructureServiceRegistration).Assembly, includeInternalTypes: true);
 
         builder.Services
@@ -38,7 +41,7 @@ public static class InfrastructureServiceRegistration
             .AddOptionsWithFluentValidation<StripeOptions>(StripeOptions.SectionName)
             .AddOptionsWithFluentValidation<DefaultUserOptions>(DefaultUserOptions.SectionName)
             .AddOptionsWithFluentValidation<CorsOptions>(CorsOptions.SectionName)
-            .AddOptionsWithFluentValidation<SmtpOptions>(SmtpOptions.SectionName)
+            .AddOptionsWithFluentValidation<SesOptions>(SesOptions.SectionName)
             .AddOptionsWithFluentValidation<UnsplashOptions>(UnsplashOptions.SectionName);
 
         builder.Services
@@ -96,6 +99,13 @@ public static class InfrastructureServiceRegistration
         builder.Services.AddHttpClient<SpotifyHttpClient>()
             .AddStandardResilienceHandler();
         builder.Services.AddScoped<ISpotifyApiService, SpotifyApiService>();
+
+        // iTunes preview lookup (replaces Spotify Web Playback SDK)
+        builder.Services.AddHttpClient<IPreviewLookupService, ITunesPreviewService>(client =>
+            {
+                client.BaseAddress = new Uri("https://itunes.apple.com/");
+            })
+            .AddStandardResilienceHandler();
 
         builder.Services.AddTransient<IDomainEventsDispatcher, DomainEventsDispatcher>();
 

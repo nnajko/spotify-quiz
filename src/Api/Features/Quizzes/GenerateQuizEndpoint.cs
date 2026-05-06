@@ -14,6 +14,7 @@ public sealed class GenerateQuizRequest
 {
     public IReadOnlyList<Guid>? SongIds { get; init; }
     public IReadOnlyList<string>? SpotifyTrackIds { get; init; }
+    public string? PlaylistUrl { get; init; }
 }
 
 public sealed class JobResponse
@@ -34,7 +35,8 @@ public sealed class GenerateQuizEndpoint : ICarterModule
                 var command = new GenerateQuizCommand
                 {
                     SongIds = request.SongIds,
-                    SpotifyTrackIds = request.SpotifyTrackIds
+                    SpotifyTrackIds = request.SpotifyTrackIds,
+                    PlaylistUrl = request.PlaylistUrl
                 };
 
                 var result = await commandHandler.Handle(command, CancellationToken.None).ConfigureAwait(false);

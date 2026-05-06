@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 
 using Application.Common.Interfaces;
@@ -45,7 +46,7 @@ internal sealed partial class UnsplashImageService(
             }
 
             // Fallback: pick a random music-related term
-            var fallbackTerm = FallbackSearchTerms[Random.Shared.Next(FallbackSearchTerms.Length)];
+            var fallbackTerm = FallbackSearchTerms[RandomNumberGenerator.GetInt32(FallbackSearchTerms.Length)];
             LogFallbackSearch(logger, query, fallbackTerm);
 
             result = await SearchUnsplashAsync(fallbackTerm, cancellationToken).ConfigureAwait(false);
@@ -58,7 +59,12 @@ internal sealed partial class UnsplashImageService(
             LogNoResults(logger, fallbackTerm);
             return null;
         }
-        catch (Exception ex)
+        catch (HttpRequestException ex)
+        {
+            LogSearchFailed(logger, query, ex);
+            return null;
+        }
+        catch (TaskCanceledException ex)
         {
             LogSearchFailed(logger, query, ex);
             return null;
@@ -76,7 +82,7 @@ internal sealed partial class UnsplashImageService(
             .GetFromJsonAsync<UnsplashSearchResponse>(requestUri, cancellationToken)
             .ConfigureAwait(false);
 
-        var firstResult = response?.Results?.FirstOrDefault();
+        var firstResult = response?.Results is { Count: > 0 } results ? results[0] : null;
         if (firstResult is null)
         {
             return null;
@@ -105,7 +111,11 @@ internal sealed partial class UnsplashImageService(
             await httpClient.GetAsync(new Uri(downloadLocation), cancellationToken).ConfigureAwait(false);
             LogDownloadTriggered(logger, downloadLocation);
         }
-        catch (Exception ex)
+        catch (HttpRequestException ex)
+        {
+            LogDownloadTriggerFailed(logger, downloadLocation, ex);
+        }
+        catch (TaskCanceledException ex)
         {
             LogDownloadTriggerFailed(logger, downloadLocation, ex);
         }

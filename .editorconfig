@@ -201,6 +201,12 @@ csharp_preserve_single_line_statements = true
 # CA1711: Identifiers should not have incorrect suffix
 dotnet_diagnostic.CA1711.severity = none
 
+# CA1054/CA1056: URI parameters/properties should not be strings
+# Suppressed because URL properties on EF Core entities and DTOs are intentionally strings
+# (stored in database, serialized to JSON, passed through API responses).
+dotnet_diagnostic.CA1054.severity = none
+dotnet_diagnostic.CA1056.severity = none
+
 [*.{cs,vb}]
 
 # Naming rules

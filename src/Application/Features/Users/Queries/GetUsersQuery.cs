@@ -24,7 +24,8 @@ internal sealed class GetUsersQueryHandler(
                 Email = x.Email,
                 FirstName = x.FirstName,
                 LastName = x.LastName,
-                Role = x.Role
+                Role = x.Role,
+                LanguagePreference = x.LanguagePreference
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

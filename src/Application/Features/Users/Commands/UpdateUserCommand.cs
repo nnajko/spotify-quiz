@@ -14,6 +14,7 @@ public sealed record UpdateUserCommand : ICommand<UserDto>
     public required Guid Id { get; init; }
     public required string FirstName { get; init; }
     public required string LastName { get; init; }
+    public string? LanguagePreference { get; init; }
 }
 
 internal sealed class UpdateUserCommandHandler(
@@ -43,6 +44,12 @@ internal sealed class UpdateUserCommandHandler(
         var entry = context.Users.Entry(user);
         entry.CurrentValues.SetValues(new { FirstName = command.FirstName, LastName = command.LastName });
 
+        // Update language preference if provided
+        if (command.LanguagePreference is not null)
+        {
+            user.LanguagePreference = command.LanguagePreference;
+        }
+
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         return new UserDto
@@ -51,7 +58,8 @@ internal sealed class UpdateUserCommandHandler(
             Email = user.Email,
             FirstName = command.FirstName,
             LastName = command.LastName,
-            Role = user.Role
+            Role = user.Role,
+            LanguagePreference = user.LanguagePreference
         };
     }
 }

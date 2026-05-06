@@ -9,16 +9,16 @@ public enum CreditTransactionType
 {
     /// <summary>Credit granted (purchase, bonus, admin grant).</summary>
     Grant,
-    
+
     /// <summary>Credit used to generate a quiz.</summary>
     Use,
-    
+
     /// <summary>Credit refunded due to failed generation.</summary>
     Refund,
-    
+
     /// <summary>Credit expired.</summary>
     Expire,
-    
+
     /// <summary>Credit revoked by admin.</summary>
     Revoke
 }

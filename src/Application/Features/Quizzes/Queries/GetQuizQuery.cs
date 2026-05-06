@@ -96,7 +96,8 @@ internal sealed class GetQuizQueryHandler(
                             Title = song.Title,
                             Artist = song.Artist,
                             Album = song.Album,
-                            Year = song.Year
+                            Year = song.Year,
+                            PreviewUrl = song.PreviewUrl
                         }
                         : null
                 }).ToList()

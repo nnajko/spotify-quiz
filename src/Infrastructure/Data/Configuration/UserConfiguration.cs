@@ -22,6 +22,11 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasMaxLength(20)
             .HasDefaultValue(UserRole.User);
 
+        builder.Property(x => x.LanguagePreference)
+            .HasMaxLength(10)
+            .HasDefaultValue("sv")
+            .IsRequired();
+
         builder.HasIndex(x => x.Email).IsUnique();
     }
 }

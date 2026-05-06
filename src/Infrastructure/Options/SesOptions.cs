@@ -2,32 +2,27 @@ using FluentValidation;
 
 namespace Infrastructure.Options;
 
-public sealed class SmtpOptions
+public sealed class SesOptions
 {
-    public const string SectionName = "Smtp";
+    public const string SectionName = "Ses";
 
     /// <summary>
-    /// SMTP server hostname (e.g., "smtp.gmail.com").
+    /// AWS access key ID for SES authentication.
     /// </summary>
-    public required string Host { get; init; }
+    public required string AccessKey { get; init; }
 
     /// <summary>
-    /// SMTP server port (e.g., 587 for TLS, 465 for SSL).
+    /// AWS secret access key for SES authentication.
     /// </summary>
-    public required int Port { get; init; }
+    public required string SecretKey { get; init; }
 
     /// <summary>
-    /// SMTP authentication username.
+    /// AWS region for SES (e.g., "eu-north-1", "eu-west-1").
     /// </summary>
-    public required string Username { get; init; }
+    public required string Region { get; init; }
 
     /// <summary>
-    /// SMTP authentication password or app-specific password.
-    /// </summary>
-    public required string Password { get; init; }
-
-    /// <summary>
-    /// Email address to send from.
+    /// Verified email address to send from.
     /// </summary>
     public required string FromEmail { get; init; }
 
@@ -42,36 +37,32 @@ public sealed class SmtpOptions
     public required string ToEmail { get; init; }
 
     /// <summary>
-    /// Whether to use SSL/TLS for the connection.
-    /// </summary>
-    public bool UseSsl { get; init; } = true;
-
-    /// <summary>
     /// Whether to send email notifications for contact form submissions.
     /// Default is false (messages stored in database only).
     /// </summary>
     public bool SendEmailNotifications { get; init; }
+
+    /// <summary>
+    /// Frontend base URL for generating links in emails (e.g., password reset).
+    /// </summary>
+    public required Uri FrontendBaseUrl { get; init; }
 }
 
-internal sealed class SmtpOptionsValidation : AbstractValidator<SmtpOptions>
+internal sealed class SesOptionsValidation : AbstractValidator<SesOptions>
 {
-    public SmtpOptionsValidation()
+    public SesOptionsValidation()
     {
-        RuleFor(x => x.Host)
+        RuleFor(x => x.AccessKey)
             .NotEmpty()
-            .WithMessage("SMTP Host is required");
+            .WithMessage("AWS Access Key is required");
 
-        RuleFor(x => x.Port)
-            .InclusiveBetween(1, 65535)
-            .WithMessage("SMTP Port must be between 1 and 65535");
-
-        RuleFor(x => x.Username)
+        RuleFor(x => x.SecretKey)
             .NotEmpty()
-            .WithMessage("SMTP Username is required");
+            .WithMessage("AWS Secret Key is required");
 
-        RuleFor(x => x.Password)
+        RuleFor(x => x.Region)
             .NotEmpty()
-            .WithMessage("SMTP Password is required");
+            .WithMessage("AWS Region is required");
 
         RuleFor(x => x.FromEmail)
             .NotEmpty()
@@ -86,5 +77,10 @@ internal sealed class SmtpOptionsValidation : AbstractValidator<SmtpOptions>
             .NotEmpty()
             .EmailAddress()
             .WithMessage("ToEmail must be a valid email address");
+
+        RuleFor(x => x.FrontendBaseUrl)
+            .NotNull()
+            .Must(x => x.IsAbsoluteUri)
+            .WithMessage("FrontendBaseUrl must be a valid absolute URL");
     }
 }

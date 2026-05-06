@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 
 using Application.Common.Interfaces;
@@ -328,6 +329,23 @@ public partial class GeminiService(
             var songList = string.Join(System.Environment.NewLine,
                 songs.Select(s => $"- Id: {s.Id} | Artist: {s.Artist} | Titel: {s.Title} | År: {s.Year}"));
 
+            // Randomly select a category for the decisive question to ensure variety across quizzes
+            var decisiveCategories = new[]
+            {
+                ("Sport och rekord", "Hur många mål gjorde Zlatan Ibrahimović för landslaget?", "62"),
+                ("Geografi och natur", "Hur många aktiva vulkaner finns det i Island?", "32"),
+                ("Teknik och uppfinningar", "Hur många satelliter kretsar ungefär runt jorden?", "10000"),
+                ("Mat och dryck", "Hur många kaffebönor behövs för en kopp espresso?", "56"),
+                ("Musik och underhållning", "Hur många nummer-1 hits hade ABBA i Sverige?", "12"),
+                ("Historia och samhälle", "Hur många år tog det att bygga Sagrada Família hittills?", "142"),
+                ("Djur och biologi", "Hur många hjärtslag per minut har en kolibri?", "1200"),
+                ("Byggnader och arkitektur", "Hur många glasrutor har Louvren-pyramiden?", "673"),
+                ("Rymden och astronomi", "Hur många jordmassor väger Jupiter ungefär?", "318"),
+                ("Sverige och Norden", "Hur många öar har Stockholm?", "30")
+            };
+            var (decisiveCategory, decisiveExample, decisiveExampleAnswer) =
+                decisiveCategories[RandomNumberGenerator.GetInt32(decisiveCategories.Length)];
+
             var prompt = $"""
                 Du är en quizmaster som skapar musikquiz på svenska. Skapa ett quiz baserat på låtarna nedan.
 
@@ -373,11 +391,16 @@ public partial class GeminiService(
 
                 ## AVGÖRANDE FRÅGA
                 En fråga där svaret är ett tal som går att uppskatta men är svårt att veta exakt.
-                - BRA: "Hur många trappsteg har Eiffeltornet?" (svar: 1665)
-                - BRA: "Hur många öar har Filippinerna?" (svar: 7641)
-                - BRA: "Hur många dagar tog det att spela in Beatles album Abbey Road?" (svar: cirka 40)
-                - DÅLIGT: Frågor om quizets innehåll eller godtyckliga tal
-                Använd INTE några av dessa exempel ovan.
+
+                ### REGLER
+                - Svaret MÅSTE vara ett specifikt, verifierbart tal
+                - Frågan ska INTE handla om quizets innehåll eller godtyckliga tal
+                - Välj en OVANLIG och ÖVERRASKANDE fakta — undvik välkända frågor
+
+                ### ÄMNE FÖR DENNA GÅNG: {decisiveCategory}
+                Frågan MÅSTE handla om ämnet "{decisiveCategory}".
+                Exempel (använd INTE detta, hitta en helt annan fråga inom samma ämne):
+                "{decisiveExample}" (svar: {decisiveExampleAnswer})
 
                 ## BILDSÖKORD (imagesearchkeywords)
                 Ange 3-5 engelska nyckelord (kommaseparerade) som beskriver quizets tema och stämning,

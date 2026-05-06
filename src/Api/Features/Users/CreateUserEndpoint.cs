@@ -57,7 +57,8 @@ public sealed class CreateUserEndpoint : ICarterModule
                             Email = request.Email,
                             FirstName = request.FirstName,
                             LastName = request.LastName,
-                            Role = Domain.Enums.UserRole.User
+                            Role = Domain.Enums.UserRole.User,
+                            LanguagePreference = "sv"
                         });
                     }
 

@@ -29,32 +29,32 @@ internal sealed partial class StripePaymentService : IPaymentService
         new CreditPackage
         {
             Id = "single",
-            Name = "Single Credit",
+            Name = "1x quiz",
             Credits = 1,
             PriceInCents = 1000, // 10 SEK
             Currency = "sek",
-            Description = "Generate 1 quiz",
+            Description = "Generera 1 quiz",
             IsBestValue = false
         },
         new CreditPackage
         {
             Id = "pack5",
-            Name = "5 Credit Pack",
+            Name = "5x quiz",
             Credits = 5,
             PriceInCents = 4000, // 40 SEK (20% discount)
             Currency = "sek",
-            Description = "Generate 5 quizzes - Save 20%!",
-            IsBestValue = true
+            Description = "Generera 5 quiz",
+            IsBestValue = false
         },
         new CreditPackage
         {
             Id = "pack10",
-            Name = "10 Credit Pack",
+            Name = "10x quiz",
             Credits = 10,
             PriceInCents = 7500, // 75 SEK (25% discount)
             Currency = "sek",
-            Description = "Generate 10 quizzes - Save 25%!",
-            IsBestValue = false
+            Description = "Generera 10 quiz",
+            IsBestValue = true
         }
     ];
 
@@ -93,7 +93,8 @@ internal sealed partial class StripePaymentService : IPaymentService
 
             var sessionOptions = new SessionCreateOptions
             {
-                PaymentMethodTypes = ["card"],
+                // Payment methods are managed dynamically via the Stripe Dashboard.
+                // This enables Google Pay, Apple Pay, Klarna, Swish, etc. automatically.
                 LineItems =
                 [
                     new SessionLineItemOptions
@@ -167,8 +168,7 @@ internal sealed partial class StripePaymentService : IPaymentService
         // Handle checkout.session.completed event
         if (stripeEvent.Type == EventTypes.CheckoutSessionCompleted)
         {
-            var session = stripeEvent.Data.Object as Session;
-            if (session is null)
+            if (stripeEvent.Data.Object is not Session session)
             {
                 LogCheckoutSessionDeserializationFailed();
                 return Result.Failure<WebhookProcessingResult>(PaymentErrors.WebhookProcessingFailed);
@@ -206,8 +206,6 @@ internal sealed partial class StripePaymentService : IPaymentService
             LogInvalidCreditsInMetadata(session.Id);
             return Result.Failure<WebhookProcessingResult>(PaymentErrors.InvalidMetadata);
         }
-
-        var packageId = session.Metadata.GetValueOrDefault("package_id", "unknown");
 
         // Grant credits to user
         var totalCreditsGranted = 0;

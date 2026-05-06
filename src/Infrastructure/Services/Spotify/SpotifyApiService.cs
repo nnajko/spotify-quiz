@@ -15,6 +15,7 @@ internal sealed class SpotifyApiService(
 ) : ISpotifyApiService
 {
     private static readonly TimeSpan TrackCacheDuration = TimeSpan.FromHours(24);
+    private static readonly TimeSpan PlaylistCacheDuration = TimeSpan.FromHours(1);
 
     public async Task<Result<Track>> GetTrackAsync(string trackId)
     {
@@ -88,6 +89,36 @@ internal sealed class SpotifyApiService(
         }
 
         return cachedTracks;
+    }
+
+    public async Task<Result<IReadOnlyList<Track>>> GetPlaylistTracksAsync(string playlistId)
+    {
+        var cacheKey = CacheKeys.SpotifyPlaylist(playlistId);
+        var cached = cacheService.GetValue<IReadOnlyList<Track>>(cacheKey);
+        if (cached is not null)
+        {
+            return Result.Success(cached);
+        }
+
+        var accessToken = await GetAccessTokenAsync().ConfigureAwait(false);
+        if (accessToken.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<Track>>(accessToken.ApplicationError);
+        }
+
+        var result = await spotifyHttpClient.GetPlaylistTracksAsync(accessToken.Value, playlistId).ConfigureAwait(false);
+        if (result.IsSuccess)
+        {
+            cacheService.SetValue(cacheKey, result.Value, PlaylistCacheDuration);
+
+            // Also warm the per-track cache so subsequent GetTrackAsync calls are free.
+            foreach (var track in result.Value)
+            {
+                cacheService.SetValue(CacheKeys.SpotifyTrack(track.Identifier), track, TrackCacheDuration);
+            }
+        }
+
+        return result;
     }
 
     private async Task<Result<string>> GetAccessTokenAsync()

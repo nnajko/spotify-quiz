@@ -14,4 +14,19 @@ public class User : BaseEntity
     /// The role of the user in the system.
     /// </summary>
     public UserRole Role { get; init; } = UserRole.User;
+
+    /// <summary>
+    /// The user's preferred language for emails and communications (e.g., "en", "sv").
+    /// </summary>
+    public string LanguagePreference { get; set; } = "sv";
+
+    /// <summary>
+    /// When the user's email was verified (null if not yet verified).
+    /// </summary>
+    public DateTimeOffset? EmailVerifiedOnUtc { get; set; }
+
+    /// <summary>
+    /// Whether the user's email has been verified.
+    /// </summary>
+    public bool IsEmailVerified => EmailVerifiedOnUtc.HasValue;
 }

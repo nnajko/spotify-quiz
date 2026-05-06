@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using Application.Abstractions.Interfaces;
 using Application.Abstractions.Messaging;
 using Application.Common.Interfaces;
@@ -16,6 +18,7 @@ public sealed record GenerateQuizCommand : ICommand<JobInstance>
 {
     public IReadOnlyList<Guid>? SongIds { get; init; }
     public IReadOnlyList<string>? SpotifyTrackIds { get; init; }
+    public string? PlaylistUrl { get; init; }
 }
 
 internal sealed class GenerateQuizCommandHandler(
@@ -24,10 +27,16 @@ internal sealed class GenerateQuizCommandHandler(
     ICurrentUser currentUser,
     ICreditService creditService,
     ISpotifyApiService spotifyApiService,
+    IPreviewLookupService previewLookupService,
     IJobStatusService jobStatusService
 ) : ICommandHandler<GenerateQuizCommand, JobInstance>
 {
     private const int RateLimitMinutes = 30;
+    private const int MaxPlaylistSongs = 25;
+
+    private static readonly Regex PlaylistUrlRegex = new(
+        @"(?:https?://(?:open|play)\.spotify\.com/(?:intl-[a-z]+/)?playlist/|spotify:playlist:)?([a-zA-Z0-9]{22})",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public async Task<Result<JobInstance>> Handle(GenerateQuizCommand command, CancellationToken cancellationToken = default)
     {
@@ -42,7 +51,6 @@ internal sealed class GenerateQuizCommandHandler(
 
         if (!isAdmin)
         {
-            // Check if user can generate (has credits and is not rate limited)
             var canGenerateResult = await creditService
                 .CanGenerateQuizAsync(userId, RateLimitMinutes, cancellationToken)
                 .ConfigureAwait(false);
@@ -53,11 +61,24 @@ internal sealed class GenerateQuizCommandHandler(
             }
         }
 
+        // Resolve track IDs from PlaylistUrl if provided
+        IReadOnlyList<string>? spotifyTrackIds = command.SpotifyTrackIds;
+        if (!string.IsNullOrWhiteSpace(command.PlaylistUrl))
+        {
+            var playlistResult = await ResolvePlaylistTrackIdsAsync(command.PlaylistUrl, cancellationToken)
+                .ConfigureAwait(false);
+            if (playlistResult.IsFailure)
+            {
+                return Result.Failure<JobInstance>(playlistResult.ApplicationError);
+            }
+            spotifyTrackIds = playlistResult.Value;
+        }
+
         // Resolve songs either from SongIds or SpotifyTrackIds
         Song[] songs;
-        if (command.SpotifyTrackIds is { Count: > 0 })
+        if (spotifyTrackIds is { Count: > 0 })
         {
-            var upsertResult = await UpsertSongsFromSpotifyAsync(command.SpotifyTrackIds, cancellationToken)
+            var upsertResult = await UpsertSongsFromSpotifyAsync(spotifyTrackIds, cancellationToken)
                 .ConfigureAwait(false);
 
             if (upsertResult.IsFailure)
@@ -91,31 +112,24 @@ internal sealed class GenerateQuizCommandHandler(
 
         var quizId = Guid.NewGuid();
 
-        // Deduct credit before triggering the job (admins still use credits to maintain tracking)
-        // However, admins can bypass the rate limit check above
         var useCreditResult = await creditService
             .UseCreditAsync(userId, quizId, cancellationToken)
             .ConfigureAwait(false);
 
-        // For non-admins, credit failure is an error
-        // For admins, we proceed even if they have no credits (they bypass the requirement)
         if (useCreditResult.IsFailure && !isAdmin)
         {
             return Result.Failure<JobInstance>(useCreditResult.ApplicationError);
         }
 
-        // Track quiz generation status
         await jobStatusService
             .SetStatusAsync(quizId, userId, cancellationToken)
             .ConfigureAwait(false);
 
-        // Check if any songs need original release verification
         var needsVerification = songs.Any(s => !s.IsOriginalReleaseVerified);
 
         string jobKey;
         if (needsVerification)
         {
-            // Trigger update job which will chain to quiz generation
             var songIds = songs.Select(s => s.Id).ToArray();
             jobKey = await jobTrigger
                 .TriggerUpdateSongsAndGenerateQuizJob(quizId, songIds, userId)
@@ -123,7 +137,6 @@ internal sealed class GenerateQuizCommandHandler(
         }
         else
         {
-            // All songs verified, go directly to quiz generation
             jobKey = await jobTrigger
                 .TriggerGenerateQuizJob(quizId, songs, userId)
                 .ConfigureAwait(false);
@@ -135,11 +148,46 @@ internal sealed class GenerateQuizCommandHandler(
         };
     }
 
+    private async Task<Result<IReadOnlyList<string>>> ResolvePlaylistTrackIdsAsync(
+        string playlistUrl,
+        CancellationToken cancellationToken)
+    {
+        var match = PlaylistUrlRegex.Match(playlistUrl.Trim());
+        if (!match.Success)
+        {
+            return Result.Failure<IReadOnlyList<string>>(SpotifyErrors.InvalidPlaylistUrl);
+        }
+
+        var playlistId = match.Groups[1].Value;
+        var tracksResult = await spotifyApiService.GetPlaylistTracksAsync(playlistId).ConfigureAwait(false);
+        if (tracksResult.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<string>>(tracksResult.ApplicationError);
+        }
+
+        var allIds = tracksResult.Value
+            .Where(t => !string.IsNullOrEmpty(t.Identifier))
+            .Select(t => t.Identifier)
+            .Distinct()
+            .ToArray();
+
+        if (allIds.Length < 2)
+        {
+            return Result.Failure<IReadOnlyList<string>>(QuizErrors.InsufficientSongs);
+        }
+
+        // Random sample up to MaxPlaylistSongs to match validator cap and keep quiz length sensible.
+        var sampled = allIds.Length <= MaxPlaylistSongs
+            ? allIds
+            : allIds.OrderBy(_ => Random.Shared.Next()).Take(MaxPlaylistSongs).ToArray();
+
+        return Result.Success<IReadOnlyList<string>>(sampled);
+    }
+
     private async Task<Result<Song[]>> UpsertSongsFromSpotifyAsync(
         IReadOnlyList<string> spotifyTrackIds,
         CancellationToken cancellationToken)
     {
-        // Find which songs already exist in the database
         var existingSongs = await context.Songs
             .Where(s => spotifyTrackIds.Contains(s.Identifier))
             .ToListAsync(cancellationToken)
@@ -147,14 +195,12 @@ internal sealed class GenerateQuizCommandHandler(
 
         var existingByIdentifier = existingSongs.ToDictionary(s => s.Identifier);
 
-        // Determine which tracks need to be fetched from Spotify
         var newTrackIds = spotifyTrackIds
             .Where(id => !existingByIdentifier.ContainsKey(id))
             .ToList();
 
         if (newTrackIds.Count > 0)
         {
-            // Batch fetch from Spotify API
             var tracksResult = await spotifyApiService
                 .GetTracksAsync(newTrackIds)
                 .ConfigureAwait(false);
@@ -164,9 +210,12 @@ internal sealed class GenerateQuizCommandHandler(
                 return Result.Failure<Song[]>(tracksResult.ApplicationError);
             }
 
-            // Create new songs from Spotify data
             foreach (var track in tracksResult.Value)
             {
+                var previewLookup = await previewLookupService
+                    .LookupPreviewUrlAsync(track.Isrc, track.Artist, track.Title, cancellationToken)
+                    .ConfigureAwait(false);
+
                 var song = new Song
                 {
                     Title = track.Title,
@@ -174,7 +223,9 @@ internal sealed class GenerateQuizCommandHandler(
                     Identifier = track.Identifier,
                     Album = track.Album,
                     Year = track.Year,
-                    IsOriginalReleaseVerified = false
+                    IsOriginalReleaseVerified = false,
+                    Isrc = track.Isrc,
+                    PreviewUrl = previewLookup.IsSuccess ? previewLookup.Value : null
                 };
 
                 context.Songs.Add(song);

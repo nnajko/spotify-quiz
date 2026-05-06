@@ -42,6 +42,11 @@ internal sealed class LoginUserCommandHandler(
             return Result.Failure<Token>(UserErrors.InvalidCredentials);
         }
 
+        if (!user.IsEmailVerified)
+        {
+            return Result.Failure<Token>(UserErrors.EmailNotVerified);
+        }
+
         var accessTokenResult = tokenProvider.Create(user);
         if (accessTokenResult.IsFailure)
         {

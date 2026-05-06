@@ -16,6 +16,8 @@ public interface IApplicationDbContext
     public DbSet<CreditTransaction> CreditTransactions { get; }
     public DbSet<ContactMessage> ContactMessages { get; }
     public DbSet<QuizGenerationStatus> QuizGenerationStatuses { get; }
+    public DbSet<PasswordResetToken> PasswordResetTokens { get; }
+    public DbSet<EmailVerificationToken> EmailVerificationTokens { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -10,4 +10,6 @@ public class Song : BaseAuditableEntity
     public string Album { get; set; } = string.Empty;
     public int Year { get; set; }
     public bool IsOriginalReleaseVerified { get; set; }
+    public string? Isrc { get; set; }
+    public string? PreviewUrl { get; set; }
 }

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <!-- Welcome Email -->
+  <data name="WelcomeSubject" xml:space="preserve">
+    <value>Välkommen till Quizlas!</value>
+  </data>
+  <data name="WelcomeHeading" xml:space="preserve">
+    <value>Välkommen till Quizlas!</value>
+  </data>
+  <data name="WelcomeGreeting" xml:space="preserve">
+    <value>Hej {0},</value>
+  </data>
+  <data name="WelcomeBody" xml:space="preserve">
+    <value>Tack för att du registrerade dig! Ditt konto har skapats och du är redo att börja skapa och spela musikquiz.</value>
+  </data>
+  <data name="WelcomeCredit" xml:space="preserve">
+    <value>Vi har gett dig en gratis kredit för att komma igång. Använd den för att generera ditt första AI-drivna quiz!</value>
+  </data>
+  <data name="WelcomeClosing" xml:space="preserve">
+    <value>Lycka till med quizandet!</value>
+  </data>
+  <!-- Password Reset Email -->
+  <data name="PasswordResetSubject" xml:space="preserve">
+    <value>Återställ ditt lösenord - Quizlas</value>
+  </data>
+  <data name="PasswordResetHeading" xml:space="preserve">
+    <value>Återställ ditt lösenord</value>
+  </data>
+  <data name="PasswordResetBody" xml:space="preserve">
+    <value>Du har begärt en lösenordsåterställning för ditt Quizlas-konto.</value>
+  </data>
+  <data name="PasswordResetAction" xml:space="preserve">
+    <value>Klicka på knappen nedan för att ange ett nytt lösenord. Länken går ut om 1 timme.</value>
+  </data>
+  <data name="PasswordResetButton" xml:space="preserve">
+    <value>Återställ lösenord</value>
+  </data>
+  <data name="PasswordResetFallback" xml:space="preserve">
+    <value>Om knappen inte fungerar, kopiera och klistra in denna länk i din webbläsare:</value>
+  </data>
+  <data name="PasswordResetIgnore" xml:space="preserve">
+    <value>Om du inte begärde detta kan du ignorera detta e-postmeddelande. Ditt lösenord kommer inte att ändras.</value>
+  </data>
+  <!-- Password Reset Confirmation Email -->
+  <data name="PasswordResetConfirmSubject" xml:space="preserve">
+    <value>Lösenord återställt - Quizlas</value>
+  </data>
+  <data name="PasswordResetConfirmHeading" xml:space="preserve">
+    <value>Lösenordet har återställts</value>
+  </data>
+  <data name="PasswordResetConfirmBody" xml:space="preserve">
+    <value>Ditt lösenord har återställts.</value>
+  </data>
+  <data name="PasswordResetConfirmLogin" xml:space="preserve">
+    <value>Du kan nu logga in med ditt nya lösenord.</value>
+  </data>
+  <data name="PasswordResetConfirmWarning" xml:space="preserve">
+    <value>Om du inte gjorde denna ändring, kontakta oss omedelbart.</value>
+  </data>
+  <!-- Email Verification -->
+  <data name="VerifyEmailSubject" xml:space="preserve">
+    <value>Verifiera din e-post - Quizlas</value>
+  </data>
+  <data name="VerifyEmailHeading" xml:space="preserve">
+    <value>Verifiera din e-post</value>
+  </data>
+  <data name="VerifyEmailGreeting" xml:space="preserve">
+    <value>Hej {0},</value>
+  </data>
+  <data name="VerifyEmailBody" xml:space="preserve">
+    <value>Tack för att du registrerade dig på Quizlas! Verifiera din e-postadress genom att klicka på knappen nedan.</value>
+  </data>
+  <data name="VerifyEmailButton" xml:space="preserve">
+    <value>Verifiera e-post</value>
+  </data>
+  <data name="VerifyEmailFallback" xml:space="preserve">
+    <value>Om knappen inte fungerar, kopiera och klistra in denna länk i din webbläsare:</value>
+  </data>
+  <data name="VerifyEmailExpiry" xml:space="preserve">
+    <value>Länken går ut om 24 timmar. Om du inte skapade ett konto kan du ignorera detta e-postmeddelande.</value>
+  </data>
+  <!-- Common -->
+  <data name="Footer" xml:space="preserve">
+    <value>Quizlas - Musikquiz-plattform</value>
+  </data>
+</root>

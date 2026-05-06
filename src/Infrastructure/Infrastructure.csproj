@@ -7,6 +7,12 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <EmbeddedResource Update="Resources\Emails.resx" />
+      <EmbeddedResource Update="Resources\Emails.sv.resx" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <PackageReference Include="AWSSDK.SimpleEmailV2" Version="4.0.11.5" />
       <PackageReference Include="FluentValidation" Version="12.1.1" />
       <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
       <PackageReference Include="Google.GenAI" Version="0.12.0" />

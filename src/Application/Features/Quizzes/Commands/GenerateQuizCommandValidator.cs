@@ -9,10 +9,12 @@ internal sealed class GenerateQuizCommandValidator : AbstractValidator<GenerateQ
 
     public GenerateQuizCommandValidator()
     {
-        // Either SongIds or SpotifyTrackIds must be provided
+        // Either SongIds, SpotifyTrackIds, or PlaylistUrl must be provided
         RuleFor(x => x)
-            .Must(x => (x.SongIds is { Count: > 0 }) || (x.SpotifyTrackIds is { Count: > 0 }))
-            .WithMessage("Either Song IDs or Spotify Track IDs are required.");
+            .Must(x => (x.SongIds is { Count: > 0 })
+                || (x.SpotifyTrackIds is { Count: > 0 })
+                || !string.IsNullOrWhiteSpace(x.PlaylistUrl))
+            .WithMessage("Either Song IDs, Spotify Track IDs, or a playlist URL is required.");
 
         When(x => x.SongIds is { Count: > 0 }, () =>
         {
@@ -30,6 +32,12 @@ internal sealed class GenerateQuizCommandValidator : AbstractValidator<GenerateQ
             RuleForEach(x => x.SpotifyTrackIds!)
                 .NotEmpty().WithMessage("Spotify track identifier must not be empty.")
                 .MaximumLength(36).WithMessage("Spotify track identifier must not exceed 36 characters.");
+        });
+
+        When(x => !string.IsNullOrWhiteSpace(x.PlaylistUrl), () =>
+        {
+            RuleFor(x => x.PlaylistUrl!)
+                .MaximumLength(500).WithMessage("Playlist URL must not exceed 500 characters.");
         });
     }
 }
