@@ -30,7 +30,8 @@ internal sealed class GetSongQueryHandler(
                 Title = x.Title,
                 Artist = x.Artist,
                 Album = x.Album,
-                Year = x.Year
+                Year = x.Year,
+                PreviewUrl = x.PreviewUrl
             })
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);

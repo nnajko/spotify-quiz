@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 using Application.Abstractions.Interfaces;
@@ -177,11 +178,23 @@ internal sealed class GenerateQuizCommandHandler(
         }
 
         // Random sample up to MaxPlaylistSongs to match validator cap and keep quiz length sensible.
-        var sampled = allIds.Length <= MaxPlaylistSongs
+        IReadOnlyList<string> sampled = allIds.Length <= MaxPlaylistSongs
             ? allIds
-            : allIds.OrderBy(_ => Random.Shared.Next()).Take(MaxPlaylistSongs).ToArray();
+            : SampleWithoutReplacement(allIds, MaxPlaylistSongs);
 
-        return Result.Success<IReadOnlyList<string>>(sampled);
+        return Result.Success(sampled);
+    }
+
+    private static string[] SampleWithoutReplacement(string[] source, int count)
+    {
+        // Partial Fisher-Yates over a copy: O(count) work, unbiased sampling without replacement.
+        var copy = (string[])source.Clone();
+        for (var i = 0; i < count; i++)
+        {
+            var j = i + RandomNumberGenerator.GetInt32(copy.Length - i);
+            (copy[i], copy[j]) = (copy[j], copy[i]);
+        }
+        return copy[..count];
     }
 
     private async Task<Result<Song[]>> UpsertSongsFromSpotifyAsync(

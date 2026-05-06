@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -61,16 +62,30 @@ internal sealed class ITunesPreviewService(HttpClient httpClient, ICacheService 
 
     private async Task<string?> FetchFirstPreviewAsync(string relativeUrl, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, relativeUrl);
-        var response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode != HttpStatusCode.OK)
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, relativeUrl);
+            var response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                return null;
+            }
+
+            var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var parsed = JsonSerializer.Deserialize<ITunesSearchResponse>(json);
+            return parsed?.Results?.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.PreviewUrl))?.PreviewUrl;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Caller cancelled — propagate.
+            throw;
+        }
+#pragma warning disable CA1031 // intentional: treat any iTunes failure (timeout, network, parse, both Polly v7+v8 timeout types) as "no preview" so a single slow lookup can't kill a batch.
+        catch (Exception)
         {
             return null;
         }
-
-        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        var parsed = JsonSerializer.Deserialize<ITunesSearchResponse>(json);
-        return parsed?.Results?.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.PreviewUrl))?.PreviewUrl;
+#pragma warning restore CA1031
     }
 
     private sealed class ITunesSearchResponse
