@@ -18,6 +18,8 @@ internal sealed class GetUsersQueryHandler(
     {
         var users = await context.Users
             .AsNoTracking()
+            // Most-recently-active first; never-seen users (LastSeenAt is null) sort last.
+            .OrderByDescending(x => x.LastSeenAt)
             .Select(x => new UserDto
             {
                 Id = x.Id,
@@ -25,7 +27,8 @@ internal sealed class GetUsersQueryHandler(
                 FirstName = x.FirstName,
                 LastName = x.LastName,
                 Role = x.Role,
-                LanguagePreference = x.LanguagePreference
+                LanguagePreference = x.LanguagePreference,
+                LastSeenAt = x.LastSeenAt
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

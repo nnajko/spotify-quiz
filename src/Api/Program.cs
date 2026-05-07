@@ -121,6 +121,7 @@ app.UseSerilogRequestLogging();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<LastSeenMiddleware>();
 app.UseRateLimiter();
 
 app.MapCarter();

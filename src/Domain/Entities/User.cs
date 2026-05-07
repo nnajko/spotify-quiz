@@ -35,4 +35,11 @@ public class User : BaseEntity
     /// Whether the user's email has been verified.
     /// </summary>
     public bool IsEmailVerified => EmailVerifiedOnUtc.HasValue;
+
+    /// <summary>
+    /// Approximate timestamp of the user's most recent authenticated request. Updated by
+    /// <c>LastSeenMiddleware</c> with a 5-minute debounce, so it should be treated as
+    /// "active within the last few minutes" rather than precise.
+    /// </summary>
+    public DateTimeOffset? LastSeenAt { get; set; }
 }
