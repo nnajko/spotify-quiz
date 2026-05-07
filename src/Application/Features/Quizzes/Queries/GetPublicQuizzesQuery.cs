@@ -36,6 +36,9 @@ public sealed record PublicQuizSummaryDto
 
     /// <summary>Total number of star ratings on this quiz.</summary>
     public int RatingCount { get; init; }
+
+    /// <summary>Total number of users who have favorited this quiz.</summary>
+    public int FavoriteCount { get; init; }
 }
 
 /// <summary>
@@ -174,7 +177,8 @@ internal sealed class GetPublicQuizzesQueryHandler(
                 RatingCount = q.Ratings.Count,
                 RatingAverage = q.Ratings.Count >= MinRatingsForAverage
                     ? q.Ratings.Average(r => (double)r.Stars)
-                    : (double?)null
+                    : (double?)null,
+                FavoriteCount = q.Favorites.Count
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

@@ -43,6 +43,7 @@ public sealed class MockDbContext : DbContext, IApplicationDbContext
     public DbSet<Banner> Banners => Set<Banner>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<QuizRating> QuizRatings => Set<QuizRating>();
+    public DbSet<QuizFavorite> QuizFavorites => Set<QuizFavorite>();
 
     /// <summary>
     /// Creates a new in-memory database context with a unique database name.

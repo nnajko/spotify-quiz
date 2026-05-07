@@ -21,6 +21,7 @@ public interface IApplicationDbContext
     public DbSet<Banner> Banners { get; }
     public DbSet<Tag> Tags { get; }
     public DbSet<QuizRating> QuizRatings { get; }
+    public DbSet<QuizFavorite> QuizFavorites { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

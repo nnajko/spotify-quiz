@@ -55,6 +55,9 @@ public class Quiz : BaseAuditableEntity
     /// <summary>1–5 star ratings submitted by users. One row per (quiz, user).</summary>
     public Collection<QuizRating> Ratings { get; init; } = [];
 
+    /// <summary>Users who have bookmarked this quiz. One row per (quiz, user).</summary>
+    public Collection<QuizFavorite> Favorites { get; init; } = [];
+
     /// <summary>
     /// Count of single-question regenerations the owner has used on this quiz.
     /// Capped to prevent abuse of the free regeneration feature.

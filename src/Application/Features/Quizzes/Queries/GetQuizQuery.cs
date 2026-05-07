@@ -63,6 +63,10 @@ internal sealed class GetQuizQueryHandler(
                 .ConfigureAwait(false);
         }
 
+        var favoriteCount = await context.QuizFavorites
+            .CountAsync(f => f.QuizId == quiz.Id, cancellationToken)
+            .ConfigureAwait(false);
+
         // Get all song IDs from the quiz questions
         var songIds = quiz.Sections
             .SelectMany(s => s.Questions)
@@ -101,6 +105,7 @@ internal sealed class GetQuizQueryHandler(
                 .ToList(),
             RatingAverage = ratingAverage,
             RatingCount = ratingCount,
+            FavoriteCount = favoriteCount,
             Sections = quiz.Sections
                 .OrderBy(s => s.Order)
                 .ThenBy(s => s.Created)

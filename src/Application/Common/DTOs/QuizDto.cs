@@ -69,4 +69,7 @@ public sealed record QuizDto
 
     /// <summary>Total number of star ratings on this quiz.</summary>
     public int RatingCount { get; init; }
+
+    /// <summary>Total number of users who have favorited this quiz.</summary>
+    public int FavoriteCount { get; init; }
 }
