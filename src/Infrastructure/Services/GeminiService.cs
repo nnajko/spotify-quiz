@@ -454,6 +454,161 @@ public partial class GeminiService(
         }
     }
 
+    public async Task<Result<SingleQuestionInformation>> GenerateSingleQuestionAsync(
+        Song song,
+        string sectionTitle,
+        string sectionDescription,
+        string? previousQuestion,
+        string? previousAnswer)
+    {
+        var timeoutSeconds = options.Value.TimeoutSeconds;
+
+        var retryPipeline = new ResiliencePipelineBuilder()
+            .AddRetry(new RetryStrategyOptions
+            {
+                MaxRetryAttempts = 3,
+                Delay = TimeSpan.FromSeconds(2),
+                BackoffType = DelayBackoffType.Exponential,
+                UseJitter = true,
+                ShouldHandle = new PredicateBuilder()
+                    .Handle<HttpRequestException>()
+                    .Handle<TaskCanceledException>()
+                    .Handle<OperationCanceledException>(),
+                OnRetry = args =>
+                {
+                    LogRetryAttempt(logger, args.AttemptNumber, args.Outcome.Exception?.Message ?? "Unknown error");
+                    return ValueTask.CompletedTask;
+                }
+            })
+            .Build();
+
+        try
+        {
+            return await retryPipeline.ExecuteAsync(async ct =>
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+
+                return await ProcessSingleQuestionAsync(song, sectionTitle, sectionDescription, previousQuestion, previousAnswer, cts.Token).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            LogSingleQuestionRequestFailed(logger, ex);
+            return Result.Failure<SingleQuestionInformation>(GeminiErrors.RequestFailed($"Single-question regeneration failed after all retries: {ex.Message}"));
+        }
+    }
+
+    private async Task<Result<SingleQuestionInformation>> ProcessSingleQuestionAsync(
+        Song song,
+        string sectionTitle,
+        string sectionDescription,
+        string? previousQuestion,
+        string? previousAnswer,
+        CancellationToken cancellationToken)
+    {
+        var client = new Client(apiKey: options.Value.ApiKey);
+        try
+        {
+            var schema = new Schema
+            {
+                Properties = new Dictionary<string, Schema>
+                {
+                    { "question", new Schema { Type = Type.STRING, Description = "Triviafrågan på svenska" } },
+                    { "answer", new Schema { Type = Type.STRING, Description = "Svaret på frågan (1-3 ord)" } }
+                },
+                Required = ["question", "answer"],
+                Type = Type.OBJECT
+            };
+
+            var config = new GenerateContentConfig
+            {
+                ResponseSchema = schema,
+                ResponseMimeType = "application/json",
+                Temperature = 0.9f
+            };
+
+            var avoidanceClause = string.IsNullOrEmpty(previousQuestion)
+                ? string.Empty
+                : $"""
+
+                ## VIKTIGT - GENERERA EN ANNAN FRÅGA
+                Föregående fråga var: "{previousQuestion}" (svar: "{previousAnswer}").
+                Skapa en HELT annan fråga - annan vinkel, annat fokus, annan frågetyp om möjligt.
+                """;
+
+            var prompt = $"""
+                Du är en quizmaster som skapar musikquiz på svenska. Skapa EN enskild triviafråga om låten nedan.
+
+                ## SEKTIONSKONTEXT
+                Sektion: "{sectionTitle}"
+                Tema: "{sectionDescription}"
+                Frågan ska passa in i sektionens tema.
+                {avoidanceClause}
+
+                ## LÅT
+                Artist: {song.Artist}
+                Titel: {song.Title}
+                Album: {song.Album}
+                År: {song.Year}
+
+                ## FRÅGEREGLER
+                Frågan ska:
+                1. INTE handla om låtens titel eller artist (visas separat i quizet)
+                2. INTE vara ja/nej eller multiple choice
+                3. Ha ett konkret, entydigt svar (1-3 ord)
+                4. Vara medel till svår - INTE allmänkunskap eller självklarheter
+
+                ## FRÅGETYPER (välj en som passar)
+
+                1. **Anekdot**: Intressant fakta om artisten/bandet utan att avslöja vem
+                   Exempel: "Denna brittiska artists bröllop med en fotbollsspelare 1999 blev världsnyheter. Vad heter hon i förnamn?"
+
+                2. **Ordlek på artistnamn**: Relatera till något i artistens namn
+                   Exempel för "Queen": "Vilken brittisk drottning regerade längst före Elizabeth II?"
+
+                3. **Historiskt från utgivningsåret**: Något som hände samma år
+                   Exempel: "Vilket land vann fotbolls-VM 1986?" (för en låt från 1986)
+                """;
+
+            var response = await client.Models.GenerateContentAsync(
+                    model: options.Value.ModelName,
+                    contents: prompt,
+                    config: config)
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            var answerPart = response.Candidates?.FirstOrDefault()?.Content?.Parts?.FirstOrDefault()?.Text;
+
+            if (string.IsNullOrEmpty(answerPart))
+            {
+                return Result.Failure<SingleQuestionInformation>(GeminiErrors.NoContent);
+            }
+
+            var info = JsonSerializer.Deserialize<SingleQuestionInformation>(answerPart, JsonSerializerOptions);
+
+            if (info is null)
+            {
+                return Result.Failure<SingleQuestionInformation>(GeminiErrors.DeserializationFailed);
+            }
+
+            return info;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            throw;
+        }
+        catch (JsonException e)
+        {
+            LogSingleQuestionRequestFailed(logger, e);
+            return Result.Failure<SingleQuestionInformation>(GeminiErrors.DeserializationFailed);
+        }
+        finally
+        {
+            await client.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
     // Batch processing logs
     [LoggerMessage(Level = LogLevel.Information, Message = "Starting batch processing: {totalSongs} songs in {batchCount} batches of {batchSize}")]
     private static partial void LogStartingBatchProcessing(ILogger logger, int totalSongs, int batchCount, int batchSize);
@@ -501,4 +656,7 @@ public partial class GeminiService(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Gemini API request failed for quiz generation")]
     private static partial void LogQuizGenerationRequestFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Gemini API request failed for single-question regeneration")]
+    private static partial void LogSingleQuestionRequestFailed(ILogger logger, Exception exception);
 }

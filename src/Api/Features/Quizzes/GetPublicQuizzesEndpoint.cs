@@ -19,12 +19,29 @@ public sealed class GetPublicQuizzesEndpoint : ICarterModule
                 int? page,
                 int? pageSize,
                 string? search,
+                string? tagIds,
                 IQueryHandler<GetPublicQuizzesQuery, PublicQuizzesResponse> queryHandler) =>
             {
+                // tagIds is a comma-separated list of guids: ?tagIds=abc,def. Parse defensively.
+                IReadOnlyList<Guid>? parsedTagIds = null;
+                if (!string.IsNullOrWhiteSpace(tagIds))
+                {
+                    var ids = tagIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Select(s => Guid.TryParse(s, out var g) ? g : (Guid?)null)
+                        .Where(g => g.HasValue)
+                        .Select(g => g!.Value)
+                        .ToArray();
+                    if (ids.Length > 0)
+                    {
+                        parsedTagIds = ids;
+                    }
+                }
+
                 var query = new GetPublicQuizzesQuery(
                     Page: page ?? 1,
                     PageSize: pageSize ?? 12,
-                    Search: search);
+                    Search: search,
+                    TagIds: parsedTagIds);
 
                 var result = await queryHandler.Handle(query).ConfigureAwait(false);
 

@@ -13,4 +13,6 @@ internal abstract class Tags
     public const string Contact = nameof(Contact);
     public const string Banners = nameof(Banners);
     public const string Playlists = nameof(Playlists);
+    /// <summary>Swagger tag for /api/tags and /api/admin/tags endpoints.</summary>
+    public const string TagsGroup = "Tags";
 }

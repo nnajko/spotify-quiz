@@ -44,7 +44,8 @@ public static class InfrastructureServiceRegistration
             .AddOptionsWithFluentValidation<DefaultUserOptions>(DefaultUserOptions.SectionName)
             .AddOptionsWithFluentValidation<CorsOptions>(CorsOptions.SectionName)
             .AddOptionsWithFluentValidation<SesOptions>(SesOptions.SectionName)
-            .AddOptionsWithFluentValidation<UnsplashOptions>(UnsplashOptions.SectionName);
+            .AddOptionsWithFluentValidation<UnsplashOptions>(UnsplashOptions.SectionName)
+            .AddOptionsWithFluentValidation<QuizOptions>(QuizOptions.SectionName);
 
         builder.Services
             .ConfigureOptions<ConfigureCorsOptions>()
@@ -74,6 +75,7 @@ public static class InfrastructureServiceRegistration
         builder.Services.AddScoped<IJobTrigger, JobTrigger>();
         builder.Services.AddScoped<IJobStatusService, JobStatusService>();
         builder.Services.AddSingleton<IBackfillStatusService, BackfillStatusService>();
+        builder.Services.AddSingleton<IQuizSettings, QuizSettings>();
         builder.Services.AddScoped<IAiService, GeminiService>();
         builder.Services.AddScoped<ICreditService, CreditService>();
         builder.Services.AddScoped<IPaymentService, StripePaymentService>();

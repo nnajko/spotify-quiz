@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 
 using Application.Abstractions.Messaging;
 using Application.Common.Constants;
+using Application.Common.DTOs;
 using Application.Common.Interfaces;
 
 using Domain.Enums;
@@ -24,10 +25,13 @@ public sealed record PublicQuizSummaryDto
     public required int QuestionCount { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
     public required string CreatorName { get; init; }
+    /// <summary>Creator's public profile username, if they've claimed one.</summary>
+    public string? CreatorUsername { get; init; }
     public string? CoverImageUrl { get; init; }
     public string? CoverImageThumbUrl { get; init; }
     public string? CoverImageAuthor { get; init; }
     public string? CoverImageAuthorUrl { get; init; }
+    public IReadOnlyList<TagDto> Tags { get; init; } = [];
 }
 
 /// <summary>
@@ -50,7 +54,8 @@ public sealed record PublicQuizzesResponse
 public sealed record GetPublicQuizzesQuery(
     int Page = 1,
     int PageSize = 12,
-    string? Search = null
+    string? Search = null,
+    IReadOnlyList<Guid>? TagIds = null
 ) : IQuery<PublicQuizzesResponse>;
 
 internal sealed class GetPublicQuizzesQueryHandler(
@@ -69,8 +74,10 @@ internal sealed class GetPublicQuizzesQueryHandler(
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, 50);
 
-        // Try to get from cache first
-        var cacheKey = CacheKeys.PublicQuizzes(page, pageSize, query.Search);
+        // Tag IDs are part of the cache key so different filters get different cache entries.
+        var tagIds = query.TagIds is { Count: > 0 } ? query.TagIds.OrderBy(g => g).ToArray() : null;
+        var tagSuffix = tagIds is null ? string.Empty : "|tags=" + string.Join(',', tagIds);
+        var cacheKey = CacheKeys.PublicQuizzes(page, pageSize, query.Search) + tagSuffix;
         var cachedResult = cacheService.GetValue<PublicQuizzesResponse>(cacheKey);
         if (cachedResult is not null)
         {
@@ -80,6 +87,11 @@ internal sealed class GetPublicQuizzesQueryHandler(
         var baseQuery = context.Quizzes
             .AsNoTracking()
             .Where(q => q.PublicationStatus == PublicationStatus.Approved);
+
+        if (tagIds is not null)
+        {
+            baseQuery = baseQuery.Where(q => q.Tags.Any(t => tagIds.Contains(t.Id)));
+        }
 
         // Apply search filter if provided
         // Split into individual terms so "rock johan" matches quizzes where both words appear
@@ -122,10 +134,15 @@ internal sealed class GetPublicQuizzesQueryHandler(
                 CreatorName = q.Owner != null
                     ? $"{q.Owner.FirstName} {q.Owner.LastName}"
                     : SystemQuizCreatorName,
+                CreatorUsername = q.Owner != null ? q.Owner.Username : null,
                 CoverImageUrl = q.CoverImageUrl,
                 CoverImageThumbUrl = q.CoverImageThumbUrl,
                 CoverImageAuthor = q.CoverImageAuthor,
-                CoverImageAuthorUrl = q.CoverImageAuthorUrl
+                CoverImageAuthorUrl = q.CoverImageAuthorUrl,
+                Tags = q.Tags
+                    .OrderBy(t => t.Name)
+                    .Select(t => new TagDto { Id = t.Id, Slug = t.Slug, Name = t.Name, IsActive = t.IsActive })
+                    .ToList()
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

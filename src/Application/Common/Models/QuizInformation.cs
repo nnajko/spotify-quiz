@@ -28,3 +28,9 @@ public sealed class QuestionInformation
     public required string Question { get; init; }
     public required string Answer { get; init; }
 }
+
+public sealed class SingleQuestionInformation
+{
+    public required string Question { get; init; }
+    public required string Answer { get; init; }
+}

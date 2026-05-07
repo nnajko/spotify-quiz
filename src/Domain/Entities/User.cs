@@ -11,6 +11,12 @@ public class User : BaseEntity
     public required string LastName { get; init; }
 
     /// <summary>
+    /// Optional public-facing handle. When set, the user gets a public /u/{username} profile page.
+    /// Lowercase letters, digits, hyphens; 3-30 characters.
+    /// </summary>
+    public string? Username { get; set; }
+
+    /// <summary>
     /// The role of the user in the system.
     /// </summary>
     public UserRole Role { get; init; } = UserRole.User;

@@ -16,12 +16,15 @@ public sealed record UpdateQuizCommand : ICommand<QuizDto>
     public required string Description { get; init; }
     public required string DecisiveQuestion { get; init; }
     public required string DecisiveAnswer { get; init; }
+    /// <summary>If non-null, replaces the quiz's tag set with these tag IDs (max 3, all must be active).</summary>
+    public IReadOnlyList<Guid>? TagIds { get; init; }
 }
 
 internal sealed class UpdateQuizCommandHandler(
     IApplicationDbContext context,
     ICurrentUser currentUser,
-    ICacheInvalidationService cacheInvalidation
+    ICacheInvalidationService cacheInvalidation,
+    IQuizSettings quizSettings
 ) : ICommandHandler<UpdateQuizCommand, QuizDto>
 {
     public async Task<Result<QuizDto>> Handle(UpdateQuizCommand command, CancellationToken cancellationToken = default)
@@ -29,6 +32,7 @@ internal sealed class UpdateQuizCommandHandler(
         var quiz = await context.Quizzes
             .Include(x => x.Sections)
             .ThenInclude(x => x.Questions)
+            .Include(x => x.Tags)
             .FirstOrDefaultAsync(x => x.Id == command.Id, cancellationToken)
             .ConfigureAwait(false);
 
@@ -55,6 +59,35 @@ internal sealed class UpdateQuizCommandHandler(
             DecisiveAnswer = command.DecisiveAnswer
         });
 
+        // Replace the tag set when TagIds is provided. A null means "leave tags alone".
+        if (command.TagIds is not null)
+        {
+            if (command.TagIds.Count > 3)
+            {
+                return Result.Failure<QuizDto>(TagErrors.TooManyTags);
+            }
+
+            var tags = await context.Tags
+                .Where(t => command.TagIds.Contains(t.Id))
+                .ToArrayAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (tags.Length != command.TagIds.Count)
+            {
+                return Result.Failure<QuizDto>(TagErrors.NotFound);
+            }
+            if (tags.Any(t => !t.IsActive))
+            {
+                return Result.Failure<QuizDto>(TagErrors.TagInactive);
+            }
+
+            quiz.Tags.Clear();
+            foreach (var tag in tags)
+            {
+                quiz.Tags.Add(tag);
+            }
+        }
+
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         // Invalidate cache if quiz is public
@@ -74,6 +107,12 @@ internal sealed class UpdateQuizCommandHandler(
             PublicationStatus = quiz.PublicationStatus.ToString(),
             RejectionReason = quiz.RejectionReason,
             OwnerId = quiz.OwnerId,
+            RegenerationsUsed = quiz.RegenerationsUsed,
+            RegenerationCap = quizSettings.RegenerationCap,
+            Tags = quiz.Tags
+                .OrderBy(t => t.Name)
+                .Select(t => new TagDto { Id = t.Id, Slug = t.Slug, Name = t.Name, IsActive = t.IsActive })
+                .ToList(),
             Sections = quiz.Sections.Select(s => new SectionDto
             {
                 Id = s.Id,

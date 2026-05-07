@@ -15,4 +15,7 @@ public static class QuizErrors
     public static readonly ApplicationError NotPending = new("Quiz.NotPending", "This quiz is not pending approval.");
     public static readonly ApplicationError CannotWithdraw = new("Quiz.CannotWithdraw", "Only pending quizzes can be withdrawn.");
     public static readonly ApplicationError CannotSubmit = new("Quiz.CannotSubmit", "This quiz cannot be submitted for approval.");
+
+    public static readonly ApplicationError InvalidSectionOrder = new("Quiz.InvalidSectionOrder", "The provided section order list does not match this quiz's sections.");
+    public static readonly ApplicationError RegenerationLimitReached = new("Quiz.RegenerationLimitReached", "You've reached the question-regeneration limit for this quiz.");
 }

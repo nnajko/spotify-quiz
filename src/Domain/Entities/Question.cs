@@ -11,5 +11,8 @@ public class Question : BaseAuditableEntity
     public required string SongQuestion { get; init; }
     public required string SongAnswer { get; init; }
 
+    /// <summary>Position within the parent section. Lower comes first.</summary>
+    public int Order { get; set; }
+
     public Collection<Section> Sections { get; init; } = [];
 }

@@ -19,6 +19,7 @@ public interface IApplicationDbContext
     public DbSet<PasswordResetToken> PasswordResetTokens { get; }
     public DbSet<EmailVerificationToken> EmailVerificationTokens { get; }
     public DbSet<Banner> Banners { get; }
+    public DbSet<Tag> Tags { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -13,6 +13,7 @@ internal sealed class SectionConfiguration : IEntityTypeConfiguration<Section>
 
         builder.Property(x => x.Title).HasMaxLength(200);
         builder.Property(x => x.Description).HasMaxLength(400);
+        builder.Property(x => x.Order).HasDefaultValue(0);
 
         builder.HasMany(x => x.Questions).WithMany(x => x.Sections);
     }

@@ -48,4 +48,19 @@ public sealed record QuizDto
     /// URL to the Unsplash photographer's profile (for required attribution).
     /// </summary>
     public string? CoverImageAuthorUrl { get; init; }
+
+    /// <summary>
+    /// Count of single-question regenerations the owner has consumed for this quiz.
+    /// Surfaced to the editor UI to show remaining regens.
+    /// </summary>
+    public int RegenerationsUsed { get; init; }
+
+    /// <summary>
+    /// Server-configured cap for single-question regenerations on this quiz. Surfaced so the
+    /// editor UI can render the right "X / cap" label without hardcoding the cap on the client.
+    /// </summary>
+    public int RegenerationCap { get; init; }
+
+    /// <summary>Admin-curated tags assigned to this quiz.</summary>
+    public IReadOnlyList<TagDto> Tags { get; init; } = [];
 }

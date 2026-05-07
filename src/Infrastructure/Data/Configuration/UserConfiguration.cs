@@ -28,5 +28,12 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .IsRequired();
 
         builder.HasIndex(x => x.Email).IsUnique();
+
+        builder.Property(x => x.Username).HasMaxLength(30);
+        // Partial unique index: only enforce uniqueness when Username is not null,
+        // so multiple users without a chosen handle don't collide.
+        builder.HasIndex(x => x.Username)
+            .IsUnique()
+            .HasFilter("\"Username\" IS NOT NULL");
     }
 }

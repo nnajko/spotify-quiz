@@ -17,4 +17,6 @@ public static class UserErrors
     public static readonly ApplicationError AlreadyVerified = new("User.AlreadyVerified", "This email address has already been verified.");
     public static readonly ApplicationError InvalidVerificationToken = new("User.InvalidVerificationToken", "The verification link is invalid or has expired.");
     public static readonly ApplicationError VerificationRateLimited = new("User.VerificationRateLimited", "Too many verification email requests. Please try again later.");
+    public static readonly ApplicationError InvalidUsername = new("User.InvalidUsername", "Username must be 3-30 characters: lowercase letters, digits, and hyphens only.");
+    public static readonly ApplicationError UsernameTaken = new("User.UsernameTaken", "That username is already taken.");
 }

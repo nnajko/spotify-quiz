@@ -19,7 +19,8 @@ public sealed record GetQuizQuery : IQuery<QuizDto>
 
 internal sealed class GetQuizQueryHandler(
     IApplicationDbContext context,
-    ICacheService cacheService
+    ICacheService cacheService,
+    IQuizSettings quizSettings
 ) : IQueryHandler<GetQuizQuery, QuizDto>
 {
     private static readonly TimeSpan PublicQuizCacheDuration = TimeSpan.FromMinutes(15);
@@ -38,6 +39,7 @@ internal sealed class GetQuizQueryHandler(
             .AsNoTracking()
             .Include(x => x.Sections)
             .ThenInclude(x => x.Questions)
+            .Include(x => x.Tags)
             .Where(x => x.Id == query.Id)
             .FirstOrDefaultAsync(cancellationToken: cancellationToken)
             .ConfigureAwait(false);
@@ -77,31 +79,43 @@ internal sealed class GetQuizQueryHandler(
             CoverImageThumbUrl = quiz.CoverImageThumbUrl,
             CoverImageAuthor = quiz.CoverImageAuthor,
             CoverImageAuthorUrl = quiz.CoverImageAuthorUrl,
-            Sections = quiz.Sections.Select(s => new SectionDto
-            {
-                Id = s.Id,
-                Title = s.Title,
-                Description = s.Description,
-                Questions = s.Questions.Select(q => new QuestionDto
+            RegenerationsUsed = quiz.RegenerationsUsed,
+            RegenerationCap = quizSettings.RegenerationCap,
+            Tags = quiz.Tags
+                .OrderBy(t => t.Name)
+                .Select(t => new TagDto { Id = t.Id, Slug = t.Slug, Name = t.Name, IsActive = t.IsActive })
+                .ToList(),
+            Sections = quiz.Sections
+                .OrderBy(s => s.Order)
+                .ThenBy(s => s.Created)
+                .Select(s => new SectionDto
                 {
-                    Id = q.Id,
-                    SongId = q.SongId,
-                    Question = q.SongQuestion,
-                    Answer = q.SongAnswer,
-                    Song = songs.TryGetValue(q.SongId, out var song)
-                        ? new SongDto
+                    Id = s.Id,
+                    Title = s.Title,
+                    Description = s.Description,
+                    Questions = s.Questions
+                        .OrderBy(q => q.Order)
+                        .ThenBy(q => q.Created)
+                        .Select(q => new QuestionDto
                         {
-                            Id = song.Id,
-                            Identifier = song.Identifier,
-                            Title = song.Title,
-                            Artist = song.Artist,
-                            Album = song.Album,
-                            Year = song.Year,
-                            PreviewUrl = song.PreviewUrl
-                        }
-                        : null
+                            Id = q.Id,
+                            SongId = q.SongId,
+                            Question = q.SongQuestion,
+                            Answer = q.SongAnswer,
+                            Song = songs.TryGetValue(q.SongId, out var song)
+                                ? new SongDto
+                                {
+                                    Id = song.Id,
+                                    Identifier = song.Identifier,
+                                    Title = song.Title,
+                                    Artist = song.Artist,
+                                    Album = song.Album,
+                                    Year = song.Year,
+                                    PreviewUrl = song.PreviewUrl
+                                }
+                                : null
+                        }).ToList()
                 }).ToList()
-            }).ToList()
         };
 
         // Cache only approved (public) quizzes

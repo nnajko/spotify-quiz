@@ -13,6 +13,7 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
 
         builder.Property(x => x.SongQuestion).HasMaxLength(500).IsRequired();
         builder.Property(x => x.SongAnswer).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.Order).HasDefaultValue(0);
 
         builder.HasMany(x => x.Sections).WithMany(x => x.Questions);
     }

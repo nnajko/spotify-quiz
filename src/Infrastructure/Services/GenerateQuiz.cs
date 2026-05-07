@@ -87,15 +87,17 @@ internal sealed partial class GenerateQuiz(
             CoverImageAuthorUrl = coverImageAuthorUrl,
             CoverImageSearchKeywords = imageSearchKeywords,
             // Note: PublicationStatus defaults to Draft (private) via entity default
-            Sections = new Collection<Section>([.. quizInformationResult.Value.Sections.Select(section => new Section
+            Sections = new Collection<Section>([.. quizInformationResult.Value.Sections.Select((section, sectionIndex) => new Section
             {
                 Title = section.Title,
                 Description = section.Description,
-                Questions = new Collection<Question>([.. section.Questions.Select(question => new Question
+                Order = sectionIndex,
+                Questions = new Collection<Question>([.. section.Questions.Select((question, questionIndex) => new Question
                 {
                     SongId = Guid.Parse(question.Id),
                     SongQuestion = question.Question,
-                    SongAnswer = question.Answer
+                    SongAnswer = question.Answer,
+                    Order = questionIndex
                 })])
             })])
         };
