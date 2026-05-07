@@ -39,20 +39,43 @@ internal sealed class DeleteQuizRatingCommandHandler(
             context.QuizRatings.Remove(existing);
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
+            // Recompute denormalized aggregate on the parent Quiz.
+            var quiz = await context.Quizzes
+                .FirstOrDefaultAsync(q => q.Id == command.QuizId, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (quiz is not null)
+            {
+                var rows = await context.QuizRatings
+                    .Where(r => r.QuizId == command.QuizId)
+                    .Select(r => r.Stars)
+                    .ToListAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                quiz.RatingCount = rows.Count;
+                quiz.RatingAverage = rows.Count > 0 ? rows.Average() : (double?)null;
+                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             cacheInvalidation.InvalidateQuiz(command.QuizId);
             cacheInvalidation.InvalidatePublicQuizzes();
         }
 
-        var ratings = await context.QuizRatings
-            .Where(r => r.QuizId == command.QuizId)
-            .Select(r => r.Stars)
-            .ToListAsync(cancellationToken)
+        var count = await context.QuizRatings
+            .CountAsync(r => r.QuizId == command.QuizId, cancellationToken)
             .ConfigureAwait(false);
+        double? average = null;
+        if (count > 0)
+        {
+            average = await context.QuizRatings
+                .Where(r => r.QuizId == command.QuizId)
+                .AverageAsync(r => (double)r.Stars, cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         return new QuizRatingDto
         {
-            Average = ratings.Count >= MinRatingsForAverage ? ratings.Average() : null,
-            Count = ratings.Count,
+            Average = count >= MinRatingsForAverage ? average : null,
+            Count = count,
             MyStars = null
         };
     }

@@ -69,10 +69,8 @@ internal sealed class GetMyFavoritesQueryHandler(
                     .OrderBy(t => t.Name)
                     .Select(t => new TagDto { Id = t.Id, Slug = t.Slug, Name = t.Name, IsActive = t.IsActive })
                     .ToList(),
-                RatingCount = q.Ratings.Count,
-                RatingAverage = q.Ratings.Count >= MinRatingsForAverage
-                    ? q.Ratings.Average(r => (double)r.Stars)
-                    : (double?)null,
+                RatingCount = q.RatingCount,
+                RatingAverage = q.RatingCount >= MinRatingsForAverage ? q.RatingAverage : null,
                 FavoriteCount = q.Favorites.Count
             })
             .ToListAsync(cancellationToken)

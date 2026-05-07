@@ -27,8 +27,10 @@ internal sealed partial class SweepStuckQuizGenerationsJob(
     internal const string Name = nameof(SweepStuckQuizGenerationsJob);
     internal const string TriggerName = $"{Name}Trigger";
 
-    // Anything in an active phase older than this is treated as crashed.
-    private static readonly TimeSpan StuckThreshold = TimeSpan.FromMinutes(15);
+    // Anything in an active phase older than this is treated as crashed. Set generously to
+    // avoid false positives that race a still-running job — see the abort guard in
+    // GenerateQuizJob.Execute, which is the second line of defence.
+    private static readonly TimeSpan StuckThreshold = TimeSpan.FromMinutes(30);
 
     private static readonly GenerationPhase[] ActivePhases =
     [

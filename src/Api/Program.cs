@@ -45,6 +45,26 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddCarter();
 
+// Rate limiter for anonymous endpoints that do non-trivial work (e.g. /api/quick-song/random
+// which runs ORDER BY RANDOM()). Per-IP fixed-window — generous enough for human play, hostile
+// to scripted enumeration of the song catalog.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("anonymous-public", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: ip,
+            factory: _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+});
+
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("Admin", policy => policy.RequireRole("Admin"));
@@ -101,6 +121,7 @@ app.UseSerilogRequestLogging();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapCarter();
 

@@ -49,19 +49,11 @@ internal sealed class GetQuizQueryHandler(
             return Result.Failure<QuizDto>(QuizErrors.NotFound);
         }
 
-        // Aggregate ratings separately so we don't pull every QuizRating row.
+        // Read denormalized rating aggregate off the Quiz row; favorite count still needs
+        // an aggregate query (favorites aren't denormalized — read frequency is lower).
         const int MinRatingsForAverage = 3;
-        var ratingCount = await context.QuizRatings
-            .CountAsync(r => r.QuizId == quiz.Id, cancellationToken)
-            .ConfigureAwait(false);
-        double? ratingAverage = null;
-        if (ratingCount >= MinRatingsForAverage)
-        {
-            ratingAverage = await context.QuizRatings
-                .Where(r => r.QuizId == quiz.Id)
-                .AverageAsync(r => (double)r.Stars, cancellationToken)
-                .ConfigureAwait(false);
-        }
+        var ratingCount = quiz.RatingCount;
+        var ratingAverage = quiz.RatingCount >= MinRatingsForAverage ? quiz.RatingAverage : null;
 
         var favoriteCount = await context.QuizFavorites
             .CountAsync(f => f.QuizId == quiz.Id, cancellationToken)

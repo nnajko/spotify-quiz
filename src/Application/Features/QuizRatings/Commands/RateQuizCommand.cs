@@ -82,22 +82,33 @@ internal sealed class RateQuizCommandHandler(
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
+        // Recompute and persist the denormalized aggregate so /explore can sort by
+        // top-rated without a correlated subquery on every page request.
+        var (count, average) = await RecomputeAggregateAsync(command.QuizId, cancellationToken).ConfigureAwait(false);
+        quiz.RatingCount = count;
+        quiz.RatingAverage = average;
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
         // Invalidate the per-quiz cache and the public quizzes list (TopRated sort would
         // otherwise return stale order).
         cacheInvalidation.InvalidateQuiz(command.QuizId);
         cacheInvalidation.InvalidatePublicQuizzes();
 
-        var ratings = await context.QuizRatings
-            .Where(r => r.QuizId == command.QuizId)
+        return new QuizRatingDto
+        {
+            Average = count >= MinRatingsForAverage ? average : null,
+            Count = count,
+            MyStars = command.Stars
+        };
+    }
+
+    private async Task<(int Count, double? Average)> RecomputeAggregateAsync(Guid quizId, CancellationToken cancellationToken)
+    {
+        var rows = await context.QuizRatings
+            .Where(r => r.QuizId == quizId)
             .Select(r => r.Stars)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-
-        return new QuizRatingDto
-        {
-            Average = ratings.Count >= MinRatingsForAverage ? ratings.Average() : null,
-            Count = ratings.Count,
-            MyStars = command.Stars
-        };
+        return (rows.Count, rows.Count > 0 ? rows.Average() : (double?)null);
     }
 }

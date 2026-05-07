@@ -2,10 +2,12 @@ using Application.Abstractions.Interfaces;
 using Application.Common.Interfaces;
 
 using Domain.Entities;
+using Domain.Enums;
 using Domain.Events;
 
 using Infrastructure.Services;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 using Quartz;
@@ -44,6 +46,20 @@ internal sealed partial class GenerateQuizJob(
             {
                 LogQuizGenerationFailed(logger, quizId, quiz.ApplicationError.Code, quiz.ApplicationError.Message);
                 await FailAndRefundAsync(quizId, ownerId, quiz.ApplicationError.Message).ConfigureAwait(false);
+                return;
+            }
+
+            // Race guard: the stuck-job sweeper may have flipped this row to Failed and
+            // already refunded the credit. Don't persist the quiz in that case — otherwise
+            // the user keeps the quiz AND keeps the refunded credit (free quiz).
+            var status = await dbContext.QuizGenerationStatuses
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.QuizId == quizId)
+                .ConfigureAwait(false);
+
+            if (status is null || status.Phase == GenerationPhase.Failed)
+            {
+                LogJobAbortedAfterSweep(logger, quizId);
                 return;
             }
 
@@ -105,6 +121,9 @@ internal sealed partial class GenerateQuizJob(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Quiz generation job for {quizId} threw an unhandled exception")]
     private static partial void LogQuizGenerationCrashed(ILogger logger, Guid quizId, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Quiz generation job for {quizId} was preempted by the stuck-job sweeper; discarding result to avoid double-credit.")]
+    private static partial void LogJobAbortedAfterSweep(ILogger logger, Guid quizId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Successfully generated quiz {quizId}")]
     private static partial void LogQuizGeneratedSuccessfully(ILogger logger, Guid quizId);

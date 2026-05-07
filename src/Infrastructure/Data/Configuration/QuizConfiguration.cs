@@ -34,6 +34,9 @@ internal sealed class QuizConfiguration : IEntityTypeConfiguration<Quiz>
 
         builder.Property(x => x.RegenerationsUsed).HasDefaultValue(0);
 
+        builder.Property(x => x.RatingCount).HasDefaultValue(0);
+        // RatingAverage is nullable double; default null → "no ratings yet".
+
         // Ignore the computed IsPublic property (not stored in DB)
         builder.Ignore(x => x.IsPublic);
 

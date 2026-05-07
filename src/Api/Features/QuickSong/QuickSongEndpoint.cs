@@ -6,6 +6,8 @@ using Application.Features.QuickSong.Queries;
 
 using Carter;
 
+using Microsoft.AspNetCore.RateLimiting;
+
 using SharedKernel;
 
 namespace Api.Features.QuickSong;
@@ -43,7 +45,9 @@ public sealed class QuickSongEndpoint : ICarterModule
             .WithTags(Tags.Songs)
             .Produces<SongDto>()
             .Produces<ApplicationError>(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status429TooManyRequests)
             .AllowAnonymous()
+            .RequireRateLimiting("anonymous-public")
             .WithName("GetRandomQuickSong");
     }
 }

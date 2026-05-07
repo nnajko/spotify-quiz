@@ -55,6 +55,19 @@ public class Quiz : BaseAuditableEntity
     /// <summary>1–5 star ratings submitted by users. One row per (quiz, user).</summary>
     public Collection<QuizRating> Ratings { get; init; } = [];
 
+    /// <summary>
+    /// Denormalized: total number of ratings on this quiz. Updated by the rate/unrate
+    /// commands. Lets <c>/explore</c> sort and paginate without correlated subqueries.
+    /// </summary>
+    public int RatingCount { get; set; }
+
+    /// <summary>
+    /// Denormalized: average star value across all ratings, or null when no ratings exist.
+    /// Mirrors what <c>QuizRatings.Average(Stars)</c> would compute. Maintained by the
+    /// rate/unrate commands.
+    /// </summary>
+    public double? RatingAverage { get; set; }
+
     /// <summary>Users who have bookmarked this quiz. One row per (quiz, user).</summary>
     public Collection<QuizFavorite> Favorites { get; init; } = [];
 

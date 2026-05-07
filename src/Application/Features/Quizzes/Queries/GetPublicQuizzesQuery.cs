@@ -131,10 +131,11 @@ internal sealed class GetPublicQuizzesQueryHandler(
 #pragma warning restore CA1304, CA1311
 
         // For TopRated sort, only include quizzes with at least the display threshold of votes —
-        // otherwise a quiz with one 5★ rating would dominate.
+        // otherwise a quiz with one 5★ rating would dominate. Uses the denormalized
+        // RatingCount column maintained by the rate/unrate handlers.
         if (query.Sort == PublicQuizSort.TopRated)
         {
-            baseQuery = baseQuery.Where(q => q.Ratings.Count >= MinRatingsForAverage);
+            baseQuery = baseQuery.Where(q => q.RatingCount >= MinRatingsForAverage);
         }
 
         // Get total count for pagination
@@ -142,11 +143,12 @@ internal sealed class GetPublicQuizzesQueryHandler(
             .CountAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        // Sort: TopRated → average stars desc, then count desc as tiebreaker; Latest → Created desc.
+        // Sort: TopRated → denormalized average desc, then count desc as tiebreaker; Latest
+        // → Created desc. Reading from indexed columns avoids correlated subqueries.
         var orderedQuery = query.Sort == PublicQuizSort.TopRated
             ? baseQuery
-                .OrderByDescending(q => q.Ratings.Average(r => (double)r.Stars))
-                .ThenByDescending(q => q.Ratings.Count)
+                .OrderByDescending(q => q.RatingAverage)
+                .ThenByDescending(q => q.RatingCount)
                 .ThenByDescending(q => q.Created)
             : baseQuery
                 .OrderByDescending(q => q.Created);
@@ -174,10 +176,8 @@ internal sealed class GetPublicQuizzesQueryHandler(
                     .OrderBy(t => t.Name)
                     .Select(t => new TagDto { Id = t.Id, Slug = t.Slug, Name = t.Name, IsActive = t.IsActive })
                     .ToList(),
-                RatingCount = q.Ratings.Count,
-                RatingAverage = q.Ratings.Count >= MinRatingsForAverage
-                    ? q.Ratings.Average(r => (double)r.Stars)
-                    : (double?)null,
+                RatingCount = q.RatingCount,
+                RatingAverage = q.RatingCount >= MinRatingsForAverage ? q.RatingAverage : null,
                 FavoriteCount = q.Favorites.Count
             })
             .ToListAsync(cancellationToken)
