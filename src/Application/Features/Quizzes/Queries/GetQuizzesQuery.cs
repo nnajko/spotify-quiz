@@ -5,21 +5,37 @@ using Application.Common.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 using SharedKernel;
+using SharedKernel.Errors;
 
 namespace Application.Features.Quizzes.Queries;
 
 public sealed record GetQuizzesQuery : IQuery<IReadOnlyList<QuizDto>>;
 
 internal sealed class GetQuizzesQueryHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICurrentUser currentUser
 ) : IQueryHandler<GetQuizzesQuery, IReadOnlyList<QuizDto>>
 {
     public async Task<Result<IReadOnlyList<QuizDto>>> Handle(GetQuizzesQuery query, CancellationToken cancellationToken = default)
     {
-        var quizzes = await context.Quizzes
-            .AsNoTracking()
+        if (currentUser.UserId is null)
+        {
+            return Result.Failure<IReadOnlyList<QuizDto>>(UserErrors.NotAuthorized);
+        }
+
+        // Owners see only their own quizzes (any status). Admins see everything — they need
+        // the cross-user view for moderation. The dedicated /admin endpoints have the same
+        // shape but go through their own authorization paths.
+        var baseQuery = context.Quizzes.AsNoTracking();
+        if (!currentUser.IsAdmin)
+        {
+            baseQuery = baseQuery.Where(x => x.OwnerId == currentUser.UserId);
+        }
+
+        var quizzes = await baseQuery
             .Include(x => x.Sections)
             .ThenInclude(x => x.Questions)
+            .OrderByDescending(x => x.Created)
             .Select(x => new QuizDto
             {
                 Id = x.Id,
