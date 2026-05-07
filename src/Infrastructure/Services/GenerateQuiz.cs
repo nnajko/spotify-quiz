@@ -25,11 +25,15 @@ internal sealed partial class GenerateQuiz(
             return Result.Failure<Quiz>(new ApplicationError("GenerateQuizWithId.Null", "Null result from generation."));
         }
 
-        // Validate that all songs are used in the generated quiz
+        // Validate that all songs are used in the generated quiz. The AI occasionally returns
+        // non-Guid strings as question IDs (hallucinated, truncated, or formatted oddly); treat
+        // those the same as missing songs rather than crashing the job.
         var inputSongIds = songs.Select(s => s.Id).ToHashSet();
         var usedSongIds = quizInformationResult.Value.Sections
             .SelectMany(s => s.Questions)
-            .Select(q => Guid.Parse(q.Id))
+            .Select(q => Guid.TryParse(q.Id, out var guid) ? (Guid?)guid : null)
+            .Where(g => g is not null)
+            .Select(g => g!.Value)
             .ToHashSet();
 
         var missingSongIds = inputSongIds.Except(usedSongIds).ToList();
@@ -92,7 +96,9 @@ internal sealed partial class GenerateQuiz(
                 Title = section.Title,
                 Description = section.Description,
                 Order = sectionIndex,
-                Questions = new Collection<Question>([.. section.Questions.Select((question, questionIndex) => new Question
+                Questions = new Collection<Question>([.. section.Questions
+                    .Where(q => Guid.TryParse(q.Id, out _))
+                    .Select((question, questionIndex) => new Question
                 {
                     SongId = Guid.Parse(question.Id),
                     SongQuestion = question.Question,

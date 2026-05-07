@@ -112,6 +112,10 @@ internal sealed class AddSpotifyTrackQuestionCommandHandler(
             Order = nextOrder
         };
 
+        // Add the Question to its DbSet first so EF tracks it as Added with a generated Id
+        // before we link it via the M2M join — otherwise the join insert can race the
+        // Question insert and produce an FK violation on QuestionSection.QuestionsId.
+        context.Questions.Add(question);
         section.Questions.Add(question);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 

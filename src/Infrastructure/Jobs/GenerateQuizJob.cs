@@ -37,47 +37,64 @@ internal sealed partial class GenerateQuizJob(
             .UpdatePhaseAsync(quizId, "GeneratingQuiz")
             .ConfigureAwait(false);
 
-        var quiz = await generateQuiz.GenerateQuizWithIdAsync(quizId, songs, ownerId).ConfigureAwait(false);
-        if (quiz.IsFailure)
+        try
         {
-            LogQuizGenerationFailed(logger, quizId, quiz.ApplicationError.Code, quiz.ApplicationError.Message);
-
-            // Mark generation as failed
-            await jobStatusService
-                .MarkFailedAsync(quizId, quiz.ApplicationError.Message)
-                .ConfigureAwait(false);
-
-            // Refund the credit if the owner is known
-            if (ownerId.HasValue)
+            var quiz = await generateQuiz.GenerateQuizWithIdAsync(quizId, songs, ownerId).ConfigureAwait(false);
+            if (quiz.IsFailure)
             {
-                var refundResult = await creditService
-                    .RefundCreditAsync(ownerId.Value, quizId)
-                    .ConfigureAwait(false);
-
-                if (refundResult.IsSuccess)
-                {
-                    LogCreditRefunded(logger, ownerId.Value, quizId);
-                }
-                else
-                {
-                    LogCreditRefundFailed(logger, ownerId.Value, quizId, refundResult.ApplicationError.Message);
-                }
+                LogQuizGenerationFailed(logger, quizId, quiz.ApplicationError.Code, quiz.ApplicationError.Message);
+                await FailAndRefundAsync(quizId, ownerId, quiz.ApplicationError.Message).ConfigureAwait(false);
+                return;
             }
 
+            quiz.Value.AddDomainEvent(new QuizGeneratedDomainEvent(quiz.Value.Id));
+            dbContext.Quizzes.Add(quiz.Value);
+
+            await dbContext.SaveChangesAsync().ConfigureAwait(false);
+
+            // Mark generation as completed (removes the status record)
+            await jobStatusService
+                .MarkCompletedAsync(quizId)
+                .ConfigureAwait(false);
+
+            LogQuizGeneratedSuccessfully(logger, quizId);
+        }
+#pragma warning disable CA1031 // Catch general exception — this is the job's last line of defence; any leak loses the credit.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogQuizGenerationCrashed(logger, quizId, ex);
+            await FailAndRefundAsync(
+                quizId,
+                ownerId,
+                "Quiz generation crashed unexpectedly. Please try again.").ConfigureAwait(false);
+            // Don't rethrow: Quartz would retry/log again, and we've already refunded.
+        }
+    }
+
+    private async Task FailAndRefundAsync(Guid quizId, Guid? ownerId, string errorMessage)
+    {
+        await jobStatusService
+            .MarkFailedAsync(quizId, errorMessage)
+            .ConfigureAwait(false);
+
+        if (!ownerId.HasValue)
+        {
             return;
         }
 
-        quiz.Value.AddDomainEvent(new QuizGeneratedDomainEvent(quiz.Value.Id));
-        dbContext.Quizzes.Add(quiz.Value);
-
-        await dbContext.SaveChangesAsync().ConfigureAwait(false);
-
-        // Mark generation as completed (removes the status record)
-        await jobStatusService
-            .MarkCompletedAsync(quizId)
+        var refundResult = await creditService
+            .RefundCreditAsync(ownerId.Value, quizId)
             .ConfigureAwait(false);
 
-        LogQuizGeneratedSuccessfully(logger, quizId);
+        if (refundResult.IsSuccess)
+        {
+            LogCreditRefunded(logger, ownerId.Value, quizId);
+        }
+        else
+        {
+            LogCreditRefundFailed(logger, ownerId.Value, quizId, refundResult.ApplicationError.Message);
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Starting quiz generation for QuizId: {quizId} with {songCount} songs")]
@@ -85,6 +102,9 @@ internal sealed partial class GenerateQuizJob(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Failed to generate quiz {quizId}. Error: {errorCode} - {errorMessage}")]
     private static partial void LogQuizGenerationFailed(ILogger logger, Guid quizId, string errorCode, string errorMessage);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Quiz generation job for {quizId} threw an unhandled exception")]
+    private static partial void LogQuizGenerationCrashed(ILogger logger, Guid quizId, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Successfully generated quiz {quizId}")]
     private static partial void LogQuizGeneratedSuccessfully(ILogger logger, Guid quizId);

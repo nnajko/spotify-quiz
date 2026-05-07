@@ -16,7 +16,7 @@ public sealed record UpdateQuizCommand : ICommand<QuizDto>
     public required string Description { get; init; }
     public required string DecisiveQuestion { get; init; }
     public required string DecisiveAnswer { get; init; }
-    /// <summary>If non-null, replaces the quiz's tag set with these tag IDs (max 3, all must be active).</summary>
+    /// <summary>If non-null, replaces the quiz's tag set with these tag IDs (max 8, all must be active).</summary>
     public IReadOnlyList<Guid>? TagIds { get; init; }
 }
 
@@ -62,7 +62,7 @@ internal sealed class UpdateQuizCommandHandler(
         // Replace the tag set when TagIds is provided. A null means "leave tags alone".
         if (command.TagIds is not null)
         {
-            if (command.TagIds.Count > 3)
+            if (command.TagIds.Count > 8)
             {
                 return Result.Failure<QuizDto>(TagErrors.TooManyTags);
             }

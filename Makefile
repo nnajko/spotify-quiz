@@ -1,5 +1,5 @@
 IMAGE_NAME ?= quiz.api
-REGISTRY   ?= ghcr.io/nnajko/quiz.api
+REGISTRY   ?= ghcr.io/nnajko
 TAG        ?= latest
 
 .PHONY: build tag push all

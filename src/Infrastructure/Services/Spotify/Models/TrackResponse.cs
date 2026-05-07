@@ -102,9 +102,11 @@ internal sealed class AlbumResponse
     {
         get
         {
-            return int.Parse(this.ReleaseDatePrecision.Equals("day", StringComparison.OrdinalIgnoreCase)
-                ? this.ReleaseDate.Split("-").First()
-                : this.ReleaseDate, CultureInfo.InvariantCulture);
+            // Spotify returns release_date in one of three precisions: "year" ("1982"),
+            // "month" ("1982-08"), or "day" ("1982-08-21"). We only care about the year, so
+            // always take the segment before the first hyphen regardless of precision.
+            var yearSegment = this.ReleaseDate.Split('-', 2)[0];
+            return int.Parse(yearSegment, CultureInfo.InvariantCulture);
         }
     }
 }

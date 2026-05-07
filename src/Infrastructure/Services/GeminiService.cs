@@ -46,7 +46,8 @@ public partial class GeminiService(
                 ShouldHandle = new PredicateBuilder()
                     .Handle<HttpRequestException>()
                     .Handle<TaskCanceledException>()
-                    .Handle<OperationCanceledException>(),
+                    .Handle<OperationCanceledException>()
+                    .Handle<ServerError>(),
                 OnRetry = args =>
                 {
                     LogRetryAttempt(logger, args.AttemptNumber, args.Outcome.Exception?.Message ?? "Unknown error");
@@ -83,6 +84,19 @@ public partial class GeminiService(
 
                 allResults.AddRange(batchResult.Value);
                 LogBatchCompleted(logger, i + 1, chunks.Length, batchResult.Value.Count);
+            }
+            catch (ServerError ex)
+            {
+                // 5xx after all retries — surface a friendly "service is busy" message.
+                LogBatchExhaustedRetries(logger, i + 1, chunks.Length, ex);
+                return Result.Failure<IReadOnlyList<BatchSongInformationItem>>(GeminiErrors.ServiceOverloaded);
+            }
+            catch (ClientError ex)
+            {
+                // 4xx — not transient. Log and surface a generic failure (likely a bug in our request).
+                LogBatchExhaustedRetries(logger, i + 1, chunks.Length, ex);
+                return Result.Failure<IReadOnlyList<BatchSongInformationItem>>(
+                    GeminiErrors.RequestFailed($"Batch {i + 1}/{chunks.Length} rejected by AI service: {ex.Message}"));
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
             {
@@ -217,7 +231,7 @@ public partial class GeminiService(
 
             return batchResult.AsReadOnly();
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or ServerError)
         {
             // Let these propagate so Polly can retry them
             throw;
@@ -247,7 +261,8 @@ public partial class GeminiService(
                 ShouldHandle = new PredicateBuilder()
                     .Handle<HttpRequestException>()
                     .Handle<TaskCanceledException>()
-                    .Handle<OperationCanceledException>(),
+                    .Handle<OperationCanceledException>()
+                    .Handle<ServerError>(),
                 OnRetry = args =>
                 {
                     LogRetryAttempt(logger, args.AttemptNumber, args.Outcome.Exception?.Message ?? "Unknown error");
@@ -265,6 +280,17 @@ public partial class GeminiService(
 
                 return await ProcessQuizGenerationAsync(songs, cts.Token).ConfigureAwait(false);
             }).ConfigureAwait(false);
+        }
+        catch (ServerError ex)
+        {
+            LogQuizGenerationRequestFailed(logger, ex);
+            return Result.Failure<QuizInformation>(GeminiErrors.ServiceOverloaded);
+        }
+        catch (ClientError ex)
+        {
+            LogQuizGenerationRequestFailed(logger, ex);
+            return Result.Failure<QuizInformation>(
+                GeminiErrors.RequestFailed($"Quiz generation rejected by AI service: {ex.Message}"));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
@@ -438,7 +464,7 @@ public partial class GeminiService(
 
             return quizInformation;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or ServerError)
         {
             // Let these propagate so Polly can retry them
             throw;
@@ -473,7 +499,8 @@ public partial class GeminiService(
                 ShouldHandle = new PredicateBuilder()
                     .Handle<HttpRequestException>()
                     .Handle<TaskCanceledException>()
-                    .Handle<OperationCanceledException>(),
+                    .Handle<OperationCanceledException>()
+                    .Handle<ServerError>(),
                 OnRetry = args =>
                 {
                     LogRetryAttempt(logger, args.AttemptNumber, args.Outcome.Exception?.Message ?? "Unknown error");
@@ -491,6 +518,17 @@ public partial class GeminiService(
 
                 return await ProcessSingleQuestionAsync(song, sectionTitle, sectionDescription, previousQuestion, previousAnswer, cts.Token).ConfigureAwait(false);
             }).ConfigureAwait(false);
+        }
+        catch (ServerError ex)
+        {
+            LogSingleQuestionRequestFailed(logger, ex);
+            return Result.Failure<SingleQuestionInformation>(GeminiErrors.ServiceOverloaded);
+        }
+        catch (ClientError ex)
+        {
+            LogSingleQuestionRequestFailed(logger, ex);
+            return Result.Failure<SingleQuestionInformation>(
+                GeminiErrors.RequestFailed($"Regeneration rejected by AI service: {ex.Message}"));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
@@ -594,7 +632,7 @@ public partial class GeminiService(
 
             return info;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or ServerError)
         {
             throw;
         }

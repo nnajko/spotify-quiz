@@ -49,7 +49,7 @@ public class Quiz : BaseAuditableEntity
 
     public Collection<Section> Sections { get; init; } = [];
 
-    /// <summary>Admin-curated tags assigned to this quiz (max 3).</summary>
+    /// <summary>Admin-curated tags assigned to this quiz (max 8).</summary>
     public Collection<Tag> Tags { get; init; } = [];
 
     /// <summary>

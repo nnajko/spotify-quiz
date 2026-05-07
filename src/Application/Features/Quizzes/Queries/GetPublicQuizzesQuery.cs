@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 using Application.Abstractions.Messaging;
 using Application.Common.Constants;
 using Application.Common.DTOs;
@@ -66,7 +64,6 @@ internal sealed class GetPublicQuizzesQueryHandler(
     private const string SystemQuizCreatorName = "Quizlas";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
 
-    [SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "ToLowerInvariant is used in EF Core expression trees, translated to SQL LOWER()")]
     public async Task<Result<PublicQuizzesResponse>> Handle(
         GetPublicQuizzesQuery query,
         CancellationToken cancellationToken = default)
@@ -93,25 +90,27 @@ internal sealed class GetPublicQuizzesQueryHandler(
             baseQuery = baseQuery.Where(q => q.Tags.Any(t => tagIds.Contains(t.Id)));
         }
 
-        // Apply search filter if provided
-        // Split into individual terms so "rock johan" matches quizzes where both words appear
-        // across any searchable field (title, description, creator first/last name)
-        // ToLower() on both sides ensures case-insensitive matching without Npgsql dependency
+        // Apply search filter if provided. Split into terms so "rock johan" matches quizzes
+        // where both words appear across any searchable field (title, description, creator
+        // first/last name). Use ToLower() (not ToLowerInvariant — EF can't translate the
+        // invariant variant) so the LIKE is case-insensitive across providers.
+#pragma warning disable CA1304, CA1311 // Specify CultureInfo / culture — EF translates ToLower() to SQL LOWER()
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var terms = query.Search.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var terms = query.Search.Trim().ToLower().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             foreach (var term in terms)
             {
                 var pattern = $"%{term}%";
                 baseQuery = baseQuery.Where(q =>
-                    EF.Functions.Like(q.Title.ToLowerInvariant(), pattern) ||
-                    EF.Functions.Like(q.Description.ToLowerInvariant(), pattern) ||
+                    EF.Functions.Like(q.Title.ToLower(), pattern) ||
+                    EF.Functions.Like(q.Description.ToLower(), pattern) ||
                     (q.Owner != null && (
-                        EF.Functions.Like(q.Owner.FirstName.ToLowerInvariant(), pattern) ||
-                        EF.Functions.Like(q.Owner.LastName.ToLowerInvariant(), pattern)
+                        EF.Functions.Like(q.Owner.FirstName.ToLower(), pattern) ||
+                        EF.Functions.Like(q.Owner.LastName.ToLower(), pattern)
                     )));
             }
         }
+#pragma warning restore CA1304, CA1311
 
         // Get total count for pagination
         var totalCount = await baseQuery

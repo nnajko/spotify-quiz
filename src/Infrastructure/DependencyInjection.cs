@@ -123,9 +123,7 @@ public static class InfrastructureServiceRegistration
 
         builder.Services.AddTransient<IDomainEventsDispatcher, DomainEventsDispatcher>();
 
-        builder.Services
-            .ConfigureOptions<QuartzConfiguration>()
-            .AddQuartz();
+        builder.Services.AddQuartz(QuartzConfiguration.Configure);
 
         builder.Services.AddQuartzHostedService(options =>
         {
