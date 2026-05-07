@@ -1,7 +1,9 @@
 using Api.Common.Constants;
 
 using Application.Abstractions.Messaging;
+using Application.Common.DTOs;
 using Application.Features.Songs.Commands;
+using Application.Features.Songs.Queries;
 
 using Carter;
 
@@ -11,30 +13,35 @@ namespace Api.Features.Admin;
 
 public sealed class AdminBackfillSongPreviewsEndpoint : ICarterModule
 {
-    public const string ModuleName = "AdminBackfillSongPreviews";
-
     public void AddRoutes(IEndpointRouteBuilder app)
     {
-        app.MapPost("api/admin/songs/backfill-previews", async (
-                int? batchSize,
-                ICommandHandler<BackfillSongPreviewsCommand, BackfillSongPreviewsResult> commandHandler) =>
+        var group = app.MapGroup("api/admin/songs/backfill-previews")
+            .WithTags(Tags.Admin)
+            .RequireAuthorization("Admin");
+
+        // Start the backfill (or no-op if one is already running). Returns current status either way.
+        group.MapPost("", async (
+                ICommandHandler<BackfillSongPreviewsCommand, BackfillStatusDto> handler) =>
             {
-                var command = new BackfillSongPreviewsCommand
-                {
-                    BatchSize = batchSize
-                };
-
-                var result = await commandHandler.Handle(command).ConfigureAwait(false);
-
+                var result = await handler.Handle(new BackfillSongPreviewsCommand()).ConfigureAwait(false);
                 return result.IsFailure
                     ? Results.BadRequest(result.ApplicationError)
                     : Results.Ok(result.Value);
             })
-            .WithTags(Tags.Admin)
-            .Produces<BackfillSongPreviewsResult>()
+            .Produces<BackfillStatusDto>()
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
-            .Produces(StatusCodes.Status403Forbidden)
-            .RequireAuthorization("Admin")
-            .WithName(ModuleName);
+            .WithName("AdminStartBackfillSongPreviews");
+
+        // Polled by the admin UI while the job runs.
+        group.MapGet("status", async (
+                IQueryHandler<GetBackfillStatusQuery, BackfillStatusDto> handler) =>
+            {
+                var result = await handler.Handle(new GetBackfillStatusQuery()).ConfigureAwait(false);
+                return result.IsFailure
+                    ? Results.BadRequest(result.ApplicationError)
+                    : Results.Ok(result.Value);
+            })
+            .Produces<BackfillStatusDto>()
+            .WithName("AdminGetBackfillSongPreviewsStatus");
     }
 }

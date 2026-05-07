@@ -83,4 +83,31 @@ public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
 
         return trigger.JobKey.Name;
     }
+
+    public async Task TriggerBackfillSongPreviewsJob()
+    {
+        var scheduler = await schedulerFactory.GetScheduler().ConfigureAwait(false);
+
+        var jobKey = new JobKey(BackfillSongPreviewsJob.Name);
+
+        if (!await scheduler.CheckExists(jobKey).ConfigureAwait(false))
+        {
+            var jobDetail = JobBuilder.Create<BackfillSongPreviewsJob>()
+                .WithIdentity(jobKey)
+                .StoreDurably()
+                .Build();
+
+            await scheduler.AddJob(jobDetail, true).ConfigureAwait(false);
+        }
+
+        // Single-shot trigger named with a timestamp so multiple runs don't collide.
+        var trigger = TriggerBuilder
+            .Create()
+            .ForJob(jobKey)
+            .WithIdentity($"trigger-backfill-previews-{Guid.NewGuid()}")
+            .StartNow()
+            .Build();
+
+        await scheduler.ScheduleJob(trigger).ConfigureAwait(false);
+    }
 }
