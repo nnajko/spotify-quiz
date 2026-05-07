@@ -100,6 +100,19 @@ internal sealed partial class VerifyEmailCommandHandler(
             LogEmailFailed(verificationToken.UserId, verificationToken.User.Email, emailResult.ApplicationError.Message);
         }
 
+        // Notify admin of the new active user. Fire-and-forget on failure — admin notice
+        // is informational and shouldn't fail user signup if SES is misbehaving.
+        var adminEmailResult = await emailService.SendAdminNewUserNotificationAsync(
+            verificationToken.User.Email,
+            verificationToken.User.FirstName,
+            verificationToken.User.LastName,
+            cancellationToken).ConfigureAwait(false);
+
+        if (adminEmailResult.IsFailure)
+        {
+            LogAdminNotificationFailed(verificationToken.UserId, adminEmailResult.ApplicationError.Message);
+        }
+
         return Result.Success();
     }
 
@@ -126,6 +139,9 @@ internal sealed partial class VerifyEmailCommandHandler(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Failed to send welcome email to {Email} for user {UserId}: {EmailError}")]
     private partial void LogEmailFailed(Guid userId, string email, string emailError);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to send admin new-user notification for {UserId}: {Error}")]
+    private partial void LogAdminNotificationFailed(Guid userId, string error);
 }
 
 internal sealed class VerifyEmailCommandValidator : AbstractValidator<VerifyEmailCommand>

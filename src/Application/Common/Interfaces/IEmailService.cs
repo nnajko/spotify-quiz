@@ -77,4 +77,15 @@ public interface IEmailService
         string verificationToken,
         string language = "sv",
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Notifies the admin (via the configured ToEmail) that a new user just verified
+    /// their email and is now an active user. Fired from <c>VerifyEmailCommand</c>, not
+    /// from registration, so spam-bot signups that never verify don't generate noise.
+    /// </summary>
+    Task<Result> SendAdminNewUserNotificationAsync(
+        string email,
+        string firstName,
+        string lastName,
+        CancellationToken cancellationToken = default);
 }

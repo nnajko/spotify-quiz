@@ -151,6 +151,30 @@ internal sealed partial class EmailService(
             .ConfigureAwait(false);
     }
 
+    public async Task<Result> SendAdminNewUserNotificationAsync(
+        string email,
+        string firstName,
+        string lastName,
+        CancellationToken cancellationToken = default)
+    {
+        LogSendingEmail("admin-new-user", _options.ToEmail);
+
+        var subject = $"New user signup: {firstName} {lastName}";
+        var body = $"""
+            <html>
+              <body style="font-family: sans-serif; line-height: 1.5;">
+                <h2>New verified user on Quizlas</h2>
+                <p><strong>Name:</strong> {System.Net.WebUtility.HtmlEncode(firstName)} {System.Net.WebUtility.HtmlEncode(lastName)}</p>
+                <p><strong>Email:</strong> {System.Net.WebUtility.HtmlEncode(email)}</p>
+                <p style="color: #666; font-size: 12px;">Sent automatically when a user verifies their email address.</p>
+              </body>
+            </html>
+            """;
+
+        return await SendEmailAsync(_options.ToEmail, subject, body, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     private async Task<Result> SendEmailAsync(
         string toEmail,
         string subject,
