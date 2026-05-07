@@ -63,4 +63,10 @@ public sealed record QuizDto
 
     /// <summary>Admin-curated tags assigned to this quiz.</summary>
     public IReadOnlyList<TagDto> Tags { get; init; } = [];
+
+    /// <summary>Average star rating across all votes. Null when fewer than 3 votes exist (avoids "5★ from 1 vote").</summary>
+    public double? RatingAverage { get; init; }
+
+    /// <summary>Total number of star ratings on this quiz.</summary>
+    public int RatingCount { get; init; }
 }

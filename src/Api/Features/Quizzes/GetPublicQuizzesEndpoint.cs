@@ -20,6 +20,7 @@ public sealed class GetPublicQuizzesEndpoint : ICarterModule
                 int? pageSize,
                 string? search,
                 string? tagIds,
+                string? sort,
                 IQueryHandler<GetPublicQuizzesQuery, PublicQuizzesResponse> queryHandler) =>
             {
                 // tagIds is a comma-separated list of guids: ?tagIds=abc,def. Parse defensively.
@@ -37,11 +38,17 @@ public sealed class GetPublicQuizzesEndpoint : ICarterModule
                     }
                 }
 
+                // Default to Latest. Recognised values: "latest" (default), "top_rated".
+                var parsedSort = string.Equals(sort, "top_rated", StringComparison.OrdinalIgnoreCase)
+                    ? PublicQuizSort.TopRated
+                    : PublicQuizSort.Latest;
+
                 var query = new GetPublicQuizzesQuery(
                     Page: page ?? 1,
                     PageSize: pageSize ?? 12,
                     Search: search,
-                    TagIds: parsedTagIds);
+                    TagIds: parsedTagIds,
+                    Sort: parsedSort);
 
                 var result = await queryHandler.Handle(query).ConfigureAwait(false);
 

@@ -52,6 +52,9 @@ public class Quiz : BaseAuditableEntity
     /// <summary>Admin-curated tags assigned to this quiz (max 8).</summary>
     public Collection<Tag> Tags { get; init; } = [];
 
+    /// <summary>1–5 star ratings submitted by users. One row per (quiz, user).</summary>
+    public Collection<QuizRating> Ratings { get; init; } = [];
+
     /// <summary>
     /// Count of single-question regenerations the owner has used on this quiz.
     /// Capped to prevent abuse of the free regeneration feature.

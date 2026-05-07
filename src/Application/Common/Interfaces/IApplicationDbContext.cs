@@ -20,6 +20,7 @@ public interface IApplicationDbContext
     public DbSet<EmailVerificationToken> EmailVerificationTokens { get; }
     public DbSet<Banner> Banners { get; }
     public DbSet<Tag> Tags { get; }
+    public DbSet<QuizRating> QuizRatings { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -30,6 +30,12 @@ public sealed record PublicQuizSummaryDto
     public string? CoverImageAuthor { get; init; }
     public string? CoverImageAuthorUrl { get; init; }
     public IReadOnlyList<TagDto> Tags { get; init; } = [];
+
+    /// <summary>Average star rating across all votes. Null when fewer than 3 votes exist.</summary>
+    public double? RatingAverage { get; init; }
+
+    /// <summary>Total number of star ratings on this quiz.</summary>
+    public int RatingCount { get; init; }
 }
 
 /// <summary>
@@ -46,14 +52,21 @@ public sealed record PublicQuizzesResponse
     public bool HasPreviousPage => Page > 1;
 }
 
+public enum PublicQuizSort
+{
+    Latest = 0,
+    TopRated = 1
+}
+
 /// <summary>
-/// Query to retrieve publicly visible quizzes with pagination and search.
+/// Query to retrieve publicly visible quizzes with pagination, search, tag filter, and sort.
 /// </summary>
 public sealed record GetPublicQuizzesQuery(
     int Page = 1,
     int PageSize = 12,
     string? Search = null,
-    IReadOnlyList<Guid>? TagIds = null
+    IReadOnlyList<Guid>? TagIds = null,
+    PublicQuizSort Sort = PublicQuizSort.Latest
 ) : IQuery<PublicQuizzesResponse>;
 
 internal sealed class GetPublicQuizzesQueryHandler(
@@ -62,6 +75,7 @@ internal sealed class GetPublicQuizzesQueryHandler(
 ) : IQueryHandler<GetPublicQuizzesQuery, PublicQuizzesResponse>
 {
     private const string SystemQuizCreatorName = "Quizlas";
+    private const int MinRatingsForAverage = 3;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
 
     public async Task<Result<PublicQuizzesResponse>> Handle(
@@ -71,10 +85,11 @@ internal sealed class GetPublicQuizzesQueryHandler(
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, 50);
 
-        // Tag IDs are part of the cache key so different filters get different cache entries.
+        // Tag IDs and sort are part of the cache key so different filters get different cache entries.
         var tagIds = query.TagIds is { Count: > 0 } ? query.TagIds.OrderBy(g => g).ToArray() : null;
         var tagSuffix = tagIds is null ? string.Empty : "|tags=" + string.Join(',', tagIds);
-        var cacheKey = CacheKeys.PublicQuizzes(page, pageSize, query.Search) + tagSuffix;
+        var sortSuffix = "|sort=" + query.Sort;
+        var cacheKey = CacheKeys.PublicQuizzes(page, pageSize, query.Search) + tagSuffix + sortSuffix;
         var cachedResult = cacheService.GetValue<PublicQuizzesResponse>(cacheKey);
         if (cachedResult is not null)
         {
@@ -112,14 +127,28 @@ internal sealed class GetPublicQuizzesQueryHandler(
         }
 #pragma warning restore CA1304, CA1311
 
+        // For TopRated sort, only include quizzes with at least the display threshold of votes —
+        // otherwise a quiz with one 5★ rating would dominate.
+        if (query.Sort == PublicQuizSort.TopRated)
+        {
+            baseQuery = baseQuery.Where(q => q.Ratings.Count >= MinRatingsForAverage);
+        }
+
         // Get total count for pagination
         var totalCount = await baseQuery
             .CountAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        // Get paginated results
-        var quizzes = await baseQuery
-            .OrderByDescending(q => q.Created)
+        // Sort: TopRated → average stars desc, then count desc as tiebreaker; Latest → Created desc.
+        var orderedQuery = query.Sort == PublicQuizSort.TopRated
+            ? baseQuery
+                .OrderByDescending(q => q.Ratings.Average(r => (double)r.Stars))
+                .ThenByDescending(q => q.Ratings.Count)
+                .ThenByDescending(q => q.Created)
+            : baseQuery
+                .OrderByDescending(q => q.Created);
+
+        var quizzes = await orderedQuery
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(q => new PublicQuizSummaryDto
@@ -141,7 +170,11 @@ internal sealed class GetPublicQuizzesQueryHandler(
                 Tags = q.Tags
                     .OrderBy(t => t.Name)
                     .Select(t => new TagDto { Id = t.Id, Slug = t.Slug, Name = t.Name, IsActive = t.IsActive })
-                    .ToList()
+                    .ToList(),
+                RatingCount = q.Ratings.Count,
+                RatingAverage = q.Ratings.Count >= MinRatingsForAverage
+                    ? q.Ratings.Average(r => (double)r.Stars)
+                    : (double?)null
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

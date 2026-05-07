@@ -49,6 +49,20 @@ internal sealed class GetQuizQueryHandler(
             return Result.Failure<QuizDto>(QuizErrors.NotFound);
         }
 
+        // Aggregate ratings separately so we don't pull every QuizRating row.
+        const int MinRatingsForAverage = 3;
+        var ratingCount = await context.QuizRatings
+            .CountAsync(r => r.QuizId == quiz.Id, cancellationToken)
+            .ConfigureAwait(false);
+        double? ratingAverage = null;
+        if (ratingCount >= MinRatingsForAverage)
+        {
+            ratingAverage = await context.QuizRatings
+                .Where(r => r.QuizId == quiz.Id)
+                .AverageAsync(r => (double)r.Stars, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         // Get all song IDs from the quiz questions
         var songIds = quiz.Sections
             .SelectMany(s => s.Questions)
@@ -85,6 +99,8 @@ internal sealed class GetQuizQueryHandler(
                 .OrderBy(t => t.Name)
                 .Select(t => new TagDto { Id = t.Id, Slug = t.Slug, Name = t.Name, IsActive = t.IsActive })
                 .ToList(),
+            RatingAverage = ratingAverage,
+            RatingCount = ratingCount,
             Sections = quiz.Sections
                 .OrderBy(s => s.Order)
                 .ThenBy(s => s.Created)

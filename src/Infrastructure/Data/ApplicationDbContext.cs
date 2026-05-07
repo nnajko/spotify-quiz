@@ -22,6 +22,7 @@ internal sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
     public DbSet<Banner> Banners => Set<Banner>();
     public DbSet<Tag> Tags => Set<Tag>();
+    public DbSet<QuizRating> QuizRatings => Set<QuizRating>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
