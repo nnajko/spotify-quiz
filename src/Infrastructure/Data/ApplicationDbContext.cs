@@ -24,6 +24,7 @@ internal sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<QuizRating> QuizRatings => Set<QuizRating>();
     public DbSet<QuizFavorite> QuizFavorites => Set<QuizFavorite>();
+    public DbSet<QuizPlaySession> QuizPlaySessions => Set<QuizPlaySession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
