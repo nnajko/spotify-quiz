@@ -40,9 +40,15 @@ internal sealed class CreateSongCommandHandler(
             return Result.Failure<SongDto>(SpotifyErrors.TrackNotFound);
         }
 
-        var previewLookup = await previewLookupService
-            .LookupPreviewUrlAsync(spotifyTrack.Value.Isrc, spotifyTrack.Value.Artist, spotifyTrack.Value.Title, cancellationToken)
-            .ConfigureAwait(false);
+        // Prefer Spotify's own preview_url when present; fall back to iTunes lookup.
+        var previewUrl = spotifyTrack.Value.PreviewUrl;
+        if (string.IsNullOrEmpty(previewUrl))
+        {
+            var previewLookup = await previewLookupService
+                .LookupPreviewUrlAsync(spotifyTrack.Value.Isrc, spotifyTrack.Value.Artist, spotifyTrack.Value.Title, cancellationToken)
+                .ConfigureAwait(false);
+            previewUrl = previewLookup.IsSuccess ? previewLookup.Value : null;
+        }
 
         var song = new Song
         {
@@ -53,7 +59,7 @@ internal sealed class CreateSongCommandHandler(
             Year = spotifyTrack.Value.Year,
             IsOriginalReleaseVerified = false,
             Isrc = spotifyTrack.Value.Isrc,
-            PreviewUrl = previewLookup.IsSuccess ? previewLookup.Value : null
+            PreviewUrl = previewUrl
         };
 
         context.Songs.Add(song);

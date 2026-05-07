@@ -11,7 +11,9 @@ using Infrastructure.Identity;
 using Infrastructure.Jobs;
 using Infrastructure.Options;
 using Infrastructure.Services;
+using Infrastructure.Services.Deezer;
 using Infrastructure.Services.ITunes;
+using Infrastructure.Services.Previews;
 using Infrastructure.Services.Spotify;
 
 using Microsoft.EntityFrameworkCore;
@@ -100,12 +102,21 @@ public static class InfrastructureServiceRegistration
             .AddStandardResilienceHandler();
         builder.Services.AddScoped<ISpotifyApiService, SpotifyApiService>();
 
-        // iTunes preview lookup (replaces Spotify Web Playback SDK)
-        builder.Services.AddHttpClient<IPreviewLookupService, ITunesPreviewService>(client =>
+        // Preview-clip lookup chain. Spotify's preview_url is preferred at the call site;
+        // when it's missing, we fall through these providers in order until we get a hit.
+        builder.Services.AddHttpClient<ITunesPreviewService>(client =>
             {
                 client.BaseAddress = new Uri("https://itunes.apple.com/");
             })
             .AddStandardResilienceHandler();
+        builder.Services.AddHttpClient<DeezerPreviewService>(client =>
+            {
+                client.BaseAddress = new Uri("https://api.deezer.com/");
+            })
+            .AddStandardResilienceHandler();
+        builder.Services.AddScoped<IPreviewSource>(sp => sp.GetRequiredService<ITunesPreviewService>());
+        builder.Services.AddScoped<IPreviewSource>(sp => sp.GetRequiredService<DeezerPreviewService>());
+        builder.Services.AddScoped<IPreviewLookupService, CompositePreviewLookupService>();
 
         builder.Services.AddTransient<IDomainEventsDispatcher, DomainEventsDispatcher>();
 

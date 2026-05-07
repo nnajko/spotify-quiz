@@ -6,27 +6,28 @@ using System.Text.Json.Serialization;
 using Application.Common.Constants;
 using Application.Common.Interfaces;
 
-using SharedKernel;
+using Infrastructure.Services.Previews;
 
 namespace Infrastructure.Services.ITunes;
 
-internal sealed class ITunesPreviewService(HttpClient httpClient, ICacheService cacheService) : IPreviewLookupService
+internal sealed class ITunesPreviewService(HttpClient httpClient, ICacheService cacheService) : IPreviewSource
 {
     private static readonly TimeSpan CacheDuration = TimeSpan.FromDays(30);
 
-    public async Task<Result<string?>> LookupPreviewUrlAsync(string? isrc, string artist, string title, CancellationToken cancellationToken = default)
+    public string Name => "itunes";
+
+    public async Task<string?> LookupAsync(string? isrc, string artist, string title, CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(isrc))
         {
             var byIsrc = await LookupByIsrcAsync(isrc, cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrEmpty(byIsrc))
             {
-                return Result.Success<string?>(byIsrc);
+                return byIsrc;
             }
         }
 
-        var byQuery = await LookupByQueryAsync(artist, title, cancellationToken).ConfigureAwait(false);
-        return Result.Success<string?>(byQuery);
+        return await LookupByQueryAsync(artist, title, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<string?> LookupByIsrcAsync(string isrc, CancellationToken cancellationToken)

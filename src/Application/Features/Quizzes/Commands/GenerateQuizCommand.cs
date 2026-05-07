@@ -225,9 +225,15 @@ internal sealed class GenerateQuizCommandHandler(
 
             foreach (var track in tracksResult.Value)
             {
-                var previewLookup = await previewLookupService
-                    .LookupPreviewUrlAsync(track.Isrc, track.Artist, track.Title, cancellationToken)
-                    .ConfigureAwait(false);
+                // Prefer Spotify's own preview_url; fall back to iTunes only when Spotify has none.
+                var previewUrl = track.PreviewUrl;
+                if (string.IsNullOrEmpty(previewUrl))
+                {
+                    var previewLookup = await previewLookupService
+                        .LookupPreviewUrlAsync(track.Isrc, track.Artist, track.Title, cancellationToken)
+                        .ConfigureAwait(false);
+                    previewUrl = previewLookup.IsSuccess ? previewLookup.Value : null;
+                }
 
                 var song = new Song
                 {
@@ -238,7 +244,7 @@ internal sealed class GenerateQuizCommandHandler(
                     Year = track.Year,
                     IsOriginalReleaseVerified = false,
                     Isrc = track.Isrc,
-                    PreviewUrl = previewLookup.IsSuccess ? previewLookup.Value : null
+                    PreviewUrl = previewUrl
                 };
 
                 context.Songs.Add(song);

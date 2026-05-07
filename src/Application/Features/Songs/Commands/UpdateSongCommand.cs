@@ -16,6 +16,11 @@ public sealed record UpdateSongCommand : ICommand<SongDto>
     public required string Artist { get; init; }
     public required string Album { get; init; }
     public required int Year { get; init; }
+    /// <summary>
+    /// Admin override for the preview URL. Pass null/empty to clear the override (the song reverts
+    /// to whatever the iTunes/Spotify backfill produced — or no preview if neither has one).
+    /// </summary>
+    public string? PreviewUrl { get; init; }
 }
 
 internal sealed class UpdateSongCommandHandler(
@@ -33,13 +38,17 @@ internal sealed class UpdateSongCommandHandler(
             return Result.Failure<SongDto>(SongErrors.NotFound);
         }
 
+        var trimmedPreview = command.PreviewUrl?.Trim();
+        var normalizedPreview = string.IsNullOrEmpty(trimmedPreview) ? null : trimmedPreview;
+
         var entry = context.Songs.Entry(song);
         entry.CurrentValues.SetValues(new
         {
             Title = command.Title,
             Artist = command.Artist,
             Album = command.Album,
-            Year = command.Year
+            Year = command.Year,
+            PreviewUrl = normalizedPreview
         });
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -51,7 +60,8 @@ internal sealed class UpdateSongCommandHandler(
             Title = command.Title,
             Artist = command.Artist,
             Album = command.Album,
-            Year = command.Year
+            Year = command.Year,
+            PreviewUrl = normalizedPreview
         };
     }
 }

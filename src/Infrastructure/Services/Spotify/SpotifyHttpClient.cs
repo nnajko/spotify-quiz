@@ -75,7 +75,7 @@ internal sealed class SpotifyHttpClient
     public async Task<Result<IReadOnlyList<Track>>> GetPlaylistTracksAsync(string accessToken, string playlistId)
     {
         var allTracks = new List<Track>();
-        var url = $"playlists/{playlistId}/tracks?market=SE&limit=100&fields=items(track(id,name,duration_ms,artists(name),album(name,release_date,release_date_precision),external_ids(isrc))),next";
+        var url = $"playlists/{playlistId}/tracks?market=SE&limit=100&fields=items(track(id,name,duration_ms,artists(name),album(name,release_date,release_date_precision),external_ids(isrc),preview_url)),next";
 
         while (!string.IsNullOrEmpty(url))
         {
@@ -129,7 +129,8 @@ internal sealed class SpotifyHttpClient
                 : string.Empty,
             Year = trackResponse?.Album.GetReleaseDate ?? 0,
             Album = trackResponse?.Album.Name ?? string.Empty,
-            Isrc = trackResponse?.ExternalIds?.Isrc
+            Isrc = trackResponse?.ExternalIds?.Isrc,
+            PreviewUrl = trackResponse?.PreviewUrl
         };
     }
 
@@ -144,7 +145,8 @@ internal sealed class SpotifyHttpClient
                 : string.Empty,
             Year = track.Album?.GetReleaseDate ?? 0,
             Album = track.Album?.Name ?? string.Empty,
-            Isrc = track.ExternalIds?.Isrc
+            Isrc = track.ExternalIds?.Isrc,
+            PreviewUrl = track.PreviewUrl
         };
     }
 }

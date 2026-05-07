@@ -76,4 +76,12 @@ public static class CacheKeys
     /// Generates a cache key for an iTunes preview-URL lookup keyed by artist+title.
     /// </summary>
     public static string ITunesPreviewByQuery(string artist, string title) => $"{ITunesPreviewPrefix}q_{artist}|{title}";
+
+    /// <summary>
+    /// Prefix for Deezer preview-URL lookups.
+    /// </summary>
+    public const string DeezerPreviewPrefix = "deezer_preview_";
+
+    public static string DeezerPreviewByIsrc(string isrc) => $"{DeezerPreviewPrefix}isrc_{isrc}";
+    public static string DeezerPreviewByQuery(string artist, string title) => $"{DeezerPreviewPrefix}q_{artist}|{title}";
 }

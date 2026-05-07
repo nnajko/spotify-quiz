@@ -22,6 +22,9 @@ internal sealed class TrackResponse
 
     [JsonPropertyName("external_ids")]
     public ExternalIdsResponse? ExternalIds { get; init; }
+
+    [JsonPropertyName("preview_url")]
+    public string? PreviewUrl { get; init; }
 }
 
 internal sealed class TracksResponse
@@ -72,6 +75,9 @@ internal sealed class PlaylistTrack
 
     [JsonPropertyName("external_ids")]
     public ExternalIdsResponse? ExternalIds { get; init; }
+
+    [JsonPropertyName("preview_url")]
+    public string? PreviewUrl { get; init; }
 }
 
 internal sealed class ArtistResponse

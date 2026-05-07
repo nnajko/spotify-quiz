@@ -16,6 +16,7 @@ public sealed class UpdateSongRequest
     public required string Artist { get; init; }
     public required string Album { get; init; }
     public required int Year { get; init; }
+    public string? PreviewUrl { get; init; }
 }
 
 public sealed class UpdateSongEndpoint : ICarterModule
@@ -37,7 +38,8 @@ public sealed class UpdateSongEndpoint : ICarterModule
                         Title = request.Title,
                         Artist = request.Artist,
                         Album = request.Album,
-                        Year = request.Year
+                        Year = request.Year,
+                        PreviewUrl = request.PreviewUrl
                     };
 
                     var result = await commandHandler.Handle(command).ConfigureAwait(false);
