@@ -1,0 +1,165 @@
+using Application.Abstractions.Messaging;
+using Application.Common.DTOs;
+using Application.Common.Interfaces;
+using Application.Features.LiveGames;
+using Application.Features.LiveGames.Commands;
+using Application.Features.Quizzes.Queries;
+
+using FluentAssertions;
+
+using Microsoft.Extensions.Logging.Abstractions;
+
+using NSubstitute;
+
+using SharedKernel;
+using SharedKernel.Errors;
+
+using Xunit;
+
+namespace Application.Tests.Features.LiveGames;
+
+public sealed class CreateLiveGameCommandHandlerTests
+{
+    private readonly IQueryHandler<GetQuizQuery, QuizDto> _getQuiz = Substitute.For<IQueryHandler<GetQuizQuery, QuizDto>>();
+    private readonly FakeLiveGameStore _store = new();
+    private readonly ICurrentUser _currentUser = Substitute.For<ICurrentUser>();
+    private readonly CreateLiveGameCommandHandler _handler;
+    private readonly Guid _userId = Guid.NewGuid();
+
+    public CreateLiveGameCommandHandlerTests()
+    {
+        _currentUser.UserId.Returns(_userId);
+        _handler = new CreateLiveGameCommandHandler(_getQuiz, _store, _currentUser, NullLogger<CreateLiveGameCommandHandler>.Instance);
+    }
+
+    private static QuizDto Quiz(params (string Section, string[] Questions)[] sections) => new()
+    {
+        Id = Guid.NewGuid(),
+        Title = "Party Quiz",
+        Description = "d",
+        DecisiveQuestion = "Tiebreak?",
+        DecisiveAnswer = "7",
+        IsPublic = true,
+        PublicationStatus = "Approved",
+        Sections = sections.Select(s => new SectionDto
+        {
+            Id = Guid.NewGuid(),
+            Title = s.Section,
+            Description = string.Empty,
+            Questions = s.Questions.Select(q => new QuestionDto
+            {
+                Id = Guid.NewGuid(),
+                SongId = Guid.NewGuid(),
+                Question = q,
+                Answer = $"{q}-answer",
+                Song = new SongDto { Id = Guid.NewGuid(), Identifier = "x", Title = "Song", Artist = "Artist", Album = "A", Year = 2000 }
+            }).ToList()
+        }).ToList()
+    };
+
+    private void QuizReturns(Result<QuizDto> result) =>
+        _getQuiz.Handle(Arg.Any<GetQuizQuery>(), Arg.Any<CancellationToken>()).Returns(result);
+
+    [Fact]
+    public async Task Handle_CreatesGameWithQuestionsInPlayOrder()
+    {
+        QuizReturns(Quiz(("One", ["q1", "q2"]), ("Two", ["q3"])));
+
+        var result = await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid(), Teams = ["Red", "Blue"] });
+
+        result.IsSuccess.Should().BeTrue();
+        var game = _store.Find(result.Value.Code)!;
+        game.IsHostKey(result.Value.HostKey).Should().BeTrue();
+        game.HostUserId.Should().Be(_userId);
+        game.Questions.Select(q => (q.SectionTitle, q.Question)).Should().Equal(("One", "q1"), ("One", "q2"), ("Two", "q3"));
+        game.Teams.Should().Equal("Red", "Blue");
+        game.DecisiveQuestion.Should().Be("Tiebreak?");
+    }
+
+    [Fact]
+    public async Task Handle_Unauthenticated_Fails()
+    {
+        _currentUser.UserId.Returns((Guid?)null);
+
+        var result = await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() });
+
+        result.ApplicationError.Should().Be(LiveGameErrors.NotAuthorized);
+    }
+
+    [Fact]
+    public async Task Handle_QuizNotVisible_PropagatesNotFound()
+    {
+        QuizReturns(Result.Failure<QuizDto>(QuizErrors.NotFound));
+
+        var result = await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() });
+
+        result.ApplicationError.Should().Be(QuizErrors.NotFound);
+        _store.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Handle_QuizWithoutQuestions_Fails()
+    {
+        QuizReturns(Quiz(("Empty", [])));
+
+        var result = await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() });
+
+        result.ApplicationError.Should().Be(LiveGameErrors.NoQuestions);
+    }
+
+    [Fact]
+    public async Task Handle_TooManyActiveGames_Fails()
+    {
+        QuizReturns(Quiz(("One", ["q1"])));
+        for (var i = 0; i < CreateLiveGameCommandHandler.MaxActiveGamesPerHost; i++)
+        {
+            (await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() })).IsSuccess.Should().BeTrue();
+        }
+
+        var result = await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() });
+
+        result.ApplicationError.Should().Be(LiveGameErrors.TooManyActiveGames);
+    }
+
+    [Theory]
+    [InlineData("Solo")]
+    [InlineData("Red,red")]
+    [InlineData("Red,")]
+    [InlineData("Red,ThisTeamNameIsMuchTooLongToFit")]
+    [InlineData("1,2,3,4,5,6,7,8,9")]
+    public void NormalizeTeams_RejectsInvalidTeams(string commaSeparatedTeams)
+    {
+        CreateLiveGameCommandHandler.NormalizeTeams(commaSeparatedTeams.Split(',')).Should().BeNull();
+    }
+
+    [Fact]
+    public void NormalizeTeams_TrimsAndAllowsNone()
+    {
+        CreateLiveGameCommandHandler.NormalizeTeams(null).Should().BeEmpty();
+        CreateLiveGameCommandHandler.NormalizeTeams([" Red ", "Blue"]).Should().Equal("Red", "Blue");
+    }
+
+    private sealed class FakeLiveGameStore : ILiveGameStore
+    {
+        private readonly Dictionary<string, LiveGame> _games = [];
+        private int _next;
+
+        public int Count => _games.Count;
+
+        public LiveGame Create(Func<string, LiveGame> factory)
+        {
+            var game = factory($"CODE{_next++:00}");
+            _games[game.Code] = game;
+            return game;
+        }
+
+        public LiveGame? Find(string? code) => code is not null && _games.TryGetValue(code, out var game) ? game : null;
+
+        public int CountActiveForHost(Guid hostUserId) =>
+            _games.Values.Count(g => g.HostUserId == hostUserId && g.Phase != LiveGamePhase.Finished);
+
+        public void Remove(string code) => _games.Remove(code);
+
+        public IReadOnlyList<LiveGame> RemoveIdle(DateTimeOffset idleSince) => [];
+    }
+}

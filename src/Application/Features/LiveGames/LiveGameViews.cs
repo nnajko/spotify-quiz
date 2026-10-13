@@ -1,0 +1,113 @@
+namespace Application.Features.LiveGames;
+
+/// <summary>Full game state for the host screen. Includes everyone's answers once revealed.</summary>
+public sealed record LiveGameHostView
+{
+    public required string Code { get; init; }
+    public required Guid QuizId { get; init; }
+    public required LiveGamePhase Phase { get; init; }
+    public required int CurrentIndex { get; init; }
+    public required int TotalQuestions { get; init; }
+    public required bool HasDecisiveQuestion { get; init; }
+    public required bool TeamMode { get; init; }
+    public required IReadOnlyList<LiveGameTeamScore> Teams { get; init; }
+    public required IReadOnlyList<LiveGamePlayerSummary> Players { get; init; }
+    public required int AnsweredCount { get; init; }
+    public required IReadOnlyList<LiveGameAnswerResult> Results { get; init; }
+    public required IReadOnlyList<LiveGameDecisiveAnswer> DecisiveAnswers { get; init; }
+}
+
+/// <summary>
+/// One player's view. Never contains correct answers for a question that is still open.
+/// </summary>
+public sealed record LiveGamePlayerView
+{
+    public required string Code { get; init; }
+    public required string QuizTitle { get; init; }
+    public required Guid PlayerId { get; init; }
+    public required string Nickname { get; init; }
+    public string? Team { get; init; }
+    public required LiveGamePhase Phase { get; init; }
+    public required int CurrentIndex { get; init; }
+    public required int TotalQuestions { get; init; }
+    public string? SectionTitle { get; init; }
+    public string? QuestionText { get; init; }
+    public required bool HasAnswered { get; init; }
+    public LiveGamePlayerResult? Result { get; init; }
+    public required int Score { get; init; }
+    public required int Rank { get; init; }
+    public required int PlayerCount { get; init; }
+    public required IReadOnlyList<LiveGameLeaderboardEntry> Leaderboard { get; init; }
+    public required IReadOnlyList<LiveGameTeamScore> Teams { get; init; }
+    public string? DecisiveQuestion { get; init; }
+    public string? DecisiveAnswer { get; init; }
+}
+
+public sealed record LiveGamePlayerResult
+{
+    public string? CorrectArtist { get; init; }
+    public required string CorrectAnswer { get; init; }
+    public string? SongTitle { get; init; }
+    public string? YourArtist { get; init; }
+    public string? YourAnswer { get; init; }
+    public required bool ArtistCorrect { get; init; }
+    public required bool AnswerCorrect { get; init; }
+    public required int Points { get; init; }
+}
+
+public sealed record LiveGamePlayerSummary
+{
+    public required Guid Id { get; init; }
+    public required string Nickname { get; init; }
+    public string? Team { get; init; }
+    public required int Score { get; init; }
+    public required bool Connected { get; init; }
+    public required bool HasAnswered { get; init; }
+}
+
+public sealed record LiveGameTeamScore
+{
+    public required string Name { get; init; }
+    public required int Score { get; init; }
+    public required int PlayerCount { get; init; }
+}
+
+public sealed record LiveGameLeaderboardEntry
+{
+    public required string Nickname { get; init; }
+    public string? Team { get; init; }
+    public required int Score { get; init; }
+}
+
+public sealed record LiveGameAnswerResult
+{
+    public required Guid PlayerId { get; init; }
+    public required string Nickname { get; init; }
+    public required string Artist { get; init; }
+    public required string Answer { get; init; }
+    public required bool ArtistCorrect { get; init; }
+    public required bool AnswerCorrect { get; init; }
+    public required int Points { get; init; }
+}
+
+public sealed record LiveGameDecisiveAnswer
+{
+    public required string Nickname { get; init; }
+    public required string Answer { get; init; }
+}
+
+/// <summary>Public info about a game, used by the join page to validate a code.</summary>
+public sealed record LiveGameInfoDto
+{
+    public required string Code { get; init; }
+    public required string QuizTitle { get; init; }
+    public required bool AcceptingPlayers { get; init; }
+    public required int PlayerCount { get; init; }
+    public required IReadOnlyList<string> Teams { get; init; }
+}
+
+public sealed record CreatedLiveGameDto
+{
+    public required string Code { get; init; }
+    public required string HostKey { get; init; }
+}
