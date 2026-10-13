@@ -1,0 +1,4 @@
+# Auto-generated EF Core migration files — suppress code analysis warnings
+[*.cs]
+dotnet_diagnostic.CA1825.severity = none
+dotnet_diagnostic.CA1861.severity = none

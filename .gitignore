@@ -38,7 +38,6 @@ coverage/
 quiz.db
 quiz.db-shm
 quiz.db-wal
-Migrations/
 
 # Docker
 .containers/
