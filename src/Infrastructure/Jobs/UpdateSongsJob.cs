@@ -30,6 +30,7 @@ internal sealed partial class UpdateSongsJob(
         var ownerId = jobData.Get("OwnerId") as Guid?;
         var rounds = jobData.Get("Rounds") as QuizRound[];
         var style = QuizStyleJobData.Read(jobData);
+        var sourcePlaylistIds = jobData.Get("SourcePlaylists") as string;
 
         LogStartingUpdateSongs(logger, quizId, songIds.Length);
 
@@ -146,7 +147,7 @@ internal sealed partial class UpdateSongsJob(
             LogChainingToQuizGeneration(logger, quizId);
 
             await jobTrigger
-                .TriggerGenerateQuizJob(quizId, allSongs, ownerId, rounds, style)
+                .TriggerGenerateQuizJob(quizId, allSongs, ownerId, rounds, style, sourcePlaylistIds)
                 .ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // Catch general exception — otherwise the user waits for the sweeper to get their credit back.

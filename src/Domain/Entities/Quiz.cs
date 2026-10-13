@@ -127,6 +127,15 @@ public class Quiz : BaseAuditableEntity
     public QuizStyle Style { get; init; } = QuizStyle.Classic;
 
     /// <summary>
+    /// Comma-separated Spotify playlist ids the quiz was generated from, used to swap in another
+    /// song from the same playlists. Null for quizzes created before this was stored.
+    /// </summary>
+    public string? SourcePlaylistIds { get; init; }
+
+    /// <summary>Max length of <see cref="SourcePlaylistIds"/> (three 22-character ids plus separators).</summary>
+    public const int SourcePlaylistIdsMaxLength = 100;
+
+    /// <summary>
     /// Whether this quiz is publicly visible (derived from PublicationStatus).
     /// </summary>
     public bool IsPublic => PublicationStatus == PublicationStatus.Approved;

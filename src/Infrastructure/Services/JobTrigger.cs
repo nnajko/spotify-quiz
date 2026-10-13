@@ -12,7 +12,7 @@ namespace Infrastructure.Services;
 
 public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
 {
-    public async Task<string> TriggerGenerateQuizJob(Guid quizId, Song[] songs, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic)
+    public async Task<string> TriggerGenerateQuizJob(Guid quizId, Song[] songs, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic, string? sourcePlaylistIds = null)
     {
         var scheduler = await schedulerFactory.GetScheduler().ConfigureAwait(false);
 
@@ -22,7 +22,8 @@ public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
             { "Songs", songs },
             { "OwnerId", ownerId },
             { "Rounds", rounds },
-            { "Style", style.ToString() }
+            { "Style", style.ToString() },
+            { "SourcePlaylists", sourcePlaylistIds }
         };
 
         var jobKey = new JobKey(GenerateQuizJob.Name);
@@ -51,7 +52,7 @@ public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
         return trigger.JobKey.Name;
     }
 
-    public async Task<string> TriggerUpdateSongsAndGenerateQuizJob(Guid quizId, Guid[] songIds, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic)
+    public async Task<string> TriggerUpdateSongsAndGenerateQuizJob(Guid quizId, Guid[] songIds, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic, string? sourcePlaylistIds = null)
     {
         var scheduler = await schedulerFactory.GetScheduler().ConfigureAwait(false);
 
@@ -61,7 +62,8 @@ public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
             { "SongIds", songIds },
             { "OwnerId", ownerId },
             { "Rounds", rounds },
-            { "Style", style.ToString() }
+            { "Style", style.ToString() },
+            { "SourcePlaylists", sourcePlaylistIds }
         };
 
         var jobKey = new JobKey(UpdateSongsJob.Name);

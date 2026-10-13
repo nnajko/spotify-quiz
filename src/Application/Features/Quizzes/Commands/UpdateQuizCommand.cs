@@ -105,6 +105,7 @@ internal sealed class UpdateQuizCommandHandler(
             IsPublic = quiz.IsPublic,
             PublicationStatus = quiz.PublicationStatus.ToString(),
             Style = quiz.Style.ToString(),
+            CanReplaceSongs = quiz.SourcePlaylistIds != null,
             RejectionReason = quiz.RejectionReason,
             OwnerId = quiz.OwnerId,
             RegenerationsUsed = quiz.RegenerationsUsed,

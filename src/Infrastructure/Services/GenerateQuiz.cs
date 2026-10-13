@@ -19,7 +19,7 @@ internal sealed partial class GenerateQuiz(
     ILogger<GenerateQuiz> logger
 )
 {
-    public async Task<Result<Quiz>> GenerateQuizWithIdAsync(Guid id, Song[] songs, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic)
+    public async Task<Result<Quiz>> GenerateQuizWithIdAsync(Guid id, Song[] songs, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic, string? sourcePlaylistIds = null)
     {
         var quizInformationResult = await aiService.GetQuizInformationAsync(songs, style).ConfigureAwait(false);
         if (quizInformationResult.IsFailure)
@@ -93,6 +93,7 @@ internal sealed partial class GenerateQuiz(
             DecisiveAnswer = quizInformationResult.Value.DecisiveAnswer,
             OwnerId = ownerId,
             Style = style,
+            SourcePlaylistIds = sourcePlaylistIds,
             CoverImageUrl = coverImageUrl,
             CoverImageThumbUrl = coverImageThumbUrl,
             CoverImageAuthor = coverImageAuthor,

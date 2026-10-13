@@ -116,6 +116,7 @@ internal sealed class GetQuizQueryHandler(
             IsPublic = quiz.IsPublic,
             PublicationStatus = quiz.PublicationStatus.ToString(),
             Style = quiz.Style.ToString(),
+            CanReplaceSongs = quiz.SourcePlaylistIds != null,
             RejectionReason = quiz.RejectionReason,
             ModerationFeedback = quiz.ModerationFeedback,
             OwnerId = quiz.OwnerId,

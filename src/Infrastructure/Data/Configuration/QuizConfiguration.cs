@@ -24,6 +24,7 @@ internal sealed class QuizConfiguration : IEntityTypeConfiguration<Quiz>
             .HasConversion<int>();
 
         builder.Property(x => x.ModerationFeedback).HasMaxLength(1000);
+        builder.Property(x => x.SourcePlaylistIds).HasMaxLength(Quiz.SourcePlaylistIdsMaxLength);
 
         builder.Property(x => x.RejectionReason).HasMaxLength(500);
 

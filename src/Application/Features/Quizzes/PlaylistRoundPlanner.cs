@@ -8,6 +8,9 @@ internal sealed record PlaylistTracks(string Title, IReadOnlyList<string> TrackI
 /// <summary>A planned round: which of the playlist's tracks go into the quiz.</summary>
 internal sealed record PlannedRound(string Title, IReadOnlyList<string> TrackIds);
 
+/// <summary>A playlist's tracks after cross-playlist dedupe, and how many of them the quiz takes.</summary>
+internal sealed record RoundQuota(string Title, IReadOnlyList<string> TrackIds, int Quota);
+
 /// <summary>
 /// Splits a song budget fairly across several playlists for a multi-playlist quiz.
 /// </summary>
@@ -21,6 +24,20 @@ internal static class PlaylistRoundPlanner
     /// Returns null when some playlist has no tracks left after deduplication.
     /// </summary>
     public static IReadOnlyList<PlannedRound>? Plan(IReadOnlyList<PlaylistTracks> playlists, int maxSongs)
+    {
+        var quotas = PlanQuotas(playlists, maxSongs);
+        return quotas?
+            .Select(q => new PlannedRound(
+                q.Title,
+                q.TrackIds.Count <= q.Quota ? q.TrackIds : Sample([.. q.TrackIds], q.Quota)))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Same dedupe and fair split as <see cref="Plan"/>, but leaves choosing which tracks to use
+    /// to the caller (so it can prefer tracks with previews). Null when some playlist is empty.
+    /// </summary>
+    public static IReadOnlyList<RoundQuota>? PlanQuotas(IReadOnlyList<PlaylistTracks> playlists, int maxSongs)
     {
         ArgumentNullException.ThrowIfNull(playlists);
 
@@ -40,9 +57,7 @@ internal static class PlaylistRoundPlanner
 
         var quotas = AllocateQuotas(unique.Select(t => t.Length).ToArray(), maxSongs);
 
-        return [.. playlists.Select((playlist, i) => new PlannedRound(
-            playlist.Title,
-            unique[i].Length <= quotas[i] ? unique[i] : Sample(unique[i], quotas[i])))];
+        return [.. playlists.Select((playlist, i) => new RoundQuota(playlist.Title, unique[i], quotas[i]))];
     }
 
     /// <summary>

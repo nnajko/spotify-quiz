@@ -615,6 +615,10 @@ namespace Infrastructure.Migrations
                     b.Property<Guid?>("ReviewedById")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("SourcePlaylistIds")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("Style")
                         .IsRequired()
                         .HasMaxLength(20)

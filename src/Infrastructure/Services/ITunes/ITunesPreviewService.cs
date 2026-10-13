@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 
 using Application.Common.Constants;
 using Application.Common.Interfaces;
+using Application.Common.Previews;
 
 using Infrastructure.Services.Previews;
 
@@ -47,21 +48,47 @@ internal sealed class ITunesPreviewService(HttpClient httpClient, ICacheService 
 
     private async Task<string?> LookupByQueryAsync(string artist, string title, CancellationToken cancellationToken)
     {
-        var cacheKey = CacheKeys.ITunesPreviewByQuery(artist, title);
+        // Search with the primary artist and the title without version info ("- Remastered 2011",
+        // "(feat. X)"), then only accept a result that really is the same song.
+        var queryArtist = PreviewSearchText.PrimaryArtist(artist);
+        var queryTitle = PreviewSearchText.CleanTitle(title);
+        if (queryArtist.Length == 0 || queryTitle.Length == 0)
+        {
+            return null;
+        }
+
+        var cacheKey = CacheKeys.ITunesPreviewByQuery(queryArtist, queryTitle);
         var cached = cacheService.GetValue<string?>(cacheKey);
         if (cached is not null)
         {
             return cached.Length == 0 ? null : cached;
         }
 
-        var term = Uri.EscapeDataString($"{artist} {title}");
-        var url = $"search?term={term}&entity=song&limit=1";
-        var preview = await FetchFirstPreviewAsync(url, cancellationToken).ConfigureAwait(false);
+        var term = Uri.EscapeDataString($"{queryArtist} {queryTitle}");
+        var url = $"search?term={term}&entity=song&limit={SearchResultLimit}";
+        var preview = await FetchMatchingPreviewAsync(url, queryArtist, queryTitle, cancellationToken).ConfigureAwait(false);
         cacheService.SetValue(cacheKey, preview ?? string.Empty, CacheDuration);
         return preview;
     }
 
+    private const int SearchResultLimit = 5;
+
+    private async Task<string?> FetchMatchingPreviewAsync(string relativeUrl, string artist, string title, CancellationToken cancellationToken)
+    {
+        var results = await FetchResultsAsync(relativeUrl, cancellationToken).ConfigureAwait(false);
+        return results?
+            .FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.PreviewUrl)
+                                 && PreviewSearchText.IsSameSong(artist, title, r.ArtistName, r.TrackName))?
+            .PreviewUrl;
+    }
+
     private async Task<string?> FetchFirstPreviewAsync(string relativeUrl, CancellationToken cancellationToken)
+    {
+        var results = await FetchResultsAsync(relativeUrl, cancellationToken).ConfigureAwait(false);
+        return results?.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.PreviewUrl))?.PreviewUrl;
+    }
+
+    private async Task<ITunesResult[]?> FetchResultsAsync(string relativeUrl, CancellationToken cancellationToken)
     {
         try
         {
@@ -73,8 +100,7 @@ internal sealed class ITunesPreviewService(HttpClient httpClient, ICacheService 
             }
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            var parsed = JsonSerializer.Deserialize<ITunesSearchResponse>(json);
-            return parsed?.Results?.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.PreviewUrl))?.PreviewUrl;
+            return JsonSerializer.Deserialize<ITunesSearchResponse>(json)?.Results;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -99,5 +125,11 @@ internal sealed class ITunesPreviewService(HttpClient httpClient, ICacheService 
     {
         [JsonPropertyName("previewUrl")]
         public string? PreviewUrl { get; init; }
+
+        [JsonPropertyName("artistName")]
+        public string? ArtistName { get; init; }
+
+        [JsonPropertyName("trackName")]
+        public string? TrackName { get; init; }
     }
 }

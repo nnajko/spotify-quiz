@@ -85,7 +85,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
             .Returns(Result.Success<IReadOnlyList<Track>>(tracks));
         _spotifyApiService.GetTracksAsync(Arg.Any<IReadOnlyList<string>>())
             .Returns(Result.Success<IReadOnlyList<Track>>(tracks));
-        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>())
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns("job-key");
 
         // Act
@@ -95,6 +95,43 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         result.IsSuccess.Should().BeTrue();
         result.Value.Identifier.Should().Be("job-key");
         await _spotifyApiService.Received(1).GetPlaylistTracksAsync(playlistId);
+        // The playlist id is stored on the quiz so songs can later be swapped from the same playlist.
+        await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(
+            Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), playlistId);
+    }
+
+    [Fact]
+    public async Task Handle_WhenPlaylistIsLargerThanTheCap_PrefersSongsWithPreviews()
+    {
+        // 12 songs with a Spotify preview and 3 without. A 10-song quiz checks a buffer of
+        // ceil(10 x 1.5) = 15, i.e. the whole playlist, so all 10 picked songs must have a preview.
+        const string playlistId = "AAAAAAAAAAAAAAAAAAAAAA";
+        _creditService.GetMaxSongsPerQuizAsync(_currentUser.UserId!.Value, Arg.Any<CancellationToken>())
+            .Returns(QuizSongLimits.FreeTierMax);
+        var tracks = Enumerable.Range(1, 15)
+            .Select(i => new Track
+            {
+                Identifier = $"t{i}",
+                Title = $"T{i}",
+                Artist = "A",
+                Album = "Al",
+                Year = 2020,
+                PreviewUrl = i <= 12 ? $"https://preview/{i}" : null
+            })
+            .ToArray();
+        _spotifyApiService.GetPlaylistTracksAsync(playlistId).Returns(Result.Success<IReadOnlyList<Track>>(tracks));
+        IReadOnlyList<string>? requested = null;
+        _spotifyApiService.GetTracksAsync(Arg.Do<IReadOnlyList<string>>(ids => requested = ids))
+            .Returns(call => Result.Success<IReadOnlyList<Track>>(
+                [.. tracks.Where(t => call.ArgAt<IReadOnlyList<string>>(0).Contains(t.Identifier))]));
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
+            .Returns("job-key");
+
+        var result = await _handler.Handle(new GenerateQuizCommand { PlaylistUrl = $"https://open.spotify.com/playlist/{playlistId}" });
+
+        result.IsSuccess.Should().BeTrue();
+        requested.Should().NotBeNull().And.HaveCount(QuizSongLimits.FreeTierMax);
+        tracks.Where(t => requested!.Contains(t.Identifier)).Should().OnlyContain(t => t.PreviewUrl != null);
     }
 
     [Fact]
@@ -195,7 +232,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         _context.Songs.AddRange(song1, song2);
         await _context.SaveChangesAsync();
 
-        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>())
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns("update-job-key");
 
         var command = new GenerateQuizCommand
@@ -209,8 +246,8 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.Identifier.Should().Be("update-job-key");
-        await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>());
-        await _jobTrigger.DidNotReceive().TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>());
+        await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>());
+        await _jobTrigger.DidNotReceive().TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>());
     }
 
     [Fact]
@@ -238,7 +275,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         _context.Songs.AddRange(song1, song2);
         await _context.SaveChangesAsync();
 
-        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>())
+        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns("quiz-job-key");
 
         var command = new GenerateQuizCommand
@@ -252,8 +289,8 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.Identifier.Should().Be("quiz-job-key");
-        await _jobTrigger.Received(1).TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>());
-        await _jobTrigger.DidNotReceive().TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>());
+        await _jobTrigger.Received(1).TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>());
+        await _jobTrigger.DidNotReceive().TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>());
     }
 
     [Fact]
@@ -269,7 +306,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
                 new() { Identifier = "track-2", Title = "Song 2", Artist = "Artist 2", Album = "Album 2", Year = 2021 }
             ]));
 
-        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>())
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns("update-job-key");
 
         var command = new GenerateQuizCommand
@@ -290,7 +327,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         _context.Songs.Should().Contain(s => s.Identifier == "track-2");
 
         // New songs should be unverified, triggering UpdateSongsJob
-        await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>());
+        await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>());
     }
 
     [Fact]
@@ -318,7 +355,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
                 new() { Identifier = "track-2", Title = "Song 2", Artist = "Artist 2", Album = "Album 2", Year = 2021 }
             ]));
 
-        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>())
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns("update-job-key");
 
         var command = new GenerateQuizCommand
@@ -389,7 +426,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         _context.Songs.AddRange(songs);
         await _context.SaveChangesAsync();
 
-        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>())
+        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns("quiz-job-key");
 
         var command = new GenerateQuizCommand
@@ -426,7 +463,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
                     .ToList()));
 
         Guid[]? capturedSongIds = null;
-        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Do<Guid[]>(ids => capturedSongIds = ids), Arg.Any<Guid?>())
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Do<Guid[]>(ids => capturedSongIds = ids), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns("update-job-key");
 
         var command = new GenerateQuizCommand
@@ -474,7 +511,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         _context.Songs.AddRange(songs);
         await _context.SaveChangesAsync();
 
-        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>())
+        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns("job-key");
 
         var command = new GenerateQuizCommand
@@ -498,7 +535,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         _context.Songs.AddRange(songs);
         await _context.SaveChangesAsync();
 
-        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>())
+        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns<string>(_ => throw new InvalidOperationException("scheduler down"));
 
         var command = new GenerateQuizCommand
@@ -522,7 +559,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         var songs = CreateVerifiedSongs(2);
         _context.Songs.AddRange(songs);
         await _context.SaveChangesAsync();
-        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>())
+        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns("quiz-job-key");
 
         var result = await _handler.Handle(new GenerateQuizCommand
@@ -533,7 +570,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
 
         result.IsSuccess.Should().BeTrue();
         await _jobTrigger.Received(1).TriggerGenerateQuizJob(
-            Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), style);
+            Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), style, Arg.Any<string?>());
     }
 
     [Fact]
@@ -543,7 +580,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         var song2 = new Song { Identifier = "unverified-2", Title = "T2", Artist = "A2", Album = "Al2", Year = 2021 };
         _context.Songs.AddRange(song, song2);
         await _context.SaveChangesAsync();
-        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>())
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns("update-job-key");
 
         var result = await _handler.Handle(new GenerateQuizCommand
@@ -554,7 +591,7 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
 
         result.IsSuccess.Should().BeTrue();
         await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(
-            Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), QuizStyle.Nerdy);
+            Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), QuizStyle.Nerdy, Arg.Any<string?>());
     }
 
     private static List<Song> CreateVerifiedSongs(int count) =>

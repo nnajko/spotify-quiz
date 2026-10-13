@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 using Application.Abstractions.Interfaces;
@@ -92,6 +91,7 @@ internal sealed class GenerateQuizCommandHandler(
         // Resolve track IDs from the playlist URL(s) if provided
         IReadOnlyList<string>? spotifyTrackIds = command.SpotifyTrackIds;
         IReadOnlyList<PlannedRound>? plannedRounds = null;
+        var sourcePlaylistIds = GetSourcePlaylistIds(playlistUrls);
         if (playlistUrls.Count == 1)
         {
             var playlistResult = await ResolvePlaylistTrackIdsAsync(playlistUrls[0], maxSongs, cancellationToken)
@@ -199,13 +199,13 @@ internal sealed class GenerateQuizCommandHandler(
             {
                 var songIds = songs.Select(s => s.Id).ToArray();
                 jobKey = await jobTrigger
-                    .TriggerUpdateSongsAndGenerateQuizJob(quizId, songIds, userId, rounds, command.Style)
+                    .TriggerUpdateSongsAndGenerateQuizJob(quizId, songIds, userId, rounds, command.Style, sourcePlaylistIds)
                     .ConfigureAwait(false);
             }
             else
             {
                 jobKey = await jobTrigger
-                    .TriggerGenerateQuizJob(quizId, songs, userId, rounds, command.Style)
+                    .TriggerGenerateQuizJob(quizId, songs, userId, rounds, command.Style, sourcePlaylistIds)
                     .ConfigureAwait(false);
             }
         }
@@ -226,6 +226,20 @@ internal sealed class GenerateQuizCommandHandler(
             Identifier = jobKey
         };
     }
+
+    /// <summary>Comma-separated, de-duplicated playlist ids for the quiz, or null when not generated from playlists.</summary>
+    private static string? GetSourcePlaylistIds(IReadOnlyList<string> playlistUrls)
+    {
+        var ids = playlistUrls
+            .Select(url => PlaylistUrlRegex.Match(url))
+            .Where(m => m.Success)
+            .Select(m => m.Groups[1].Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return ids.Length == 0 ? null : string.Join(',', ids);
+    }
+
+    private PreviewAwareTrackPicker CreateTrackPicker() => new(context, previewLookupService);
 
     private static List<string> GetPlaylistUrls(GenerateQuizCommand command)
     {
@@ -258,6 +272,7 @@ internal sealed class GenerateQuizCommandHandler(
         }
 
         var playlists = new List<PlaylistTracks>(playlistIds.Count);
+        var tracksById = new Dictionary<string, Track>(StringComparer.Ordinal);
         for (var i = 0; i < playlistIds.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -272,18 +287,34 @@ internal sealed class GenerateQuizCommandHandler(
             var nameResult = await spotifyApiService.GetPlaylistNameAsync(playlistIds[i]).ConfigureAwait(false);
             var title = nameResult.IsSuccess ? Truncate(nameResult.Value, MaxRoundTitleLength) : $"Omgång {i + 1}";
 
+            foreach (var track in tracksResult.Value.Where(t => !string.IsNullOrEmpty(t.Identifier)))
+            {
+                tracksById.TryAdd(track.Identifier, track);
+            }
+
             playlists.Add(new PlaylistTracks(
                 title,
                 [.. tracksResult.Value.Where(t => !string.IsNullOrEmpty(t.Identifier)).Select(t => t.Identifier).Distinct()]));
         }
 
-        var rounds = PlaylistRoundPlanner.Plan(playlists, maxSongs);
-        if (rounds is null || rounds.Sum(r => r.TrackIds.Count) < QuizSongLimits.Min)
+        var quotas = PlaylistRoundPlanner.PlanQuotas(playlists, maxSongs);
+        if (quotas is null || quotas.Sum(q => Math.Min(q.Quota, q.TrackIds.Count)) < QuizSongLimits.Min)
         {
             return Result.Failure<IReadOnlyList<PlannedRound>>(QuizErrors.InsufficientSongs);
         }
 
-        return Result.Success(rounds);
+        // Keep the fair split per playlist, but within each playlist prefer songs with previews.
+        var picker = CreateTrackPicker();
+        var rounds = new List<PlannedRound>(quotas.Count);
+        foreach (var quota in quotas)
+        {
+            var picked = await picker
+                .PickAsync([.. quota.TrackIds.Select(id => tracksById[id])], quota.Quota, cancellationToken)
+                .ConfigureAwait(false);
+            rounds.Add(new PlannedRound(quota.Title, [.. picked.Select(t => t.Identifier)]));
+        }
+
+        return Result.Success<IReadOnlyList<PlannedRound>>(rounds);
     }
 
     private const int MaxRoundTitleLength = 200;
@@ -309,35 +340,19 @@ internal sealed class GenerateQuizCommandHandler(
             return Result.Failure<IReadOnlyList<string>>(tracksResult.ApplicationError);
         }
 
-        var allIds = tracksResult.Value
+        var tracks = tracksResult.Value
             .Where(t => !string.IsNullOrEmpty(t.Identifier))
-            .Select(t => t.Identifier)
-            .Distinct()
+            .DistinctBy(t => t.Identifier, StringComparer.Ordinal)
             .ToArray();
 
-        if (allIds.Length < 2)
+        if (tracks.Length < 2)
         {
             return Result.Failure<IReadOnlyList<string>>(QuizErrors.InsufficientSongs);
         }
 
-        // Random sample down to the user's cap to keep quiz length within their tier.
-        IReadOnlyList<string> sampled = allIds.Length <= maxSongs
-            ? allIds
-            : SampleWithoutReplacement(allIds, maxSongs);
-
-        return Result.Success(sampled);
-    }
-
-    private static string[] SampleWithoutReplacement(string[] source, int count)
-    {
-        // Partial Fisher-Yates over a copy: O(count) work, unbiased sampling without replacement.
-        var copy = (string[])source.Clone();
-        for (var i = 0; i < count; i++)
-        {
-            var j = i + RandomNumberGenerator.GetInt32(copy.Length - i);
-            (copy[i], copy[j]) = (copy[j], copy[i]);
-        }
-        return copy[..count];
+        // Pick down to the user's cap, preferring songs that have a preview clip.
+        var picked = await CreateTrackPicker().PickAsync(tracks, maxSongs, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<string>>([.. picked.Select(t => t.Identifier)]);
     }
 
     private async Task<Result<Song[]>> UpsertSongsFromSpotifyAsync(

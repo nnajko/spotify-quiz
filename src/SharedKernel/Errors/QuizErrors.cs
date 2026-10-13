@@ -20,5 +20,7 @@ public static class QuizErrors
     public static readonly ApplicationError TooManySections = new("Quiz.TooManySections", "This quiz has reached the maximum number of sections.");
     public static readonly ApplicationError InvalidSectionOrder = new("Quiz.InvalidSectionOrder", "The provided section order list does not match this quiz's sections.");
     public static readonly ApplicationError RemixRateLimited = new("Quiz.RemixRateLimited", "You've remixed many quizzes recently. Please try again later.");
+    public static readonly ApplicationError NoSourcePlaylists = new("Quiz.NoSourcePlaylists", "This quiz was created before playlist information was saved, so its songs can't be swapped. Delete the question instead.");
+    public static readonly ApplicationError NoReplacementSongs = new("Quiz.NoReplacementSongs", "All songs from the quiz's playlists are already in the quiz.");
     public static readonly ApplicationError RegenerationLimitReached = new("Quiz.RegenerationLimitReached", "You've reached the question-regeneration limit for this quiz.");
 }

@@ -111,4 +111,7 @@ public sealed record QuizDto
 
     /// <summary>Question style the quiz was generated with: Festive, Classic or Nerdy.</summary>
     public string Style { get; init; } = nameof(Domain.Enums.QuizStyle.Classic);
+
+    /// <summary>Whether songs can be swapped for others from the quiz's source playlists.</summary>
+    public bool CanReplaceSongs { get; init; }
 }

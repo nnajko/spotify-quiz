@@ -6,6 +6,7 @@ using Application.Features.Quizzes.Commands;
 using Common.Tests.Fixtures;
 
 using Domain.Entities;
+using Domain.Enums;
 
 using FluentAssertions;
 
@@ -64,7 +65,7 @@ public sealed class GenerateQuizMultiPlaylistTests : IDisposable
             .Returns(call => Result.Success<IReadOnlyList<Track>>(
                 [.. call.Arg<IReadOnlyList<string>>().Select(id => new Track { Identifier = id, Title = id, Artist = "Artist", Album = "Album", Year = 2000 })]));
 
-        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>())
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
             .Returns("job-key");
 
         _handler = new GenerateQuizCommandHandler(
@@ -101,7 +102,7 @@ public sealed class GenerateQuizMultiPlaylistTests : IDisposable
             Arg.Is<QuizRound[]?>(rounds =>
                 rounds != null &&
                 rounds.Select(r => r.Title).SequenceEqual(ExpectedTitles) &&
-                rounds.Select(r => r.SongIds.Count).SequenceEqual(ExpectedRoundSizes)));
+                rounds.Select(r => r.SongIds.Count).SequenceEqual(ExpectedRoundSizes)), Arg.Any<QuizStyle>(), Arg.Any<string?>());
         // One credit, as for any other quiz.
         await _creditService.Received(1).UseCreditAsync(_userId, Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
@@ -121,7 +122,7 @@ public sealed class GenerateQuizMultiPlaylistTests : IDisposable
         await _spotifyApiService.Received(1).GetPlaylistTracksAsync(PlaylistA);
         await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(
             Arg.Any<Guid>(), Arg.Any<Guid[]>(), _userId,
-            Arg.Is<QuizRound[]?>(rounds => rounds != null && rounds.Length == 2));
+            Arg.Is<QuizRound[]?>(rounds => rounds != null && rounds.Length == 2), Arg.Any<QuizStyle>(), Arg.Any<string?>());
     }
 
     [Fact]
@@ -150,7 +151,7 @@ public sealed class GenerateQuizMultiPlaylistTests : IDisposable
         result.IsSuccess.Should().BeTrue();
         await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(
             Arg.Any<Guid>(), Arg.Any<Guid[]>(), _userId,
-            Arg.Is<QuizRound[]?>(rounds => rounds != null && rounds[1].Title == "Omgång 2"));
+            Arg.Is<QuizRound[]?>(rounds => rounds != null && rounds[1].Title == "Omgång 2"), Arg.Any<QuizStyle>(), Arg.Any<string?>());
     }
 
     [Fact]

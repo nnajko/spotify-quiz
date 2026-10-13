@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 
 using Application.Common.Constants;
 using Application.Common.Interfaces;
+using Application.Common.Previews;
 
 using Infrastructure.Services.Previews;
 
@@ -53,17 +54,26 @@ internal sealed class DeezerPreviewService(HttpClient httpClient, ICacheService 
 
     private async Task<string?> LookupByQueryAsync(string artist, string title, CancellationToken cancellationToken)
     {
-        var cacheKey = CacheKeys.DeezerPreviewByQuery(artist, title);
+        // Same cleaning and match guard as the iTunes lookup.
+        var queryArtist = PreviewSearchText.PrimaryArtist(artist);
+        var queryTitle = PreviewSearchText.CleanTitle(title);
+        if (queryArtist.Length == 0 || queryTitle.Length == 0)
+        {
+            return null;
+        }
+
+        var cacheKey = CacheKeys.DeezerPreviewByQuery(queryArtist, queryTitle);
         var cached = cacheService.GetValue<string?>(cacheKey);
         if (cached is not null)
         {
             return cached.Length == 0 ? null : cached;
         }
 
-        // Use Deezer's structured search syntax for better matching.
-        var query = $"artist:\"{artist}\" track:\"{title}\"";
-        var url = $"search?q={Uri.EscapeDataString(query)}&limit=1";
-        var preview = await FetchSearchPreviewAsync(url, cancellationToken).ConfigureAwait(false);
+        // Plain "artist title" query: Deezer's structured artist:"…" track:"…" syntax currently
+        // returns no results. The match guard below rejects covers, karaoke and other songs.
+        var query = $"{queryArtist} {queryTitle}";
+        var url = $"search?q={Uri.EscapeDataString(query)}&limit=5";
+        var preview = await FetchSearchPreviewAsync(url, queryArtist, queryTitle, cancellationToken).ConfigureAwait(false);
         cacheService.SetValue(cacheKey, preview ?? string.Empty, CacheDuration);
         return preview;
     }
@@ -100,7 +110,7 @@ internal sealed class DeezerPreviewService(HttpClient httpClient, ICacheService 
 #pragma warning restore CA1031
     }
 
-    private async Task<string?> FetchSearchPreviewAsync(string relativeUrl, CancellationToken cancellationToken)
+    private async Task<string?> FetchSearchPreviewAsync(string relativeUrl, string artist, string title, CancellationToken cancellationToken)
     {
         try
         {
@@ -113,7 +123,10 @@ internal sealed class DeezerPreviewService(HttpClient httpClient, ICacheService 
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             var parsed = JsonSerializer.Deserialize<DeezerSearchResponse>(json);
-            return parsed?.Data?.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.Preview))?.Preview;
+            return parsed?.Data?
+                .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.Preview)
+                                     && PreviewSearchText.IsSameSong(artist, title, t.Artist?.Name, t.Title))?
+                .Preview;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -131,6 +144,18 @@ internal sealed class DeezerPreviewService(HttpClient httpClient, ICacheService 
     {
         [JsonPropertyName("preview")]
         public string? Preview { get; init; }
+
+        [JsonPropertyName("title")]
+        public string? Title { get; init; }
+
+        [JsonPropertyName("artist")]
+        public DeezerArtist? Artist { get; init; }
+    }
+
+    private sealed class DeezerArtist
+    {
+        [JsonPropertyName("name")]
+        public string? Name { get; init; }
     }
 
     private sealed class DeezerSearchResponse

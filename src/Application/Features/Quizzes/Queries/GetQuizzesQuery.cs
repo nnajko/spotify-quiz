@@ -55,6 +55,7 @@ internal sealed class GetQuizzesQueryHandler(
                 IsPublic = x.IsPublic,
                 PublicationStatus = x.PublicationStatus.ToString(),
                 Style = x.Style.ToString(),
+                CanReplaceSongs = x.SourcePlaylistIds != null,
                 RejectionReason = x.RejectionReason,
                 OwnerId = x.OwnerId,
                 CoverImageUrl = x.CoverImageUrl,
