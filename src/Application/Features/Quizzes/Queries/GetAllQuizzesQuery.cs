@@ -60,7 +60,7 @@ internal sealed class GetAllQuizzesQueryHandler(
 {
     private const string SystemQuizCreatorName = "Quizlas";
 
-    [SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "ToLowerInvariant is used in EF Core expression trees, translated to SQL LOWER()")]
+    [SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "Search terms are lower-cased to match the SQL lower() comparison")]
     public async Task<Result<AllQuizzesResponse>> Handle(
         GetAllQuizzesQuery query,
         CancellationToken cancellationToken = default)
@@ -83,14 +83,17 @@ internal sealed class GetAllQuizzesQueryHandler(
             foreach (var term in terms)
             {
                 var pattern = $"%{term}%";
+                // ToLower(), not ToLowerInvariant(): Npgsql can't translate the invariant variant
+#pragma warning disable CA1304, CA1311 // EF translates ToLower() to SQL lower()
                 baseQuery = baseQuery.Where(q =>
-                    EF.Functions.Like(q.Title.ToLowerInvariant(), pattern) ||
-                    EF.Functions.Like(q.Description.ToLowerInvariant(), pattern) ||
+                    EF.Functions.Like(q.Title.ToLower(), pattern) ||
+                    EF.Functions.Like(q.Description.ToLower(), pattern) ||
                     (q.Owner != null && (
-                        EF.Functions.Like(q.Owner.FirstName.ToLowerInvariant(), pattern) ||
-                        EF.Functions.Like(q.Owner.LastName.ToLowerInvariant(), pattern) ||
-                        EF.Functions.Like(q.Owner.Email.ToLowerInvariant(), pattern)
+                        EF.Functions.Like(q.Owner.FirstName.ToLower(), pattern) ||
+                        EF.Functions.Like(q.Owner.LastName.ToLower(), pattern) ||
+                        EF.Functions.Like(q.Owner.Email.ToLower(), pattern)
                     )));
+#pragma warning restore CA1304, CA1311
             }
         }
 

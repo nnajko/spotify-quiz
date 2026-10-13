@@ -1,5 +1,6 @@
 using Application.Abstractions.Messaging;
 using Application.Common.Interfaces;
+using Application.Features.Quizzes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,8 @@ public sealed record AddQuestionToSectionCommand : ICommand
 
 internal sealed class AddQuestionToSectionCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<AddQuestionToSectionCommand>
 {
     public async Task<Result> Handle(AddQuestionToSectionCommand command, CancellationToken cancellationToken = default)
@@ -50,7 +52,9 @@ internal sealed class AddQuestionToSectionCommandHandler(
         }
 
         section.Questions.Add(question);
+        QuizModeration.RequireReapprovalAfterOwnerEdit(section.Quizzes, currentUser);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        QuizModeration.InvalidateCache(section.Quizzes, cacheInvalidation);
 
         return Result.Success();
     }

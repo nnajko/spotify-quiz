@@ -20,6 +20,12 @@ public interface ICacheInvalidationService
     void InvalidateQuiz(Guid quizId);
 
     /// <summary>
+    /// Invalidates every cached quiz and public listing. Used for changes that can affect many
+    /// quizzes at once, such as editing a song.
+    /// </summary>
+    void InvalidateAllQuizzes();
+
+    /// <summary>
     /// Invalidates all cached quizzes for a specific user.
     /// </summary>
     /// <param name="userId">The ID of the user whose quizzes should be invalidated.</param>

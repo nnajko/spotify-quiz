@@ -1,3 +1,4 @@
+using Application.Common.Interfaces;
 using Application.Features.Songs.Commands;
 
 using Common.Tests.Fixtures;
@@ -5,6 +6,8 @@ using Common.Tests.Fixtures;
 using Domain.Entities;
 
 using FluentAssertions;
+
+using NSubstitute;
 
 using SharedKernel.Errors;
 
@@ -20,7 +23,7 @@ public sealed class UpdateSongCommandHandlerTests : IDisposable
     public UpdateSongCommandHandlerTests()
     {
         _context = MockDbContext.Create();
-        _handler = new UpdateSongCommandHandler(_context);
+        _handler = new UpdateSongCommandHandler(_context, Substitute.For<ICacheInvalidationService>());
     }
 
     [Fact]

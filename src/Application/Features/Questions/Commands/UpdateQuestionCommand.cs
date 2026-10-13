@@ -1,6 +1,7 @@
 using Application.Abstractions.Messaging;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
+using Application.Features.Quizzes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,8 @@ public sealed record UpdateQuestionCommand : ICommand<QuestionDto>
 
 internal sealed class UpdateQuestionCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<UpdateQuestionCommand, QuestionDto>
 {
     public async Task<Result<QuestionDto>> Handle(UpdateQuestionCommand command, CancellationToken cancellationToken = default)
@@ -46,6 +48,9 @@ internal sealed class UpdateQuestionCommandHandler(
             }
         }
 
+        var affectedQuizzes = question.Sections.SelectMany(s => s.Quizzes).Distinct().ToList();
+        QuizModeration.RequireReapprovalAfterOwnerEdit(affectedQuizzes, currentUser);
+
         var entry = context.Questions.Entry(question);
         entry.CurrentValues.SetValues(new
         {
@@ -54,6 +59,7 @@ internal sealed class UpdateQuestionCommandHandler(
         });
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        QuizModeration.InvalidateCache(affectedQuizzes, cacheInvalidation);
 
         return new QuestionDto
         {

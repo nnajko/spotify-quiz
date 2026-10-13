@@ -65,13 +65,13 @@ public sealed class CreateSectionCommandValidatorTests
     }
 
     [Fact]
-    public void Validate_WhenDescriptionExceeds500Characters_ShouldHaveValidationError()
+    public void Validate_WhenDescriptionExceeds400Characters_ShouldHaveValidationError()
     {
         // Arrange
         var command = new CreateSectionCommand
         {
             Title = "Valid Title",
-            Description = new string('a', 501)
+            Description = new string('a', 401)
         };
 
         // Act
@@ -79,7 +79,7 @@ public sealed class CreateSectionCommandValidatorTests
 
         // Assert
         result.IsValid.Should().BeFalse();
-        result.Errors.Should().Contain(e => e.PropertyName == "Description" && e.ErrorMessage == "Description must not exceed 500 characters.");
+        result.Errors.Should().Contain(e => e.PropertyName == "Description" && e.ErrorMessage == "Description must not exceed 400 characters.");
     }
 
     [Fact]

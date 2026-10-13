@@ -32,7 +32,8 @@ public sealed record UpdateQuizVisibilityCommand : ICommand<QuizVisibilityDto>
 
 internal sealed class UpdateQuizVisibilityCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<UpdateQuizVisibilityCommand, QuizVisibilityDto>
 {
     public async Task<Result<QuizVisibilityDto>> Handle(
@@ -69,6 +70,8 @@ internal sealed class UpdateQuizVisibilityCommandHandler(
         quiz.ReviewedById = currentUser.UserId;
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        cacheInvalidation.InvalidateQuiz(quiz.Id);
 
         return new QuizVisibilityDto
         {

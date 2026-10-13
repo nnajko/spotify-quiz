@@ -2,6 +2,7 @@ using Application.Abstractions.Messaging;
 using Application.Common.Interfaces;
 
 using Domain.Enums;
+using Domain.Events;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -72,8 +73,12 @@ internal sealed class SubmitQuizForApprovalCommandHandler(
         // Submit for approval
         quiz.PublicationStatus = PublicationStatus.PendingApproval;
         quiz.RejectionReason = null;
+        quiz.ModerationFeedback = null;
         quiz.ReviewedAt = null;
         quiz.ReviewedById = null;
+
+        // Dispatched after SaveChanges; queues the automated moderation review.
+        quiz.AddDomainEvent(new QuizSubmittedForReviewDomainEvent(quiz.Id));
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 

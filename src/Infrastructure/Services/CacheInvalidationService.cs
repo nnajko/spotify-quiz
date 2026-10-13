@@ -33,6 +33,13 @@ public sealed class CacheInvalidationService : ICacheInvalidationService
     }
 
     /// <inheritdoc />
+    public void InvalidateAllQuizzes()
+    {
+        _cache.RemoveByPrefix(CacheKeys.QuizPrefix);
+        InvalidatePublicQuizzes();
+    }
+
+    /// <inheritdoc />
     public void InvalidateUserQuizzes(Guid userId)
     {
         _cache.RemoveByPrefix(CacheKeys.UserQuizzesPrefix(userId));

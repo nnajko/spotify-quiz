@@ -20,14 +20,15 @@ public sealed record GetQuizQuery : IQuery<QuizDto>
 internal sealed class GetQuizQueryHandler(
     IApplicationDbContext context,
     ICacheService cacheService,
-    IQuizSettings quizSettings
+    IQuizSettings quizSettings,
+    ICurrentUser currentUser
 ) : IQueryHandler<GetQuizQuery, QuizDto>
 {
     private static readonly TimeSpan PublicQuizCacheDuration = TimeSpan.FromMinutes(15);
 
     public async Task<Result<QuizDto>> Handle(GetQuizQuery query, CancellationToken cancellationToken = default)
     {
-        // Try to get from cache first (only for public quizzes)
+        // Try to get from cache first (only approved quizzes are cached, so these are visible to everyone)
         var cacheKey = CacheKeys.Quiz(query.Id);
         var cachedResult = cacheService.GetValue<QuizDto>(cacheKey);
         if (cachedResult is not null)
@@ -49,6 +50,16 @@ internal sealed class GetQuizQueryHandler(
             return Result.Failure<QuizDto>(QuizErrors.NotFound);
         }
 
+        // Drafts, pending and rejected quizzes (including their answers) are only visible to the
+        // owner and admins. Report NotFound to everyone else so quiz IDs can't be probed.
+        var canView = quiz.PublicationStatus == PublicationStatus.Approved
+            || currentUser.IsAdmin
+            || (currentUser.UserId is { } userId && quiz.OwnerId == userId);
+        if (!canView)
+        {
+            return Result.Failure<QuizDto>(QuizErrors.NotFound);
+        }
+
         // Read denormalized rating aggregate off the Quiz row; favorite count still needs
         // an aggregate query (favorites aren't denormalized — read frequency is lower).
         const int MinRatingsForAverage = 3;
@@ -58,6 +69,27 @@ internal sealed class GetQuizQueryHandler(
         var favoriteCount = await context.QuizFavorites
             .CountAsync(f => f.QuizId == quiz.Id, cancellationToken)
             .ConfigureAwait(false);
+
+        // Remix lineage: only link to the original while it is public, so a remix never
+        // reveals the title of a quiz that has since been unpublished
+        var original = quiz.OriginalQuizId is { } originalId
+            ? await context.Quizzes
+                .AsNoTracking()
+                .Where(q => q.Id == originalId && q.PublicationStatus == PublicationStatus.Approved)
+                .Select(q => new { q.Id, q.Title })
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false)
+            : null;
+
+        // Creator credit: only exposed when the owner has a public profile (a username)
+        var owner = quiz.OwnerId is { } ownerId
+            ? await context.Users
+                .AsNoTracking()
+                .Where(u => u.Id == ownerId && u.Username != null)
+                .Select(u => new { u.Username, u.FirstName, u.LastName })
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false)
+            : null;
 
         // Get all song IDs from the quiz questions
         var songIds = quiz.Sections
@@ -84,7 +116,12 @@ internal sealed class GetQuizQueryHandler(
             IsPublic = quiz.IsPublic,
             PublicationStatus = quiz.PublicationStatus.ToString(),
             RejectionReason = quiz.RejectionReason,
+            ModerationFeedback = quiz.ModerationFeedback,
             OwnerId = quiz.OwnerId,
+            OwnerUsername = owner?.Username,
+            OwnerDisplayName = owner is null ? null : $"{owner.FirstName} {owner.LastName}".Trim(),
+            CreatedAt = quiz.Created,
+            UpdatedAt = quiz.LastModified,
             CoverImageUrl = quiz.CoverImageUrl,
             CoverImageThumbUrl = quiz.CoverImageThumbUrl,
             CoverImageAuthor = quiz.CoverImageAuthor,
@@ -98,6 +135,9 @@ internal sealed class GetQuizQueryHandler(
             RatingAverage = ratingAverage,
             RatingCount = ratingCount,
             FavoriteCount = favoriteCount,
+            OriginalQuizId = original?.Id,
+            OriginalQuizTitle = original?.Title,
+            RemixCount = quiz.RemixCount,
             Sections = quiz.Sections
                 .OrderBy(s => s.Order)
                 .ThenBy(s => s.Created)

@@ -2,6 +2,7 @@ using Application.Abstractions.Interfaces;
 using Application.Abstractions.Messaging;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
+using Application.Features.Quizzes;
 
 using Domain.Entities;
 
@@ -29,9 +30,12 @@ internal sealed class AddSpotifyTrackQuestionCommandHandler(
     ICurrentUser currentUser,
     ISpotifyApiService spotifyApiService,
     IPreviewLookupService previewLookupService,
-    IAiService aiService
+    IAiService aiService,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<AddSpotifyTrackQuestionCommand, QuestionDto>
 {
+    private const int MaxQuestionsPerSection = 50;
+
     public async Task<Result<QuestionDto>> Handle(AddSpotifyTrackQuestionCommand command, CancellationToken cancellationToken = default)
     {
         var section = await context.Sections
@@ -48,6 +52,12 @@ internal sealed class AddSpotifyTrackQuestionCommandHandler(
         if (!currentUser.IsAdmin && !section.Quizzes.Any(q => q.OwnerId == currentUser.UserId))
         {
             return Result.Failure<QuestionDto>(SectionErrors.NotAuthorized);
+        }
+
+        // Check before the Spotify and AI calls, which are the expensive part
+        if (section.Questions.Count >= MaxQuestionsPerSection)
+        {
+            return Result.Failure<QuestionDto>(SectionErrors.TooManyQuestions);
         }
 
         // Get or create the Song from Spotify metadata.
@@ -115,9 +125,11 @@ internal sealed class AddSpotifyTrackQuestionCommandHandler(
         // Add the Question to its DbSet first so EF tracks it as Added with a generated Id
         // before we link it via the M2M join — otherwise the join insert can race the
         // Question insert and produce an FK violation on QuestionSection.QuestionsId.
+        QuizModeration.RequireReapprovalAfterOwnerEdit(section.Quizzes, currentUser);
         context.Questions.Add(question);
         section.Questions.Add(question);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        QuizModeration.InvalidateCache(section.Quizzes, cacheInvalidation);
 
         return new QuestionDto
         {

@@ -24,7 +24,8 @@ public sealed record UpdateSongCommand : ICommand<SongDto>
 }
 
 internal sealed class UpdateSongCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<UpdateSongCommand, SongDto>
 {
     public async Task<Result<SongDto>> Handle(UpdateSongCommand command, CancellationToken cancellationToken = default)
@@ -52,6 +53,9 @@ internal sealed class UpdateSongCommandHandler(
         });
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // Cached quizzes embed song data (title, artist, preview URL)
+        cacheInvalidation.InvalidateAllQuizzes();
 
         return new SongDto
         {

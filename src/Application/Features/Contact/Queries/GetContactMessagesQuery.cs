@@ -22,14 +22,18 @@ internal sealed class GetContactMessagesQueryHandler(
         GetContactMessagesQuery query,
         CancellationToken cancellationToken = default)
     {
+        // Clamp paging: page 0 would produce a negative OFFSET (a 500), and pageSize is unbounded
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
         var totalCount = await context.ContactMessages.CountAsync(cancellationToken).ConfigureAwait(false);
         var unreadCount = await context.ContactMessages.CountAsync(x => !x.IsRead, cancellationToken).ConfigureAwait(false);
 
         var items = await context.ContactMessages
             .AsNoTracking()
             .OrderByDescending(x => x.Created)
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(x => new ContactMessageDto
             {
                 Id = x.Id,
@@ -43,18 +47,18 @@ internal sealed class GetContactMessagesQueryHandler(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        var totalPages = (int)Math.Ceiling(totalCount / (double)query.PageSize);
+        var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
 
         return new ContactMessagesResponse
         {
             Items = items,
             TotalCount = totalCount,
             UnreadCount = unreadCount,
-            Page = query.Page,
-            PageSize = query.PageSize,
+            Page = page,
+            PageSize = pageSize,
             TotalPages = totalPages,
-            HasNextPage = query.Page < totalPages,
-            HasPreviousPage = query.Page > 1
+            HasNextPage = page < totalPages,
+            HasPreviousPage = page > 1
         };
     }
 }

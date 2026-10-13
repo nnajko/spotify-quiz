@@ -12,6 +12,6 @@ internal sealed class CreateSectionCommandValidator : AbstractValidator<CreateSe
 
         RuleFor(x => x.Description)
             .NotEmpty().WithMessage("Description is required.")
-            .MaximumLength(500).WithMessage("Description must not exceed 500 characters.");
+            .MaximumLength(400).WithMessage("Description must not exceed 400 characters.");
     }
 }

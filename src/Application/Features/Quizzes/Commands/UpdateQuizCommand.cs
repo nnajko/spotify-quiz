@@ -88,13 +88,12 @@ internal sealed class UpdateQuizCommandHandler(
             }
         }
 
+        QuizModeration.RequireReapprovalAfterOwnerEdit([quiz], currentUser);
+
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        // Invalidate cache if quiz is public
-        if (quiz.IsPublic)
-        {
-            cacheInvalidation.InvalidateQuiz(quiz.Id);
-        }
+        // Always invalidate: the quiz may just have left the approved state
+        cacheInvalidation.InvalidateQuiz(quiz.Id);
 
         return new QuizDto
         {

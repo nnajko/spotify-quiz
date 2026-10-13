@@ -16,7 +16,8 @@ public sealed record ReorderSectionsCommand : ICommand
 
 internal sealed class ReorderSectionsCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<ReorderSectionsCommand>
 {
     public async Task<Result> Handle(ReorderSectionsCommand command, CancellationToken cancellationToken = default)
@@ -44,6 +45,7 @@ internal sealed class ReorderSectionsCommandHandler(
             return Result.Failure(QuizErrors.InvalidSectionOrder);
         }
 
+        QuizModeration.RequireReapprovalAfterOwnerEdit([quiz], currentUser);
         for (var i = 0; i < command.OrderedSectionIds.Count; i++)
         {
             var section = quiz.Sections.First(s => s.Id == command.OrderedSectionIds[i]);
@@ -51,6 +53,7 @@ internal sealed class ReorderSectionsCommandHandler(
         }
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        cacheInvalidation.InvalidateQuiz(quiz.Id);
         return Result.Success();
     }
 }

@@ -35,10 +35,15 @@ public sealed class MemoryCacheService : ICacheService
             AbsoluteExpirationRelativeToNow = expiration ?? DefaultExpiration
         };
 
-        // Register a callback to remove the key from tracking when it expires
-        options.RegisterPostEvictionCallback((evictedKey, _, _, _) =>
+        // Register a callback to remove the key from tracking when it expires. Skip Replaced: the
+        // callback runs asynchronously and would otherwise untrack the new entry that replaced it,
+        // so RemoveByPrefix would miss it.
+        options.RegisterPostEvictionCallback((evictedKey, _, reason, _) =>
         {
-            _keys.TryRemove(evictedKey.ToString()!, out _);
+            if (reason != EvictionReason.Replaced)
+            {
+                _keys.TryRemove(evictedKey.ToString()!, out _);
+            }
         });
 
         _cache.Set(key, value, options);

@@ -12,6 +12,7 @@ namespace Api.Features.Quizzes;
 public sealed class GetPublicQuizzesEndpoint : ICarterModule
 {
     public const string ModuleName = "GetPublicQuizzes";
+    private const int MaxTagFilters = 8;
 
     public void AddRoutes(IEndpointRouteBuilder app)
     {
@@ -31,6 +32,8 @@ public sealed class GetPublicQuizzesEndpoint : ICarterModule
                         .Select(s => Guid.TryParse(s, out var g) ? g : (Guid?)null)
                         .Where(g => g.HasValue)
                         .Select(g => g!.Value)
+                        .Distinct()
+                        .Take(MaxTagFilters)
                         .ToArray();
                     if (ids.Length > 0)
                     {
@@ -58,6 +61,7 @@ public sealed class GetPublicQuizzesEndpoint : ICarterModule
             })
             .WithTags(Tags.Quizzes)
             .Produces<PublicQuizzesResponse>()
+            .RequireRateLimiting("public-search")
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
             .AllowAnonymous()
             .WithName(ModuleName);

@@ -15,7 +15,8 @@ public sealed record DeleteTagCommand : ICommand
 
 internal sealed class DeleteTagCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheService cacheService
 ) : ICommandHandler<DeleteTagCommand>
 {
     public async Task<Result> Handle(DeleteTagCommand command, CancellationToken cancellationToken = default)
@@ -33,6 +34,8 @@ internal sealed class DeleteTagCommandHandler(
 
         context.Tags.Remove(tag);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        // Collections are tags; their cached pages show the tag's slug and active state.
+        cacheService.RemoveByPrefix(Collections.CollectionCacheKeys.Prefix);
         return Result.Success();
     }
 }

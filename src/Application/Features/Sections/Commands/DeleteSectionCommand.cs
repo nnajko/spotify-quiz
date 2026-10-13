@@ -1,5 +1,6 @@
 using Application.Abstractions.Messaging;
 using Application.Common.Interfaces;
+using Application.Features.Quizzes;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -15,7 +16,8 @@ public sealed record DeleteSectionCommand : ICommand
 
 internal sealed class DeleteSectionCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<DeleteSectionCommand>
 {
     public async Task<Result> Handle(DeleteSectionCommand command, CancellationToken cancellationToken = default)
@@ -41,12 +43,17 @@ internal sealed class DeleteSectionCommandHandler(
             }
         }
 
+        // Capture affected quizzes before the section (and its quiz links) is removed
+        var affectedQuizzes = section.Quizzes.ToList();
+        QuizModeration.RequireReapprovalAfterOwnerEdit(affectedQuizzes, currentUser);
+
         // Remove all questions from the section first
         section.Questions.Clear();
 
         context.Sections.Remove(section);
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        QuizModeration.InvalidateCache(affectedQuizzes, cacheInvalidation);
 
         return Result.Success();
     }

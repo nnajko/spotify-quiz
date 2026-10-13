@@ -21,7 +21,8 @@ public sealed record UpdateTagCommand : ICommand<TagDto>
 
 internal sealed partial class UpdateTagCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheService cacheService
 ) : ICommandHandler<UpdateTagCommand, TagDto>
 {
     [GeneratedRegex(@"^[a-z0-9-]{1,50}$")]
@@ -66,6 +67,8 @@ internal sealed partial class UpdateTagCommandHandler(
         tag.Name = name;
         tag.IsActive = command.IsActive;
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        // Collections are tags; their cached pages show the tag's slug and active state.
+        cacheService.RemoveByPrefix(Collections.CollectionCacheKeys.Prefix);
 
         return new TagDto { Id = tag.Id, Slug = tag.Slug, Name = tag.Name, IsActive = tag.IsActive };
     }

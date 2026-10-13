@@ -2,6 +2,8 @@ using Application.Abstractions.Messaging;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
 
+using Domain.Entities;
+
 using Microsoft.EntityFrameworkCore;
 
 using SharedKernel;
@@ -16,6 +18,10 @@ internal sealed class GetQuizzesQueryHandler(
     ICurrentUser currentUser
 ) : IQueryHandler<GetQuizzesQuery, IReadOnlyList<QuizDto>>
 {
+    // Admins see every user's quizzes here, including all sections and questions. Bound it so the
+    // response doesn't grow with the whole database; the paginated /api/admin/quizzes list covers the rest.
+    private const int MaxAdminResults = 200;
+
     public async Task<Result<IReadOnlyList<QuizDto>>> Handle(GetQuizzesQuery query, CancellationToken cancellationToken = default)
     {
         if (currentUser.UserId is null)
@@ -32,10 +38,13 @@ internal sealed class GetQuizzesQueryHandler(
             baseQuery = baseQuery.Where(x => x.OwnerId == currentUser.UserId);
         }
 
-        var quizzes = await baseQuery
-            .Include(x => x.Sections)
-            .ThenInclude(x => x.Questions)
-            .OrderByDescending(x => x.Created)
+        IQueryable<Quiz> orderedQuery = baseQuery.OrderByDescending(x => x.Created);
+        if (currentUser.IsAdmin)
+        {
+            orderedQuery = orderedQuery.Take(MaxAdminResults);
+        }
+
+        var quizzes = await orderedQuery
             .Select(x => new QuizDto
             {
                 Id = x.Id,

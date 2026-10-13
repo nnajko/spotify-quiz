@@ -47,6 +47,7 @@ public sealed class QuizPlayEndpoint : ICarterModule
             .Produces<QuizPlaySessionDto>()
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
             .AllowAnonymous()
+            .RequireRateLimiting("anonymous-public")
             .WithName("StartQuizPlay");
 
         app.MapPost("api/quizzes/plays/{sessionId:guid}/complete", async (
@@ -62,6 +63,7 @@ public sealed class QuizPlayEndpoint : ICarterModule
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
             .AllowAnonymous()
+            .RequireRateLimiting("anonymous-public")
             .WithName("CompleteQuizPlay");
 
         // Auth required + owner-or-admin check inside the handler.

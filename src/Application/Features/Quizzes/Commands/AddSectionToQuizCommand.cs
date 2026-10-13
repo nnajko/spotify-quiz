@@ -20,9 +20,12 @@ public sealed record AddSectionToQuizCommand : ICommand<SectionDto>
 
 internal sealed class AddSectionToQuizCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<AddSectionToQuizCommand, SectionDto>
 {
+    private const int MaxSectionsPerQuiz = 20;
+
     public async Task<Result<SectionDto>> Handle(AddSectionToQuizCommand command, CancellationToken cancellationToken = default)
     {
         var quiz = await context.Quizzes
@@ -40,6 +43,11 @@ internal sealed class AddSectionToQuizCommandHandler(
             return Result.Failure<SectionDto>(QuizErrors.NotAuthorized);
         }
 
+        if (quiz.Sections.Count >= MaxSectionsPerQuiz)
+        {
+            return Result.Failure<SectionDto>(QuizErrors.TooManySections);
+        }
+
         var nextOrder = quiz.Sections.Count == 0 ? 0 : quiz.Sections.Max(s => s.Order) + 1;
 
         var section = new Section
@@ -49,8 +57,10 @@ internal sealed class AddSectionToQuizCommandHandler(
             Order = nextOrder
         };
 
+        QuizModeration.RequireReapprovalAfterOwnerEdit([quiz], currentUser);
         quiz.Sections.Add(section);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        cacheInvalidation.InvalidateQuiz(quiz.Id);
 
         return new SectionDto
         {

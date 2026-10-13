@@ -22,6 +22,8 @@ public sealed record PublicQuizSummaryDto
     public required int SectionCount { get; init; }
     public required int QuestionCount { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
+    /// <summary>When the quiz was last approved for publication; content edits require re-approval, so this marks the last public content change (sitemap lastmod).</summary>
+    public DateTimeOffset? PublishedAt { get; init; }
     public required string CreatorName { get; init; }
     /// <summary>Creator's public profile username, if they've claimed one.</summary>
     public string? CreatorUsername { get; init; }
@@ -80,6 +82,8 @@ internal sealed class GetPublicQuizzesQueryHandler(
     private const string SystemQuizCreatorName = "Quizlas";
     private const int MinRatingsForAverage = 3;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
+    private const int MaxSearchLength = 100;
+    private const int MaxSearchTerms = 5;
 
     public async Task<Result<PublicQuizzesResponse>> Handle(
         GetPublicQuizzesQuery query,
@@ -88,15 +92,24 @@ internal sealed class GetPublicQuizzesQueryHandler(
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, 50);
 
-        // Tag IDs and sort are part of the cache key so different filters get different cache entries.
+        var terms = ParseSearchTerms(query.Search);
+
+        // Only unsearched listings are cached: search text is free-form, so caching it would let
+        // callers grow the cache without bound. Tag IDs and sort are part of the key so different
+        // filters get different cache entries.
         var tagIds = query.TagIds is { Count: > 0 } ? query.TagIds.OrderBy(g => g).ToArray() : null;
         var tagSuffix = tagIds is null ? string.Empty : "|tags=" + string.Join(',', tagIds);
         var sortSuffix = "|sort=" + query.Sort;
-        var cacheKey = CacheKeys.PublicQuizzes(page, pageSize, query.Search) + tagSuffix + sortSuffix;
-        var cachedResult = cacheService.GetValue<PublicQuizzesResponse>(cacheKey);
-        if (cachedResult is not null)
+        var cacheKey = terms is null
+            ? CacheKeys.PublicQuizzes(page, pageSize, searchTerm: null) + tagSuffix + sortSuffix
+            : null;
+        if (cacheKey is not null)
         {
-            return cachedResult;
+            var cachedResult = cacheService.GetValue<PublicQuizzesResponse>(cacheKey);
+            if (cachedResult is not null)
+            {
+                return cachedResult;
+            }
         }
 
         var baseQuery = context.Quizzes
@@ -113,18 +126,17 @@ internal sealed class GetPublicQuizzesQueryHandler(
         // first/last name). Use ToLower() (not ToLowerInvariant — EF can't translate the
         // invariant variant) so the LIKE is case-insensitive across providers.
 #pragma warning disable CA1304, CA1311 // Specify CultureInfo / culture — EF translates ToLower() to SQL LOWER()
-        if (!string.IsNullOrWhiteSpace(query.Search))
+        if (terms is not null)
         {
-            var terms = query.Search.Trim().ToLower().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             foreach (var term in terms)
             {
-                var pattern = $"%{term}%";
+                var pattern = $"%{EscapeLikePattern(term)}%";
                 baseQuery = baseQuery.Where(q =>
-                    EF.Functions.Like(q.Title.ToLower(), pattern) ||
-                    EF.Functions.Like(q.Description.ToLower(), pattern) ||
+                    EF.Functions.Like(q.Title.ToLower(), pattern, LikeEscapeChar) ||
+                    EF.Functions.Like(q.Description.ToLower(), pattern, LikeEscapeChar) ||
                     (q.Owner != null && (
-                        EF.Functions.Like(q.Owner.FirstName.ToLower(), pattern) ||
-                        EF.Functions.Like(q.Owner.LastName.ToLower(), pattern)
+                        EF.Functions.Like(q.Owner.FirstName.ToLower(), pattern, LikeEscapeChar) ||
+                        EF.Functions.Like(q.Owner.LastName.ToLower(), pattern, LikeEscapeChar)
                     )));
             }
         }
@@ -164,6 +176,7 @@ internal sealed class GetPublicQuizzesQueryHandler(
                 SectionCount = q.Sections.Count,
                 QuestionCount = q.Sections.Sum(s => s.Questions.Count),
                 CreatedAt = q.Created,
+                PublishedAt = q.ReviewedAt,
                 CreatorName = q.Owner != null
                     ? $"{q.Owner.FirstName} {q.Owner.LastName}"
                     : SystemQuizCreatorName,
@@ -191,9 +204,47 @@ internal sealed class GetPublicQuizzesQueryHandler(
             PageSize = pageSize
         };
 
-        // Cache the result
-        cacheService.SetValue(cacheKey, response, CacheDuration);
+        if (cacheKey is not null)
+        {
+            cacheService.SetValue(cacheKey, response, CacheDuration);
+        }
 
         return response;
     }
+
+    private const string LikeEscapeChar = "\\";
+
+    /// <summary>
+    /// Lower-cases and splits the search into at most <see cref="MaxSearchTerms"/> terms, capped at
+    /// <see cref="MaxSearchLength"/> characters. Returns null when there is nothing to search for.
+    /// </summary>
+    private static string[]? ParseSearchTerms(string? search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+        {
+            return null;
+        }
+
+        var trimmed = search.Trim();
+        if (trimmed.Length > MaxSearchLength)
+        {
+            trimmed = trimmed[..MaxSearchLength];
+        }
+
+#pragma warning disable CA1308 // Lower-case to match the SQL LOWER() comparison
+        var terms = trimmed.ToLowerInvariant()
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.Ordinal)
+            .Take(MaxSearchTerms)
+            .ToArray();
+#pragma warning restore CA1308
+
+        return terms.Length == 0 ? null : terms;
+    }
+
+    /// <summary>Escapes LIKE wildcards so a search for "100%" matches literally.</summary>
+    private static string EscapeLikePattern(string term) =>
+        term.Replace(LikeEscapeChar, LikeEscapeChar + LikeEscapeChar, StringComparison.Ordinal)
+            .Replace("%", LikeEscapeChar + "%", StringComparison.Ordinal)
+            .Replace("_", LikeEscapeChar + "_", StringComparison.Ordinal);
 }

@@ -14,7 +14,8 @@ public sealed record DeleteSongCommand : ICommand
 }
 
 internal sealed class DeleteSongCommandHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<DeleteSongCommand>
 {
     public async Task<Result> Handle(DeleteSongCommand command, CancellationToken cancellationToken = default)
@@ -41,6 +42,9 @@ internal sealed class DeleteSongCommandHandler(
         context.Songs.Remove(song);
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // Cached quizzes embed song data (title, artist, preview URL)
+        cacheInvalidation.InvalidateAllQuizzes();
 
         return Result.Success();
     }
