@@ -170,7 +170,7 @@ public static class QuizPrompts
             ## STIL: NÖRDIGT
             Quizet är till för musiknördar som vill bli utmanade.
             - Svårighetsgrad: medelsvåra till svåra frågor, ungefär en tredjedel medel och resten svåra
-            - Gå på djupet: inspelningen, låtskrivare och producenter, samplingar, listhistoria och mindre kända detaljer
+            - Gå på djupet: hur låten kom till, inspelningen, välkända samarbeten och samplingar, listhistoria och influenser
             - Hoppa över de mest kända historierna om låten – de som en vanlig lyssnare redan har hört – och välj en djupare vinkel
             - Svårt får aldrig betyda osäkert – fortfarande bara väldokumenterade fakta och entydiga svar
             """,
@@ -197,8 +197,8 @@ public static class QuizPrompts
             """,
         QuizStyle.Nerdy => """
             ## STIL: NÖRDIGT
-            Frågan ska vara medelsvår till svår och gå på djupet – inspelningen, låtskrivare, samplingar
-            eller listhistoria – men bygga på väldokumenterade fakta.
+            Frågan ska vara medelsvår till svår och gå på djupet – hur låten kom till, inspelningen, välkända
+            samarbeten och samplingar eller listhistoria – men bygga på väldokumenterade fakta.
             """,
         _ => """
             ## STIL: KLASSISKT
@@ -233,6 +233,11 @@ public static class QuizPrompts
     private const string SharedQuestionRules = """
         4. Gå att läsa upp: högst cirka 25 ord, en enda tydlig fråga, inga inskjutna bisatser
         5. Gärna ha en lekfull och varm ton där det passar – men aldrig håna eller förlöjliga verkliga personer
+        6. Ha ett så kort svar som möjligt: ett namn, ett ord eller ett tal – utan förklaringar
+           (t.ex. "Silvia", inte "Carl XVI Gustaf och Silvia")
+        7. INTE innehålla svaret eller göra det självklart (DÅLIGT: "Låten toppade Billboard-listan i vilket land?").
+           Svaret får inte heller stå i låttiteln eller artistnamnet (DÅLIGT: svaret "Göteborg" för låten "Känn ingen sorg för mig Göteborg")
+        8. Vara skriven på naturlig, idiomatisk svenska
         """;
 
     private const string AccuracySection = """
@@ -241,6 +246,17 @@ public static class QuizPrompts
         - Undvik obskyra exakta datum, siffror och listplaceringar om de inte är allmänt kända
         - Är du det minsta osäker: välj en annan vinkel. Hitta aldrig på fakta
         - Ett felaktigt svar förstör stämningen – en enklare men korrekt fråga är alltid bättre
+
+        ### Detaljer som ofta blir fel – undvik dem om de inte är allmänt kända
+        - Vem som spelade vilket instrument eller hade vilken roll i ett band
+        - Vem som producerade, skrev eller mixade en låt (om det inte är allmänt känt, som Nile Rodgers på "Get Lucky")
+        - Vem som regisserade en musikvideo, och vad någon har på sig eller vilken färg något har i en video
+        - Säsong, avsnitt eller tidpunkt då en låt användes i en film eller TV-serie
+        - Exakta listplaceringar, försäljningssiffror och datum
+
+        ### Kontrollera innan du svarar
+        Gå igenom varje fråga och svar: skulle du satsa pengar på att svaret stämmer? Om inte – byt till en
+        annan fråga som du är helt säker på.
         """;
 }
 
