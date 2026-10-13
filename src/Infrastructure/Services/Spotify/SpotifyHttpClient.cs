@@ -5,19 +5,28 @@ using Application.Common.Models;
 
 using Infrastructure.Services.Spotify.Models;
 
+using Microsoft.Extensions.Logging;
+
 using SharedKernel;
 using SharedKernel.Errors;
 
 namespace Infrastructure.Services.Spotify;
 
-internal sealed class SpotifyHttpClient
+internal sealed partial class SpotifyHttpClient
 {
     private const int MaxTracksPerRequest = 50;
-    private readonly HttpClient _httpClient;
 
-    public SpotifyHttpClient(HttpClient httpClient)
+    // Spotify-owned playlists (editorial lists, Discover Weekly, Daily Mix, Daylist…) have ids with
+    // this prefix. Since Nov 2024 Spotify answers 404 for them to newer third-party apps.
+    private const string SpotifyOwnedPlaylistPrefix = "37i9dQZF";
+
+    private readonly HttpClient _httpClient;
+    private readonly ILogger<SpotifyHttpClient> _logger;
+
+    public SpotifyHttpClient(HttpClient httpClient, ILogger<SpotifyHttpClient> logger)
     {
         _httpClient = httpClient;
+        _logger = logger;
         _httpClient.BaseAddress = new Uri("https://api.spotify.com/v1/");
     }
 
@@ -80,7 +89,7 @@ internal sealed class SpotifyHttpClient
         var response = await _httpClient.SendAsync(httpRequestMessage).ConfigureAwait(false);
         if (response.StatusCode != HttpStatusCode.OK)
         {
-            return Result.Failure<string>(SpotifyErrors.PlaylistNotFound);
+            return Result.Failure<string>(await PlaylistErrorAsync(response, playlistId).ConfigureAwait(false));
         }
 
         var responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -103,7 +112,7 @@ internal sealed class SpotifyHttpClient
             var response = await _httpClient.SendAsync(httpRequestMessage).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK)
             {
-                return Result.Failure<IReadOnlyList<Track>>(SpotifyErrors.PlaylistNotFound);
+                return Result.Failure<IReadOnlyList<Track>>(await PlaylistErrorAsync(response, playlistId).ConfigureAwait(false));
             }
 
             var responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -151,6 +160,29 @@ internal sealed class SpotifyHttpClient
             PreviewUrl = trackResponse?.PreviewUrl
         };
     }
+
+    /// <summary>
+    /// Maps a failed playlist request to a specific error and logs Spotify's status, so that expired
+    /// credentials or rate limits aren't reported to users as "private or removed".
+    /// </summary>
+    private async Task<ApplicationError> PlaylistErrorAsync(HttpResponseMessage response, string playlistId)
+    {
+        var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        var status = (int)response.StatusCode;
+        LogPlaylistRequestFailed(_logger, playlistId, status, body.Length > 300 ? body[..300] : body);
+
+        return response.StatusCode switch
+        {
+            HttpStatusCode.NotFound when playlistId.StartsWith(SpotifyOwnedPlaylistPrefix, StringComparison.Ordinal)
+                => SpotifyErrors.SpotifyOwnedPlaylist,
+            HttpStatusCode.NotFound or HttpStatusCode.Forbidden => SpotifyErrors.PlaylistNotFound,
+            HttpStatusCode.TooManyRequests => SpotifyErrors.RateLimited,
+            _ => SpotifyErrors.Unavailable
+        };
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Spotify playlist request for {PlaylistId} failed with HTTP {StatusCode}: {ResponseBody}")]
+    private static partial void LogPlaylistRequestFailed(ILogger logger, string playlistId, int statusCode, string responseBody);
 
     private static Track MapPlaylistTrackToTrack(PlaylistTrack track)
     {
