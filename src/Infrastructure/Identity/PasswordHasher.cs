@@ -15,6 +15,12 @@ internal sealed class PasswordHasher : IPasswordHasher
     public bool Verify(string password, string passwordHash)
     {
         var parts = passwordHash.Split('-');
+        if (parts.Length != 2)
+        {
+            // e.g. User.UnusablePasswordHash for Google-only accounts: never matches
+            return false;
+        }
+
         var hash = Convert.FromHexString(parts[0]);
         var salt = Convert.FromHexString(parts[1]);
 
