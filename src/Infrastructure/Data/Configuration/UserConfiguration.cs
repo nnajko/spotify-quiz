@@ -35,5 +35,13 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.HasIndex(x => x.Username)
             .IsUnique()
             .HasFilter("\"Username\" IS NOT NULL");
+
+        // now() default for rows that existed before the column; the migration backfills them.
+        builder.Property(x => x.CreatedOnUtc).HasDefaultValueSql("now()");
+
+        builder.Property(x => x.GoogleSubject).HasMaxLength(255);
+        builder.HasIndex(x => x.GoogleSubject)
+            .IsUnique()
+            .HasFilter("\"GoogleSubject\" IS NOT NULL");
     }
 }

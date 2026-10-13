@@ -38,7 +38,9 @@ internal sealed partial class DatabaseSeeder(
             PasswordHash = passwordHasher.Hash(defaultUser.Password),
             FirstName = defaultUser.FirstName,
             LastName = defaultUser.LastName,
-            Role = UserRole.Admin // Default seeded user is an admin
+            Role = UserRole.Admin, // Default seeded user is an admin
+            // Configured by the operator, so no verification email is needed (login requires it)
+            EmailVerifiedOnUtc = DateTimeOffset.UtcNow
         };
 
         context.Users.Add(user);

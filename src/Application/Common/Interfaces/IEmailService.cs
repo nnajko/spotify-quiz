@@ -1,9 +1,11 @@
+using Application.Common.DTOs;
+
 using SharedKernel;
 
 namespace Application.Common.Interfaces;
 
 /// <summary>
-/// Service for sending emails via Amazon SES.
+/// Service for sending emails via SMTP.
 /// All user-facing email methods accept a language parameter for localization.
 /// </summary>
 public interface IEmailService
@@ -88,4 +90,36 @@ public interface IEmailService
         string firstName,
         string lastName,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sends the one-off apology email to a user whose original verification email never
+    /// arrived, with a fresh verification link and a note about the bonus credit.
+    /// </summary>
+    /// <param name="validityDays">How long the link is valid (shown in the email).</param>
+    Task<Result> SendReengagementEmailAsync(
+        string email,
+        string firstName,
+        string verificationToken,
+        int validityDays,
+        string language = "sv",
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Renders the re-engagement email (subject + HTML) without sending it, for admin previews.
+    /// </summary>
+    EmailPreview RenderReengagementEmail(string firstName, string verificationToken, int validityDays, string language);
+
+    /// <summary>
+    /// Sends the order confirmation for a credit purchase, including the buyer's waiver of the
+    /// right of withdrawal and the seller's identity.
+    /// </summary>
+    Task<Result> SendOrderConfirmationEmailAsync(
+        OrderConfirmationEmailDto order,
+        string language = "sv",
+        CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// A rendered email, used for previews in the admin panel.
+/// </summary>
+public sealed record EmailPreview(string Subject, string Html);

@@ -34,5 +34,11 @@ internal sealed class CreditConfiguration : IEntityTypeConfiguration<Credit>
         // Index for expiration cleanup job
         builder.HasIndex(x => x.ExpiresAt)
             .HasDatabaseName("IX_Credits_ExpiresAt");
+
+        // Database backstop: at most one re-engagement bonus credit per user
+        builder.HasIndex(x => new { x.UserId, x.Source })
+            .IsUnique()
+            .HasFilter("\"Source\" = 'reengagement_bonus'")
+            .HasDatabaseName("IX_Credits_UserId_Source_ReengagementBonus");
     }
 }

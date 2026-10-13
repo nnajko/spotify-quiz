@@ -1,4 +1,5 @@
 using Application.Abstractions.Interfaces;
+using Application.Common.Models;
 
 using Domain.Entities;
 
@@ -10,7 +11,7 @@ namespace Infrastructure.Services;
 
 public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
 {
-    public async Task<string> TriggerGenerateQuizJob(Guid quizId, Song[] songs, Guid? ownerId)
+    public async Task<string> TriggerGenerateQuizJob(Guid quizId, Song[] songs, Guid? ownerId, QuizRound[]? rounds = null)
     {
         var scheduler = await schedulerFactory.GetScheduler().ConfigureAwait(false);
 
@@ -18,7 +19,8 @@ public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
         {
             { "QuizId", quizId },
             { "Songs", songs },
-            { "OwnerId", ownerId }
+            { "OwnerId", ownerId },
+            { "Rounds", rounds }
         };
 
         var jobKey = new JobKey(GenerateQuizJob.Name);
@@ -47,7 +49,7 @@ public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
         return trigger.JobKey.Name;
     }
 
-    public async Task<string> TriggerUpdateSongsAndGenerateQuizJob(Guid quizId, Guid[] songIds, Guid? ownerId)
+    public async Task<string> TriggerUpdateSongsAndGenerateQuizJob(Guid quizId, Guid[] songIds, Guid? ownerId, QuizRound[]? rounds = null)
     {
         var scheduler = await schedulerFactory.GetScheduler().ConfigureAwait(false);
 
@@ -55,7 +57,8 @@ public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
         {
             { "QuizId", quizId },
             { "SongIds", songIds },
-            { "OwnerId", ownerId }
+            { "OwnerId", ownerId },
+            { "Rounds", rounds }
         };
 
         var jobKey = new JobKey(UpdateSongsJob.Name);

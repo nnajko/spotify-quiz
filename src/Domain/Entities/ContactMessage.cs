@@ -18,9 +18,10 @@ public class ContactMessage : BaseAuditableEntity
     public required string Message { get; init; }
 
     /// <summary>
-    /// The IP address of the client (for reference/spam detection).
+    /// The IP address of the client (for reference/spam detection). Cleared by the
+    /// data-retention job after a short period.
     /// </summary>
-    public string? ClientIp { get; init; }
+    public string? ClientIp { get; set; }
 
     /// <summary>
     /// Whether the message has been read by an admin.

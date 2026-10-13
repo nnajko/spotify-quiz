@@ -95,6 +95,77 @@
   <data name="VerifyEmailExpiry" xml:space="preserve">
     <value>This link will expire in 24 hours. If you didn't create an account, you can safely ignore this email.</value>
   </data>
+  <!-- Re-engagement (verification email that never arrived) -->
+  <data name="ReengagementSubject" xml:space="preserve">
+    <value>Sorry – your Quizlas account is waiting for you</value>
+  </data>
+  <data name="ReengagementHeading" xml:space="preserve">
+    <value>Your account is waiting for you</value>
+  </data>
+  <data name="ReengagementGreeting" xml:space="preserve">
+    <value>Hi {0}!</value>
+  </data>
+  <data name="ReengagementBody" xml:space="preserve">
+    <value>You signed up for Quizlas, but because of a problem on our side your confirmation email was never sent. It's fixed now – sorry for the trouble!</value>
+  </data>
+  <data name="ReengagementButton" xml:space="preserve">
+    <value>Activate your account</value>
+  </data>
+  <data name="ReengagementBonus" xml:space="preserve">
+    <value>As a thank-you for your patience, we've added an extra free credit so you can create a music quiz right away.</value>
+  </data>
+  <data name="ReengagementSignoff" xml:space="preserve">
+    <value>/Quizlas</value>
+  </data>
+  <data name="ReengagementExpiry" xml:space="preserve">
+    <value>The link is valid for {0} days. If you didn't create an account, you can safely ignore this email.</value>
+  </data>
+  <!-- Order confirmation -->
+  <data name="OrderSubject" xml:space="preserve">
+    <value>Order confirmation – Quizlas ({0})</value>
+  </data>
+  <data name="OrderHeading" xml:space="preserve">
+    <value>Thank you for your purchase</value>
+  </data>
+  <data name="OrderGreeting" xml:space="preserve">
+    <value>Hi {0}!</value>
+  </data>
+  <data name="OrderIntro" xml:space="preserve">
+    <value>This confirms your purchase on Quizlas. The credits have been added to your account and can be used straight away.</value>
+  </data>
+  <data name="OrderLabelProduct" xml:space="preserve">
+    <value>Product</value>
+  </data>
+  <data name="OrderLabelCredits" xml:space="preserve">
+    <value>Credits</value>
+  </data>
+  <data name="OrderLabelAmount" xml:space="preserve">
+    <value>Amount paid (incl. VAT where applicable)</value>
+  </data>
+  <data name="OrderLabelDate" xml:space="preserve">
+    <value>Date of purchase</value>
+  </data>
+  <data name="OrderLabelReference" xml:space="preserve">
+    <value>Order reference</value>
+  </data>
+  <data name="OrderLabelOrgNumber" xml:space="preserve">
+    <value>Org. no.</value>
+  </data>
+  <data name="OrderValidity" xml:space="preserve">
+    <value>Purchased credits are valid for {0} years from the date of purchase.</value>
+  </data>
+  <data name="OrderWaiver" xml:space="preserve">
+    <value>At checkout ({0}) you agreed that the credits would be delivered immediately and acknowledged that you thereby lose your right of withdrawal for the delivered credits.</value>
+  </data>
+  <data name="OrderWaiverUnrecorded" xml:space="preserve">
+    <value>The credits were delivered immediately after your purchase.</value>
+  </data>
+  <data name="OrderTerms" xml:space="preserve">
+    <value>The terms that apply to your purchase are available at {0}.</value>
+  </data>
+  <data name="OrderSellerHeading" xml:space="preserve">
+    <value>Seller</value>
+  </data>
   <!-- Common -->
   <data name="Footer" xml:space="preserve">
     <value>Quizlas - Music Quiz Platform</value>

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 
 using Application.Common.Interfaces;
+using Application.Common.Models;
 
 using Domain.Common;
 using Domain.Entities;
@@ -17,7 +18,7 @@ internal sealed partial class GenerateQuiz(
     ILogger<GenerateQuiz> logger
 )
 {
-    public async Task<Result<Quiz>> GenerateQuizWithIdAsync(Guid id, Song[] songs, Guid? ownerId)
+    public async Task<Result<Quiz>> GenerateQuizWithIdAsync(Guid id, Song[] songs, Guid? ownerId, QuizRound[]? rounds = null)
     {
         var quizInformationResult = await aiService.GetQuizInformationAsync(songs).ConfigureAwait(false);
         if (quizInformationResult.IsFailure)
@@ -48,6 +49,11 @@ internal sealed partial class GenerateQuiz(
                 "GenerateQuizWithId.MissingSongs",
                 $"The AI did not include all songs. Missing: {string.Join(", ", missingSongTitles)}"));
         }
+
+        // Multi-playlist quizzes keep the AI's questions but use one section per playlist.
+        var sections = rounds is { Length: > 1 }
+            ? GroupIntoRounds(quizInformationResult.Value.Sections, rounds)
+            : quizInformationResult.Value.Sections;
 
         // Search for a cover image using AI-generated keywords (fall back to title)
         var imageSearchKeywords = quizInformationResult.Value.ImageSearchKeywords;
@@ -91,7 +97,7 @@ internal sealed partial class GenerateQuiz(
             CoverImageAuthorUrl = coverImageAuthorUrl,
             CoverImageSearchKeywords = imageSearchKeywords,
             // Note: PublicationStatus defaults to Draft (private) via entity default
-            Sections = new Collection<Section>([.. quizInformationResult.Value.Sections.Select((section, sectionIndex) => new Section
+            Sections = new Collection<Section>([.. sections.Select((section, sectionIndex) => new Section
             {
                 Title = section.Title,
                 Description = section.Description,
@@ -107,6 +113,37 @@ internal sealed partial class GenerateQuiz(
                 })])
             })])
         };
+    }
+
+    /// <summary>
+    /// Regroups generated questions into the given rounds (in round order, songs in round order),
+    /// titled after each round. Questions whose song isn't in any round are dropped, and rounds
+    /// that end up empty are skipped. Descriptions are left empty since the AI wrote its section
+    /// descriptions for its own grouping.
+    /// </summary>
+    internal static IReadOnlyList<SectionInformation> GroupIntoRounds(
+        IReadOnlyList<SectionInformation> generated,
+        IReadOnlyList<QuizRound> rounds)
+    {
+        var questionsBySong = new Dictionary<Guid, QuestionInformation>();
+        foreach (var question in generated.SelectMany(s => s.Questions))
+        {
+            if (Guid.TryParse(question.Id, out var songId))
+            {
+                questionsBySong.TryAdd(songId, question);
+            }
+        }
+
+        return [.. rounds
+            .Select(round => new SectionInformation
+            {
+                Title = round.Title,
+                Description = string.Empty,
+                Questions = [.. round.SongIds
+                    .Where(questionsBySong.ContainsKey)
+                    .Select(songId => questionsBySong[songId])]
+            })
+            .Where(section => section.Questions.Count > 0)];
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Cover image found for quiz '{quizTitle}' by photographer {photographer}")]

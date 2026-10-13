@@ -1,6 +1,8 @@
 using System.IO.Compression;
+using System.Net;
 using System.Text.Json.Serialization;
 
+using Api.Common.Extensions;
 using Api.Infrastructure;
 using Api.Services;
 
@@ -17,6 +19,7 @@ using Infrastructure.Infrastructure;
 using Infrastructure.Options;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 
 using Serilog;
@@ -45,6 +48,27 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddCarter();
 
+// Phone multiplayer (Api/Features/LiveGames/GameHub). Enums as strings, like the REST API.
+builder.Services.AddSignalR()
+    .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+// nginx sits in front of the API in production. Take the client IP from X-Forwarded-For, but only
+// when the request comes from loopback or a private network (nginx on the host reaches the
+// container via the Docker bridge). ForwardLimit = 1 uses the entry nginx appended, so a value a
+// client puts in the header itself is ignored.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("127.0.0.0/8"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("10.0.0.0/8"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("172.16.0.0/12"));
+    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse("192.168.0.0/16"));
+    options.KnownProxies.Add(IPAddress.IPv6Loopback);
+});
+
 // Rate limiter for anonymous endpoints that do non-trivial work (e.g. /api/quick-song/random
 // which runs ORDER BY RANDOM()). Per-IP fixed-window — generous enough for human play, hostile
 // to scripted enumeration of the song catalog.
@@ -53,12 +77,31 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("anonymous-public", httpContext =>
     {
-        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var ip = httpContext.GetClientIp();
         return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: ip,
             factory: _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+
+    // Public quiz listing: unsearched pages are cached and also fetched server-side by the
+    // frontend (one shared IP for all visitors), so only limit uncached search requests.
+    options.AddPolicy("public-search", httpContext =>
+    {
+        if (string.IsNullOrWhiteSpace(httpContext.Request.Query["search"]))
+        {
+            return System.Threading.RateLimiting.RateLimitPartition.GetNoLimiter("unsearched");
+        }
+
+        return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.GetClientIp(),
+            factory: _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             });
@@ -100,6 +143,8 @@ builder.Services.Configure<GzipCompressionProviderOptions>(options =>
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
+
 await app.SeedDatabaseAsync().ConfigureAwait(false);
 
 // Configure the HTTP request pipeline.
@@ -125,5 +170,6 @@ app.UseMiddleware<LastSeenMiddleware>();
 app.UseRateLimiter();
 
 app.MapCarter();
+app.MapHub<Api.Features.LiveGames.GameHub>(Api.Features.LiveGames.GameHub.Path);
 
 await app.RunAsync().ConfigureAwait(false);

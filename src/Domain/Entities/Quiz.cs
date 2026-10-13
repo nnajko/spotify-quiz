@@ -33,6 +33,11 @@ public class Quiz : BaseAuditableEntity
     public Guid? ReviewedById { get; set; }
 
     /// <summary>
+    /// Feedback from automated moderation when it sent the quiz back to draft. Shown to the owner in the editor.
+    /// </summary>
+    public string? ModerationFeedback { get; set; }
+
+    /// <summary>
     /// Navigation property to the admin who reviewed this quiz.
     /// </summary>
     public User? ReviewedBy { get; init; }
@@ -102,6 +107,18 @@ public class Quiz : BaseAuditableEntity
     /// Used by Unsplash image search for better results than the (often Swedish) title.
     /// </summary>
     public string? CoverImageSearchKeywords { get; set; }
+
+    /// <summary>
+    /// The quiz this one was remixed (copied) from, or null for original quizzes.
+    /// Set to null if the original is deleted.
+    /// </summary>
+    public Guid? OriginalQuizId { get; init; }
+
+    /// <summary>Navigation property to the quiz this one was remixed from.</summary>
+    public Quiz? OriginalQuiz { get; init; }
+
+    /// <summary>Denormalized: number of times this quiz has been remixed.</summary>
+    public int RemixCount { get; set; }
 
     /// <summary>
     /// Whether this quiz is publicly visible (derived from PublicationStatus).

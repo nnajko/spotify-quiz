@@ -23,6 +23,8 @@ internal sealed class QuizConfiguration : IEntityTypeConfiguration<Quiz>
             .HasDefaultValue(PublicationStatus.Draft)
             .HasConversion<int>();
 
+        builder.Property(x => x.ModerationFeedback).HasMaxLength(1000);
+
         builder.Property(x => x.RejectionReason).HasMaxLength(500);
 
         // Cover image fields (Unsplash)
@@ -53,6 +55,17 @@ internal sealed class QuizConfiguration : IEntityTypeConfiguration<Quiz>
             .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasMany(x => x.Sections).WithMany(x => x.Quizzes);
+
+        // Remix lineage
+        builder.HasOne(x => x.OriginalQuiz)
+            .WithMany()
+            .HasForeignKey(x => x.OriginalQuizId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(x => x.OriginalQuizId)
+            .HasDatabaseName("IX_Quizzes_OriginalQuizId");
+
+        builder.Property(x => x.RemixCount).HasDefaultValue(0);
 
         // Indexes for performance
         builder.HasIndex(x => x.PublicationStatus)

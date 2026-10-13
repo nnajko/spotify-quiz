@@ -25,9 +25,36 @@ public sealed record QuizDto
     public string? RejectionReason { get; init; }
 
     /// <summary>
+    /// Feedback from automated moderation when it sent the quiz back to draft.
+    /// </summary>
+    public string? ModerationFeedback { get; init; }
+
+    /// <summary>
     /// The ID of the quiz owner. Null for system quizzes.
     /// </summary>
     public Guid? OwnerId { get; init; }
+
+    /// <summary>
+    /// The owner's public username. Only set when the owner has opted into a public profile
+    /// by choosing a username; used for the "created by" credit linking to /u/{username}.
+    /// </summary>
+    public string? OwnerUsername { get; init; }
+
+    /// <summary>
+    /// The owner's display name as shown on their public profile. Only set together with
+    /// <see cref="OwnerUsername"/>.
+    /// </summary>
+    public string? OwnerDisplayName { get; init; }
+
+    /// <summary>
+    /// When the quiz was created.
+    /// </summary>
+    public DateTimeOffset? CreatedAt { get; init; }
+
+    /// <summary>
+    /// When the quiz was last modified.
+    /// </summary>
+    public DateTimeOffset? UpdatedAt { get; init; }
 
     /// <summary>
     /// Cover image URL from Unsplash (regular size, ~1080px).
@@ -72,4 +99,13 @@ public sealed record QuizDto
 
     /// <summary>Total number of users who have favorited this quiz.</summary>
     public int FavoriteCount { get; init; }
+
+    /// <summary>The quiz this one was remixed from, when that quiz is still public; otherwise null.</summary>
+    public Guid? OriginalQuizId { get; init; }
+
+    /// <summary>Title of the quiz this one was remixed from (only when it is still public).</summary>
+    public string? OriginalQuizTitle { get; init; }
+
+    /// <summary>Number of times this quiz has been remixed.</summary>
+    public int RemixCount { get; init; }
 }

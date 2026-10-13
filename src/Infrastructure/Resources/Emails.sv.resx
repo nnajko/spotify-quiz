@@ -95,6 +95,77 @@
   <data name="VerifyEmailExpiry" xml:space="preserve">
     <value>Länken går ut om 24 timmar. Om du inte skapade ett konto kan du ignorera detta e-postmeddelande.</value>
   </data>
+  <!-- Re-engagement (verification email that never arrived) -->
+  <data name="ReengagementSubject" xml:space="preserve">
+    <value>Förlåt – ditt konto på Quizlas väntar på dig</value>
+  </data>
+  <data name="ReengagementHeading" xml:space="preserve">
+    <value>Ditt konto väntar på dig</value>
+  </data>
+  <data name="ReengagementGreeting" xml:space="preserve">
+    <value>Hej {0}!</value>
+  </data>
+  <data name="ReengagementBody" xml:space="preserve">
+    <value>Du registrerade dig på Quizlas, men på grund av ett fel hos oss skickades aldrig ditt bekräftelsemejl. Det är åtgärdat nu – förlåt för krånglet!</value>
+  </data>
+  <data name="ReengagementButton" xml:space="preserve">
+    <value>Aktivera ditt konto</value>
+  </data>
+  <data name="ReengagementBonus" xml:space="preserve">
+    <value>Som tack för ditt tålamod har vi lagt till en extra gratis kredit, så att du kan skapa ett musikquiz direkt.</value>
+  </data>
+  <data name="ReengagementSignoff" xml:space="preserve">
+    <value>/Quizlas</value>
+  </data>
+  <data name="ReengagementExpiry" xml:space="preserve">
+    <value>Länken är giltig i {0} dagar. Om du inte skapade ett konto kan du ignorera detta mejl.</value>
+  </data>
+  <!-- Order confirmation -->
+  <data name="OrderSubject" xml:space="preserve">
+    <value>Orderbekräftelse – Quizlas ({0})</value>
+  </data>
+  <data name="OrderHeading" xml:space="preserve">
+    <value>Tack för ditt köp</value>
+  </data>
+  <data name="OrderGreeting" xml:space="preserve">
+    <value>Hej {0}!</value>
+  </data>
+  <data name="OrderIntro" xml:space="preserve">
+    <value>Här är bekräftelsen på ditt köp hos Quizlas. Krediterna har lagts till på ditt konto och kan användas direkt.</value>
+  </data>
+  <data name="OrderLabelProduct" xml:space="preserve">
+    <value>Produkt</value>
+  </data>
+  <data name="OrderLabelCredits" xml:space="preserve">
+    <value>Krediter</value>
+  </data>
+  <data name="OrderLabelAmount" xml:space="preserve">
+    <value>Betalt belopp (inkl. eventuell moms)</value>
+  </data>
+  <data name="OrderLabelDate" xml:space="preserve">
+    <value>Köpdatum</value>
+  </data>
+  <data name="OrderLabelReference" xml:space="preserve">
+    <value>Ordernummer</value>
+  </data>
+  <data name="OrderLabelOrgNumber" xml:space="preserve">
+    <value>Org.nr</value>
+  </data>
+  <data name="OrderValidity" xml:space="preserve">
+    <value>Köpta krediter är giltiga i {0} år från köpdatumet.</value>
+  </data>
+  <data name="OrderWaiver" xml:space="preserve">
+    <value>Vid köpet ({0}) samtyckte du till att krediterna levereras direkt och bekräftade att du därmed förlorar din ångerrätt för de krediter som levererats.</value>
+  </data>
+  <data name="OrderWaiverUnrecorded" xml:space="preserve">
+    <value>Krediterna levererades direkt efter ditt köp.</value>
+  </data>
+  <data name="OrderTerms" xml:space="preserve">
+    <value>Villkoren som gäller för ditt köp finns på {0}.</value>
+  </data>
+  <data name="OrderSellerHeading" xml:space="preserve">
+    <value>Säljare</value>
+  </data>
   <!-- Common -->
   <data name="Footer" xml:space="preserve">
     <value>Quizlas - Musikquiz-plattform</value>

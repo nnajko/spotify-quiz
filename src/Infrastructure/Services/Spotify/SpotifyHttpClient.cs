@@ -72,6 +72,24 @@ internal sealed class SpotifyHttpClient
         return allTracks;
     }
 
+    public async Task<Result<string>> GetPlaylistNameAsync(string accessToken, string playlistId)
+    {
+        using var httpRequestMessage = new HttpRequestMessage(HttpMethod.Get, $"playlists/{playlistId}?fields=name");
+        httpRequestMessage.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+
+        var response = await _httpClient.SendAsync(httpRequestMessage).ConfigureAwait(false);
+        if (response.StatusCode != HttpStatusCode.OK)
+        {
+            return Result.Failure<string>(SpotifyErrors.PlaylistNotFound);
+        }
+
+        var responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        var playlist = JsonSerializer.Deserialize<PlaylistNameResponse>(responseString);
+        return string.IsNullOrWhiteSpace(playlist?.Name)
+            ? Result.Failure<string>(SpotifyErrors.InvalidResponse)
+            : playlist.Name.Trim();
+    }
+
     public async Task<Result<IReadOnlyList<Track>>> GetPlaylistTracksAsync(string accessToken, string playlistId)
     {
         var allTracks = new List<Track>();

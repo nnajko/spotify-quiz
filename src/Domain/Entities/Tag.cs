@@ -18,5 +18,21 @@ public class Tag : BaseAuditableEntity
     /// <summary>If false, the tag is hidden from creators and from the public /explore filter.</summary>
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// If true (and active), the tag is also a featured themed collection with its own public,
+    /// server-rendered landing page at /explore/{Slug}.
+    /// </summary>
+    public bool IsCollection { get; set; }
+
+    public string? CollectionTitleSv { get; set; }
+    public string? CollectionTitleEn { get; set; }
+
+    /// <summary>Intro / SEO copy shown at the top of the collection page.</summary>
+    public string? CollectionIntroSv { get; set; }
+    public string? CollectionIntroEn { get; set; }
+
+    /// <summary>Ascending display order of collections on /explore.</summary>
+    public int CollectionSortOrder { get; set; }
+
     public Collection<Quiz> Quizzes { get; init; } = [];
 }

@@ -5,6 +5,13 @@ namespace Domain.Entities;
 
 public class User : BaseEntity
 {
+    /// <summary>
+    /// Stored in <see cref="PasswordHash"/> for accounts without a usable password (e.g. created
+    /// through Google sign-in). It never matches any password; the user can set one through
+    /// the forgot-password flow.
+    /// </summary>
+    public const string UnusablePasswordHash = "!";
+
     public required string Email { get; init; }
     public required string PasswordHash { get; set; }
     public required string FirstName { get; init; }
@@ -42,4 +49,17 @@ public class User : BaseEntity
     /// "active within the last few minutes" rather than precise.
     /// </summary>
     public DateTimeOffset? LastSeenAt { get; set; }
+
+    /// <summary>
+    /// When the account was created. Used by the data-retention job to remove accounts that
+    /// were never verified. Rows that existed before this column was added are backfilled by
+    /// the migration from their earliest verification token.
+    /// </summary>
+    public DateTimeOffset CreatedOnUtc { get; init; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Google account subject ("sub" claim) linked to this user, or null when the user has
+    /// never signed in with Google. Unique across users.
+    /// </summary>
+    public string? GoogleSubject { get; set; }
 }

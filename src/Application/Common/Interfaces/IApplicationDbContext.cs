@@ -23,6 +23,13 @@ public interface IApplicationDbContext
     public DbSet<QuizRating> QuizRatings { get; }
     public DbSet<QuizFavorite> QuizFavorites { get; }
     public DbSet<QuizPlaySession> QuizPlaySessions { get; }
+    public DbSet<DailyChallenge> DailyChallenges { get; }
+    public DbSet<DailyChallengeSong> DailyChallengeSongs { get; }
+    public DbSet<DailyChallengeResult> DailyChallengeResults { get; }
+    public DbSet<QuizScore> QuizScores { get; }
+    public DbSet<ReengagementRecipient> ReengagementRecipients { get; }
+    public DbSet<QuizModerationReview> QuizModerationReviews { get; }
+    public DbSet<ModerationTerm> ModerationTerms { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

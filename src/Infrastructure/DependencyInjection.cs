@@ -13,6 +13,7 @@ using Infrastructure.Options;
 using Infrastructure.Services;
 using Infrastructure.Services.Deezer;
 using Infrastructure.Services.ITunes;
+using Infrastructure.Services.LiveGames;
 using Infrastructure.Services.Previews;
 using Infrastructure.Services.Spotify;
 
@@ -43,9 +44,12 @@ public static class InfrastructureServiceRegistration
             .AddOptionsWithFluentValidation<StripeOptions>(StripeOptions.SectionName)
             .AddOptionsWithFluentValidation<DefaultUserOptions>(DefaultUserOptions.SectionName)
             .AddOptionsWithFluentValidation<CorsOptions>(CorsOptions.SectionName)
-            .AddOptionsWithFluentValidation<SesOptions>(SesOptions.SectionName)
+            .AddOptionsWithFluentValidation<SmtpOptions>(SmtpOptions.SectionName)
             .AddOptionsWithFluentValidation<UnsplashOptions>(UnsplashOptions.SectionName)
-            .AddOptionsWithFluentValidation<QuizOptions>(QuizOptions.SectionName);
+            .AddOptionsWithFluentValidation<QuizOptions>(QuizOptions.SectionName)
+            .AddOptionsWithFluentValidation<GoogleOptions>(GoogleOptions.SectionName)
+            .AddOptionsWithFluentValidation<RetentionOptions>(RetentionOptions.SectionName)
+            .AddOptionsWithFluentValidation<LegalOptions>(LegalOptions.SectionName);
 
         builder.Services
             .ConfigureOptions<ConfigureCorsOptions>()
@@ -76,12 +80,27 @@ public static class InfrastructureServiceRegistration
         builder.Services.AddScoped<IJobStatusService, JobStatusService>();
         builder.Services.AddSingleton<IBackfillStatusService, BackfillStatusService>();
         builder.Services.AddSingleton<IQuizSettings, QuizSettings>();
+        builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
         builder.Services.AddScoped<IAiService, GeminiService>();
         builder.Services.AddScoped<ICreditService, CreditService>();
         builder.Services.AddScoped<IPaymentService, StripePaymentService>();
         builder.Services.AddScoped<IEmailService, EmailService>();
         builder.Services.AddSingleton<IContactEmailSettings, ContactEmailSettings>();
+
+        // Re-engagement campaign for users whose verification email never arrived
+        builder.Services.AddOptionsWithFluentValidation<ReengagementOptions>(ReengagementOptions.SectionName);
+        builder.Services.AddSingleton<IReengagementSettings, ReengagementSettings>();
         builder.Services.AddSingleton<IRateLimitService, RateLimitService>();
+
+        // Automated quiz moderation (word list + Gemini review), Shadow mode by default
+        builder.Services.AddOptionsWithFluentValidation<ModerationOptions>(ModerationOptions.SectionName);
+        builder.Services.AddSingleton<IModerationSettings, ModerationSettings>();
+        builder.Services.AddScoped<IQuizModerationAi, GeminiModerationService>();
+        builder.Services.AddScoped<IModerationJobTrigger, ModerationJobTrigger>();
+
+        // Phone multiplayer: in-memory game state (single API instance) + idle cleanup
+        builder.Services.AddSingleton<Application.Features.LiveGames.ILiveGameStore, InMemoryLiveGameStore>();
+        builder.Services.AddHostedService<LiveGameCleanupService>();
         builder.Services.AddScoped<GenerateQuiz>();
 
         // Caching services

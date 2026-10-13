@@ -121,6 +121,30 @@ internal sealed class SpotifyApiService(
         return result;
     }
 
+    public async Task<Result<string>> GetPlaylistNameAsync(string playlistId)
+    {
+        var cacheKey = CacheKeys.SpotifyPlaylist(playlistId) + "_name";
+        var cached = cacheService.GetValue<string>(cacheKey);
+        if (cached is not null)
+        {
+            return cached;
+        }
+
+        var accessToken = await GetAccessTokenAsync().ConfigureAwait(false);
+        if (accessToken.IsFailure)
+        {
+            return Result.Failure<string>(accessToken.ApplicationError);
+        }
+
+        var result = await spotifyHttpClient.GetPlaylistNameAsync(accessToken.Value, playlistId).ConfigureAwait(false);
+        if (result.IsSuccess)
+        {
+            cacheService.SetValue(cacheKey, result.Value, PlaylistCacheDuration);
+        }
+
+        return result;
+    }
+
     private async Task<Result<string>> GetAccessTokenAsync()
     {
         if (!authTokenAccessorService.IsExpired)

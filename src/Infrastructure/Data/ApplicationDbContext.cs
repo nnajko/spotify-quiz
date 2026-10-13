@@ -25,6 +25,14 @@ internal sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext
     public DbSet<QuizRating> QuizRatings => Set<QuizRating>();
     public DbSet<QuizFavorite> QuizFavorites => Set<QuizFavorite>();
     public DbSet<QuizPlaySession> QuizPlaySessions => Set<QuizPlaySession>();
+    public DbSet<DailyChallenge> DailyChallenges => Set<DailyChallenge>();
+    public DbSet<DailyChallengeSong> DailyChallengeSongs => Set<DailyChallengeSong>();
+    public DbSet<DailyChallengeResult> DailyChallengeResults => Set<DailyChallengeResult>();
+    public DbSet<QuizScore> QuizScores => Set<QuizScore>();
+    public DbSet<ReengagementRecipient> ReengagementRecipients => Set<ReengagementRecipient>();
+    public DbSet<QuizModerationReview> QuizModerationReviews => Set<QuizModerationReview>();
+    public DbSet<ModerationTerm> ModerationTerms => Set<ModerationTerm>();
+    public DbSet<ProcessedStripeEvent> ProcessedStripeEvents => Set<ProcessedStripeEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

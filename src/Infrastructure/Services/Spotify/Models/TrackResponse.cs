@@ -39,6 +39,12 @@ internal sealed class ExternalIdsResponse
     public string? Isrc { get; init; }
 }
 
+internal sealed class PlaylistNameResponse
+{
+    [JsonPropertyName("name")]
+    public string? Name { get; init; }
+}
+
 internal sealed class PlaylistTracksResponse
 {
     [JsonPropertyName("items")]

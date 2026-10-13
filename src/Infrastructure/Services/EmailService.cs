@@ -1,18 +1,19 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 
-using Amazon;
-using Amazon.SimpleEmailV2;
-using Amazon.SimpleEmailV2.Model;
-
+using Application.Common.DTOs;
 using Application.Common.Interfaces;
 
 using Infrastructure.Options;
 using Infrastructure.Resources;
 
+using MailKit.Net.Smtp;
+using MailKit.Security;
+
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+
+using MimeKit;
 
 using SharedKernel;
 using SharedKernel.Errors;
@@ -20,21 +21,12 @@ using SharedKernel.Errors;
 namespace Infrastructure.Services;
 
 internal sealed partial class EmailService(
-    IOptions<SesOptions> sesOptions,
+    IOptions<SmtpOptions> smtpOptions,
     IStringLocalizer<Emails> localizer,
     ILogger<EmailService> logger
-) : IEmailService, IDisposable
+) : IEmailService
 {
-    private readonly SesOptions _options = sesOptions.Value;
-    private readonly AmazonSimpleEmailServiceV2Client _sesClient = new(
-        sesOptions.Value.AccessKey,
-        sesOptions.Value.SecretKey,
-        RegionEndpoint.GetBySystemName(sesOptions.Value.Region));
-
-    // Simple in-memory rate limiting: IP -> list of submission timestamps
-    private static readonly ConcurrentDictionary<string, List<DateTimeOffset>> _rateLimitCache = new();
-    private const int MaxSubmissionsPerHour = 3;
-    private static readonly TimeSpan RateLimitWindow = TimeSpan.FromHours(1);
+    private readonly SmtpOptions _options = smtpOptions.Value;
 
     /// <summary>
     /// Gets a localized string using the specified language, temporarily switching the current UI culture.
@@ -63,30 +55,15 @@ internal sealed partial class EmailService(
     {
         LogSendingEmail("contact", _options.ToEmail);
 
-        // Check rate limit
-        if (!string.IsNullOrEmpty(clientIp) && IsRateLimited(clientIp))
-        {
-            LogRateLimited(clientIp);
-            // Return success to not reveal rate limiting to potential bots
-            return Result.Success();
-        }
-
         var subject = $"Contact Form Submission from {senderEmail}";
         var body = BuildContactEmailBody(senderEmail, message, clientIp);
 
-        var result = await SendEmailAsync(
+        return await SendEmailAsync(
             _options.ToEmail,
             subject,
             body,
             replyToEmail: senderEmail,
             cancellationToken).ConfigureAwait(false);
-
-        if (result.IsSuccess && !string.IsNullOrEmpty(clientIp))
-        {
-            RecordSubmission(clientIp);
-        }
-
-        return result;
     }
 
     public async Task<Result> SendWelcomeEmailAsync(
@@ -151,6 +128,46 @@ internal sealed partial class EmailService(
             .ConfigureAwait(false);
     }
 
+    public async Task<Result> SendReengagementEmailAsync(
+        string email,
+        string firstName,
+        string verificationToken,
+        int validityDays,
+        string language = "sv",
+        CancellationToken cancellationToken = default)
+    {
+        LogSendingEmail("reengagement", email);
+
+        var preview = RenderReengagementEmail(firstName, verificationToken, validityDays, language);
+
+        return await SendEmailAsync(email, preview.Subject, preview.Html, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public EmailPreview RenderReengagementEmail(string firstName, string verificationToken, int validityDays, string language)
+    {
+        var verifyUrl = new Uri(_options.FrontendBaseUrl, $"/verify-email?token={Uri.EscapeDataString(verificationToken)}");
+        var subject = L("ReengagementSubject", language);
+        var body = BuildReengagementEmailBody(firstName, verifyUrl.ToString(), validityDays, language);
+        return new EmailPreview(subject, body);
+    }
+
+    public async Task<Result> SendOrderConfirmationEmailAsync(
+        OrderConfirmationEmailDto order,
+        string language = "sv",
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+
+        LogSendingEmail("order-confirmation", order.Email);
+
+        var subject = L("OrderSubject", language, order.OrderReference);
+        var body = BuildOrderConfirmationBody(order, language);
+
+        return await SendEmailAsync(order.Email, subject, body, replyToEmail: order.SellerEmail, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public async Task<Result> SendAdminNewUserNotificationAsync(
         string email,
         string firstName,
@@ -184,32 +201,32 @@ internal sealed partial class EmailService(
     {
         try
         {
-            var request = new SendEmailRequest
-            {
-                FromEmailAddress = $"{_options.FromName} <{_options.FromEmail}>",
-                Destination = new Destination
-                {
-                    ToAddresses = [toEmail]
-                },
-                Content = new EmailContent
-                {
-                    Simple = new Message
-                    {
-                        Subject = new Content { Data = subject },
-                        Body = new Body
-                        {
-                            Html = new Content { Data = htmlBody }
-                        }
-                    }
-                }
-            };
+            using var message = new MimeMessage();
+            message.From.Add(new MailboxAddress(_options.FromName, _options.FromEmail));
+            message.To.Add(MailboxAddress.Parse(toEmail));
+            message.Subject = subject;
+            message.Body = new TextPart(MimeKit.Text.TextFormat.Html) { Text = htmlBody };
 
             if (!string.IsNullOrEmpty(replyToEmail))
             {
-                request.ReplyToAddresses = [replyToEmail];
+                message.ReplyTo.Add(MailboxAddress.Parse(replyToEmail));
             }
 
-            await _sesClient.SendEmailAsync(request, cancellationToken).ConfigureAwait(false);
+            // Auto: implicit TLS on port 465, STARTTLS when offered on other ports (e.g. 25)
+            var socketOptions = _options.UseSsl ? SecureSocketOptions.Auto : SecureSocketOptions.None;
+
+            using var client = new SmtpClient();
+            await client.ConnectAsync(_options.Host, _options.Port, socketOptions, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!string.IsNullOrEmpty(_options.Username))
+            {
+                await client.AuthenticateAsync(_options.Username, _options.Password ?? string.Empty, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            await client.SendAsync(message, cancellationToken).ConfigureAwait(false);
+            await client.DisconnectAsync(true, cancellationToken).ConfigureAwait(false);
 
             LogEmailSent(toEmail);
             return Result.Success();
@@ -317,7 +334,11 @@ internal sealed partial class EmailService(
     {
         var sanitizedMessage = System.Web.HttpUtility.HtmlEncode(message).Replace("\n", "<br>", StringComparison.Ordinal);
         var timestamp = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-        var ipAddress = clientIp ?? "Unknown";
+        var ipAddress = System.Web.HttpUtility.HtmlEncode(clientIp ?? "Unknown");
+        // The sender email is user input: a quoted local part can contain HTML and still parse
+        var encodedEmail = System.Web.HttpUtility.HtmlEncode(senderEmail);
+        var mailtoHref = System.Web.HttpUtility.HtmlAttributeEncode(
+            "mailto:" + Uri.EscapeDataString(senderEmail).Replace("%40", "@", StringComparison.Ordinal));
 
         return $$"""
             <!DOCTYPE html>
@@ -342,7 +363,7 @@ internal sealed partial class EmailService(
                     <div class="content">
                         <div class="field">
                             <span class="label">From:</span><br>
-                            <a href="mailto:{{senderEmail}}">{{senderEmail}}</a>
+                            <a href="{{mailtoHref}}">{{encodedEmail}}</a>
                         </div>
                         <div class="field">
                             <span class="label">Message:</span>
@@ -460,68 +481,121 @@ internal sealed partial class EmailService(
         return BuildEmailLayout(heading, AccentBlue, content, footer);
     }
 
-    // ──────────────────────────────────────────────
-    // Rate limiting (for contact form)
-    // ──────────────────────────────────────────────
-
-    private static bool IsRateLimited(string clientIp)
+    private string BuildReengagementEmailBody(string firstName, string verifyUrl, int validityDays, string language)
     {
-        CleanupOldEntries();
+        var sanitizedName = System.Web.HttpUtility.HtmlEncode(firstName);
+        var sanitizedUrl = System.Web.HttpUtility.HtmlEncode(verifyUrl);
+        var heading = L("ReengagementHeading", language);
+        var greeting = L("ReengagementGreeting", language, sanitizedName);
+        var apology = L("ReengagementBody", language);
+        var buttonText = L("ReengagementButton", language);
+        var bonus = L("ReengagementBonus", language);
+        var signoff = L("ReengagementSignoff", language);
+        var fallback = L("VerifyEmailFallback", language);
+        var expiry = L("ReengagementExpiry", language, validityDays);
+        var footer = L("Footer", language);
 
-        if (!_rateLimitCache.TryGetValue(clientIp, out var submissions))
-        {
-            return false;
-        }
+        var button = BuildButton(buttonText, sanitizedUrl, AccentGreen);
 
-        var recentSubmissions = submissions.Count(s => s > DateTimeOffset.UtcNow - RateLimitWindow);
-        return recentSubmissions >= MaxSubmissionsPerHour;
+        var content = $$"""
+            <p style="margin: 0 0 16px; font-size: 16px; color: {{ColorText}}; line-height: 1.6;">{{greeting}}</p>
+            <p style="margin: 0 0 8px; font-size: 15px; color: {{ColorText}}; line-height: 1.6;">{{apology}}</p>
+            {{button}}
+            <p style="margin: 0 0 16px; font-size: 15px; color: {{ColorText}}; line-height: 1.6;">{{bonus}}</p>
+            <p style="margin: 0 0 24px; font-size: 15px; color: {{ColorText}}; line-height: 1.6;">{{signoff}}</p>
+            <p style="margin: 0 0 6px; font-size: 13px; color: {{ColorTextMuted}}; line-height: 1.5;">{{fallback}}</p>
+            <p style="margin: 0 0 20px; font-size: 13px; color: {{AccentGreen}}; word-break: break-all; line-height: 1.5;"><a href="{{sanitizedUrl}}" style="color: {{AccentGreen}}; text-decoration: underline;">{{sanitizedUrl}}</a></p>
+            <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid {{ColorBorder}};">
+                <p style="margin: 0; font-size: 13px; color: {{ColorTextFaint}}; line-height: 1.5;">{{expiry}}</p>
+            </div>
+            """;
+
+        return BuildEmailLayout(heading, AccentGreen, content, footer);
     }
 
-    private static void RecordSubmission(string clientIp)
+    private string BuildOrderConfirmationBody(OrderConfirmationEmailDto order, string language)
     {
-        var submissions = _rateLimitCache.GetOrAdd(clientIp, _ => []);
-        lock (submissions)
+        var culture = new CultureInfo(language);
+        static string E(string? value) => System.Web.HttpUtility.HtmlEncode(value ?? string.Empty);
+
+        var amount = (order.AmountMinor / 100m).ToString("0.00", culture);
+        var currency = order.Currency.ToUpperInvariant();
+        var purchasedAt = order.PurchasedAt.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+
+        var heading = L("OrderHeading", language);
+        var greeting = L("OrderGreeting", language, E(order.FirstName));
+        var intro = L("OrderIntro", language);
+        var footer = L("Footer", language);
+
+        string Row(string labelKey, string value) => $$"""
+            <tr>
+                <td style="padding: 8px 0; font-size: 14px; color: {{ColorTextMuted}}; vertical-align: top; width: 45%;">{{L(labelKey, language)}}</td>
+                <td style="padding: 8px 0; font-size: 14px; color: {{ColorText}}; font-weight: 600;">{{value}}</td>
+            </tr>
+            """;
+
+        var rows = string.Concat(
+            Row("OrderLabelProduct", E(order.PackageName)),
+            Row("OrderLabelCredits", order.Credits.ToString(culture)),
+            Row("OrderLabelAmount", $"{E(amount)} {E(currency)}"),
+            Row("OrderLabelDate", E(purchasedAt)),
+            Row("OrderLabelReference", E(order.OrderReference)));
+
+        var validity = L("OrderValidity", language, order.CreditValidityYears);
+        var waiver = order.WithdrawalWaiverAcceptedAt is { } waivedAt
+            ? L("OrderWaiver", language, waivedAt.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture))
+            : L("OrderWaiverUnrecorded", language);
+
+        var termsUrl = E(new Uri(_options.FrontendBaseUrl, "/terms").ToString());
+        var termsLink = L("OrderTerms", language, $"<a href=\"{termsUrl}\" style=\"color: {AccentGreen}; text-decoration: underline;\">{termsUrl}</a>");
+
+        // Seller identity: only the parts that are configured.
+        var sellerLines = new List<string> { E(order.SellerName) };
+        if (!string.IsNullOrWhiteSpace(order.OrgNumber))
         {
-            submissions.Add(DateTimeOffset.UtcNow);
+            sellerLines.Add($"{E(L("OrderLabelOrgNumber", language))} {E(order.OrgNumber)}");
         }
-    }
 
-    private static void CleanupOldEntries()
-    {
-        var cutoff = DateTimeOffset.UtcNow - RateLimitWindow;
-
-        foreach (var kvp in _rateLimitCache)
+        if (!string.IsNullOrWhiteSpace(order.SellerAddress))
         {
-            lock (kvp.Value)
-            {
-                kvp.Value.RemoveAll(s => s < cutoff);
-            }
-
-            if (kvp.Value.Count == 0)
-            {
-                _rateLimitCache.TryRemove(kvp.Key, out _);
-            }
+            sellerLines.Add(E(order.SellerAddress));
         }
-    }
 
-    public void Dispose()
-    {
-        _sesClient.Dispose();
+        if (!string.IsNullOrWhiteSpace(order.SellerEmail))
+        {
+            sellerLines.Add(E(order.SellerEmail));
+        }
+
+        var seller = string.Join("<br>", sellerLines);
+
+        var content = $$"""
+            <p style="margin: 0 0 16px; font-size: 16px; color: {{ColorText}}; line-height: 1.6;">{{greeting}}</p>
+            <p style="margin: 0 0 20px; font-size: 15px; color: {{ColorText}}; line-height: 1.6;">{{intro}}</p>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top: 1px solid {{ColorBorder}}; border-bottom: 1px solid {{ColorBorder}}; margin-bottom: 20px;">
+                {{rows}}
+            </table>
+            <p style="margin: 0 0 12px; font-size: 14px; color: {{ColorText}}; line-height: 1.6;">{{validity}}</p>
+            <p style="margin: 0 0 12px; font-size: 14px; color: {{ColorText}}; line-height: 1.6;">{{waiver}}</p>
+            <p style="margin: 0 0 20px; font-size: 14px; color: {{ColorText}}; line-height: 1.6;">{{termsLink}}</p>
+            <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid {{ColorBorder}};">
+                <p style="margin: 0 0 4px; font-size: 13px; color: {{ColorTextMuted}}; font-weight: 600;">{{L("OrderSellerHeading", language)}}</p>
+                <p style="margin: 0; font-size: 13px; color: {{ColorTextFaint}}; line-height: 1.5;">{{seller}}</p>
+            </div>
+            """;
+
+        return BuildEmailLayout(heading, AccentGreen, content, footer);
     }
 
     // ──────────────────────────────────────────────
     // Logging
     // ──────────────────────────────────────────────
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Sending {EmailType} email to {RecipientEmail} via Amazon SES")]
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Sending {EmailType} email to {RecipientEmail} via SMTP")]
     private partial void LogSendingEmail(string emailType, string recipientEmail);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Email sent to {RecipientEmail} via Amazon SES")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Email sent to {RecipientEmail} via SMTP")]
     private partial void LogEmailSent(string recipientEmail);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Failed to send email to {RecipientEmail}: {ExceptionType} - {ErrorMessage}")]
     private partial void LogEmailFailed(string recipientEmail, string exceptionType, string errorMessage);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Rate limited contact form submission from IP {ClientIp}")]
-    private partial void LogRateLimited(string clientIp);
 }
