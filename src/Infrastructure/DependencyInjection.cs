@@ -101,6 +101,9 @@ public static class InfrastructureServiceRegistration
         // Phone multiplayer: in-memory game state (single API instance) + idle cleanup
         builder.Services.AddSingleton<Application.Features.LiveGames.ILiveGameStore, InMemoryLiveGameStore>();
         builder.Services.AddHostedService<LiveGameCleanupService>();
+        builder.Services.AddSingleton<Application.Features.RemoteControl.IRemoteSessionStore,
+            Application.Features.RemoteControl.InMemoryRemoteSessionStore>();
+        builder.Services.AddHostedService<RemoteSessionCleanupService>();
         builder.Services.AddScoped<GenerateQuiz>();
 
         // Caching services

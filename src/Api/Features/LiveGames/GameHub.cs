@@ -2,6 +2,7 @@ using Api.Common.Extensions;
 
 using Application.Common.Interfaces;
 using Application.Features.LiveGames;
+using Application.Features.RemoteControl;
 
 using Microsoft.AspNetCore.SignalR;
 
@@ -25,6 +26,7 @@ public sealed record LiveGameJoinResult
 /// </summary>
 public sealed partial class GameHub(
     ILiveGameStore store,
+    IRemoteSessionStore remoteSessions,
     IRateLimitService rateLimitService,
     ILogger<GameHub> logger
 ) : Hub
@@ -167,6 +169,7 @@ public sealed partial class GameHub(
             await SendHostStateAsync(game).ConfigureAwait(false);
         }
 
+        await OnRemoteControlDisconnectedAsync().ConfigureAwait(false);
         await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
     }
 
