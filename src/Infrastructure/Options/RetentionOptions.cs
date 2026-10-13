@@ -19,6 +19,8 @@ public sealed class RetentionOptions
     public int TokenDays { get; init; } = 30;
 
     public int IpAddressDays { get; init; } = 30;
+
+    public int ReportDays { get; init; } = 365;
 }
 
 internal sealed class RetentionOptionsValidation : AbstractValidator<RetentionOptions>
@@ -30,5 +32,6 @@ internal sealed class RetentionOptionsValidation : AbstractValidator<RetentionOp
         RuleFor(x => x.ContactMessageDays).InclusiveBetween(1, 3650);
         RuleFor(x => x.TokenDays).InclusiveBetween(1, 3650);
         RuleFor(x => x.IpAddressDays).InclusiveBetween(1, 3650);
+        RuleFor(x => x.ReportDays).InclusiveBetween(1, 3650);
     }
 }

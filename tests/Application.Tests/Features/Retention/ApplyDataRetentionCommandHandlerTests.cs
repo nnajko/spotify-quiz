@@ -35,7 +35,8 @@ public sealed class ApplyDataRetentionCommandHandlerTests : IDisposable
         ReengagementProtection = TimeSpan.FromDays(90),
         ContactMessageRetention = TimeSpan.FromDays(365),
         TokenRetention = TimeSpan.FromDays(30),
-        IpAddressRetention = TimeSpan.FromDays(30)
+        IpAddressRetention = TimeSpan.FromDays(30),
+        ReportRetention = TimeSpan.FromDays(365)
     };
 
     private User AddUser(
@@ -189,5 +190,32 @@ public sealed class ApplyDataRetentionCommandHandlerTests : IDisposable
         result.Value.PasswordResetTokensDeleted.Should().Be(1);
         (await _context.EmailVerificationTokens.Select(t => t.TokenHash).ToListAsync()).Should().Equal("u-expired");
         (await _context.PasswordResetTokens.Select(t => t.TokenHash).ToListAsync()).Should().Equal("r-recent");
+    }
+
+    [Fact]
+    public async Task Deletes_handled_reports_after_the_retention_period_but_keeps_open_ones()
+    {
+        var quizId = Guid.NewGuid();
+        QuizReport Report(QuizReportStatus status, int handledDaysAgo) => new()
+        {
+            QuizId = quizId,
+            Reason = QuizReportReason.FactuallyWrong,
+            Status = status,
+            CreatedAt = Now.AddDays(-handledDaysAgo - 10),
+            ResolvedAt = status == QuizReportStatus.Open ? null : Now.AddDays(-handledDaysAgo)
+        };
+
+        var oldResolved = Report(QuizReportStatus.Resolved, 400);
+        var oldDismissed = Report(QuizReportStatus.Dismissed, 366);
+        var recentResolved = Report(QuizReportStatus.Resolved, 100);
+        var oldOpen = Report(QuizReportStatus.Open, 500);
+        _context.QuizReports.AddRange(oldResolved, oldDismissed, recentResolved, oldOpen);
+        await _context.SaveChangesAsync().ConfigureAwait(true);
+
+        var result = await _handler.Handle(Command()).ConfigureAwait(true);
+
+        result.Value.QuizReportsDeleted.Should().Be(2);
+        var remaining = await _context.QuizReports.Select(r => r.Id).ToListAsync().ConfigureAwait(true);
+        remaining.Should().BeEquivalentTo([recentResolved.Id, oldOpen.Id]);
     }
 }

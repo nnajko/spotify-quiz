@@ -51,6 +51,7 @@ public sealed class MockDbContext : DbContext, IApplicationDbContext
     public DbSet<QuizScore> QuizScores => Set<QuizScore>();
     public DbSet<ReengagementRecipient> ReengagementRecipients => Set<ReengagementRecipient>();
     public DbSet<QuizModerationReview> QuizModerationReviews => Set<QuizModerationReview>();
+    public DbSet<QuizReport> QuizReports => Set<QuizReport>();
     public DbSet<ModerationTerm> ModerationTerms => Set<ModerationTerm>();
 
     /// <summary>

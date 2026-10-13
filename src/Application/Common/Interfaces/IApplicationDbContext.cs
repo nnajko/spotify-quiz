@@ -30,6 +30,7 @@ public interface IApplicationDbContext
     public DbSet<ReengagementRecipient> ReengagementRecipients { get; }
     public DbSet<QuizModerationReview> QuizModerationReviews { get; }
     public DbSet<ModerationTerm> ModerationTerms { get; }
+    public DbSet<QuizReport> QuizReports { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

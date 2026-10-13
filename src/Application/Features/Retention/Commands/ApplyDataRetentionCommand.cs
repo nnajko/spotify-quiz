@@ -48,6 +48,11 @@ public sealed record ApplyDataRetentionCommand : ICommand<DataRetentionResult>
     /// Stored client IP addresses are cleared this long after they were recorded.
     /// </summary>
     public required TimeSpan IpAddressRetention { get; init; }
+
+    /// <summary>
+    /// Resolved or dismissed quiz reports are deleted this long after they were handled.
+    /// </summary>
+    public required TimeSpan ReportRetention { get; init; }
 }
 
 public sealed record DataRetentionResult
@@ -57,6 +62,7 @@ public sealed record DataRetentionResult
     public int EmailVerificationTokensDeleted { get; init; }
     public int PasswordResetTokensDeleted { get; init; }
     public int IpAddressesCleared { get; init; }
+    public int QuizReportsDeleted { get; init; }
 }
 
 internal sealed partial class ApplyDataRetentionCommandHandler(
@@ -74,6 +80,7 @@ internal sealed partial class ApplyDataRetentionCommandHandler(
         var messages = await DeleteOldContactMessagesAsync(command, cancellationToken).ConfigureAwait(false);
         var (verificationTokens, resetTokens) = await DeleteStaleTokensAsync(command, cancellationToken).ConfigureAwait(false);
         var ips = await ClearOldIpAddressesAsync(command, cancellationToken).ConfigureAwait(false);
+        var reports = await DeleteHandledReportsAsync(command, cancellationToken).ConfigureAwait(false);
 
         var result = new DataRetentionResult
         {
@@ -81,10 +88,11 @@ internal sealed partial class ApplyDataRetentionCommandHandler(
             ContactMessagesDeleted = messages,
             EmailVerificationTokensDeleted = verificationTokens,
             PasswordResetTokensDeleted = resetTokens,
-            IpAddressesCleared = ips
+            IpAddressesCleared = ips,
+            QuizReportsDeleted = reports
         };
 
-        LogRetentionApplied(accounts, messages, verificationTokens, resetTokens, ips);
+        LogRetentionApplied(accounts, messages, verificationTokens, resetTokens, ips, reports);
 
         return result;
     }
@@ -215,9 +223,30 @@ internal sealed partial class ApplyDataRetentionCommandHandler(
         return messages.Count;
     }
 
+    private async Task<int> DeleteHandledReportsAsync(ApplyDataRetentionCommand command, CancellationToken cancellationToken)
+    {
+        var handledBefore = command.Now - command.ReportRetention;
+
+        var reports = await context.QuizReports
+            .Where(r => r.Status != QuizReportStatus.Open && r.ResolvedAt != null && r.ResolvedAt < handledBefore)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (reports.Count == 0)
+        {
+            return 0;
+        }
+
+        context.QuizReports.RemoveRange(reports);
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        return reports.Count;
+    }
+
     [LoggerMessage(
         Level = LogLevel.Information,
         Message = "Data retention applied: {Accounts} unverified accounts deleted, {Messages} contact messages deleted, " +
-                  "{VerificationTokens} verification tokens and {ResetTokens} reset tokens deleted, {Ips} IP addresses cleared")]
-    private partial void LogRetentionApplied(int accounts, int messages, int verificationTokens, int resetTokens, int ips);
+                  "{VerificationTokens} verification tokens and {ResetTokens} reset tokens deleted, {Ips} IP addresses cleared, " +
+                  "{Reports} handled quiz reports deleted")]
+    private partial void LogRetentionApplied(int accounts, int messages, int verificationTokens, int resetTokens, int ips, int reports);
 }

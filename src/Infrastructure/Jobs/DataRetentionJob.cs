@@ -34,7 +34,8 @@ internal sealed partial class DataRetentionJob(
             ReengagementProtection = TimeSpan.FromDays(retention.ReengagementProtectionDays),
             ContactMessageRetention = TimeSpan.FromDays(retention.ContactMessageDays),
             TokenRetention = TimeSpan.FromDays(retention.TokenDays),
-            IpAddressRetention = TimeSpan.FromDays(retention.IpAddressDays)
+            IpAddressRetention = TimeSpan.FromDays(retention.IpAddressDays),
+            ReportRetention = TimeSpan.FromDays(retention.ReportDays)
         };
 
         var result = await handler.Handle(command, context.CancellationToken).ConfigureAwait(false);
