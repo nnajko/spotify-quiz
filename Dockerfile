@@ -19,4 +19,6 @@ RUN dotnet publish "src/Api/Api.csproj" -c Release -o /app/publish /p:UseAppHost
 FROM base AS final
 WORKDIR /app
 COPY --from=build /app/publish .
+# Run as the image's built-in non-root user
+USER $APP_UID
 ENTRYPOINT ["dotnet", "Api.dll"]
