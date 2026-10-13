@@ -1,0 +1,31 @@
+# English slurs. Same format as profanity-en.txt.
+nigger*
+nigga*
+niggaz
+chink*
+gook*
+kike*
+spic
+spics
+wetback*
+beaner*
+faggot*
+fag
+fags
+dyke
+dykes
+tranny
+trannies
+retard
+retards
+retarded
+raghead*
+towelhead*
+sandnigger*
+coon
+coons
+paki
+pakis
+golliwog*
+jigaboo*
+porch monkey

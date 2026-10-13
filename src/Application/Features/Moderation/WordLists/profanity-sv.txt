@@ -1,0 +1,35 @@
+# Swedish profanity. Same format as profanity-en.txt.
+# å, ä and ö are kept distinct (hora is flagged, höra is not).
+fitta
+fittan
+fittor
+fittorna
+fittig
+kuk
+kuken
+kukar
+kukhuvud
+kukjävel
+fittjävel
+jävla*
+jävel
+jäveln
+helvete*
+skit
+skiten
+skitstövel
+hora
+horan
+horor
+hororna
+horunge
+knull
+knulla*
+knullar
+fy fan
+röv
+rövhål*
+slyna
+slampa
+luder
+mutta

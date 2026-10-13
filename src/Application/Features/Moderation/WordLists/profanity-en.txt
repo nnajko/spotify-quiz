@@ -1,0 +1,32 @@
+# English profanity. One term per line. A trailing * means "starts with".
+# Multi-word phrases match consecutive words. Matching is on whole words after normalization
+# (lowercase, leetspeak, accents, repeated letters), so substrings inside innocent words never match.
+fuck*
+motherfuck*
+mothafuck*
+shit*
+bullshit*
+horseshit*
+cunt*
+bitch*
+bastard*
+asshole*
+arsehole*
+dickhead*
+wanker*
+twat*
+piss
+pissed
+pissing
+slut*
+whore*
+cocksucker*
+pussy
+pussies
+dildo*
+jizz*
+blowjob*
+handjob*
+porn*
+tits
+titties

@@ -1,0 +1,24 @@
+# Swedish slurs. Same format as profanity-en.txt.
+# Explicit forms instead of prefixes where a prefix would hit innocent words (neger* would match negera).
+neger
+negern
+negrer
+negrerna
+negerboll
+negerbollar
+blatte
+blattar
+blattarna
+svartskalle*
+zigenare*
+bögjävel
+jävla bög
+luffarjävel
+lappjävel
+finnjävel
+mongo
+mongoloid
+cp skadad
+efterbliven
+efterblivna
+jävla invandrare

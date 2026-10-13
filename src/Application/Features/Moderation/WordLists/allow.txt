@@ -1,0 +1,6 @@
+# Built-in allowlist: names and titles that contain listed words but are not offensive.
+# Hits fully inside an allowed phrase are ignored. Admins can add more on the moderation page.
+pussycat dolls
+pussy riot
+pussycat
+shiitake
