@@ -35,9 +35,11 @@ internal sealed partial class StripePaymentService : IPaymentService
     // The order confirmation is best-effort: a slow mail server must not hold up the webhook.
     private static readonly TimeSpan OrderEmailTimeout = TimeSpan.FromSeconds(15);
 
-    // Predefined credit packages based on business rules:
-    // - 1 credit = 10 SEK
-    // - 5 credits = 40 SEK (bulk discount)
+    // Predefined credit packages. The single pack is priced to cover Stripe's fixed fee;
+    // larger packs carry the volume discount:
+    // - 1 credit = 19 SEK
+    // - 5 credits = 59 SEK (~11.80 SEK per quiz)
+    // - 10 credits = 99 SEK (~9.90 SEK per quiz)
     private static readonly IReadOnlyList<CreditPackage> CreditPackages =
     [
         new CreditPackage
@@ -45,7 +47,7 @@ internal sealed partial class StripePaymentService : IPaymentService
             Id = "single",
             Name = "1x quiz",
             Credits = 1,
-            PriceInCents = 1000, // 10 SEK
+            PriceInCents = 1900, // 19 SEK
             Currency = "sek",
             Description = "Generera 1 quiz",
             IsBestValue = false
@@ -55,7 +57,7 @@ internal sealed partial class StripePaymentService : IPaymentService
             Id = "pack5",
             Name = "5x quiz",
             Credits = 5,
-            PriceInCents = 4000, // 40 SEK (20% discount)
+            PriceInCents = 5900, // 59 SEK
             Currency = "sek",
             Description = "Generera 5 quiz",
             IsBestValue = false
@@ -65,7 +67,7 @@ internal sealed partial class StripePaymentService : IPaymentService
             Id = "pack10",
             Name = "10x quiz",
             Credits = 10,
-            PriceInCents = 7500, // 75 SEK (25% discount)
+            PriceInCents = 9900, // 99 SEK
             Currency = "sek",
             Description = "Generera 10 quiz",
             IsBestValue = true
