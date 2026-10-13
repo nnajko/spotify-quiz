@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-A Spotify Quiz API (Quizlas) built with ASP.NET Core (.NET 10.0) following Clean Architecture and CQRS patterns. The application integrates with Spotify API for music data, Google Gemini AI for quiz generation, Unsplash for quiz cover images, Stripe for payment processing, and SMTP for email notifications. It includes a credit-based quiz generation system, admin panel, quiz publication workflow, and contact form functionality.
+Quizlas API (ASP.NET Core, .NET 10) following Clean Architecture and CQRS. Users paste public Spotify playlist links and Google Gemini generates music quizzes in three styles (Festive/Classic/Nerdy) and three lengths (10/15/25 songs). Previews come from iTunes with Deezer as fallback. Quizzes are played solo (server-side scoring, leaderboards), as a daily challenge, or live over SignalR with teams and a phone remote. Also: credits with Stripe (idempotent webhook, order emails), email over SMTP (MailKit), Google sign-in, automated moderation (word list + Gemini, Shadow mode by default), error reports, collections, data retention and a re-engagement campaign. See README.md for the endpoint list and configuration.
 
 **Live site**: https://www.quizlas.se
 **Repository**: https://github.com/nnajko/spotify-quiz
@@ -91,105 +91,36 @@ docker-compose up -d
 
 ```
 src/
-├── Api/              # Web API layer (vertical slice endpoints)
-│   ├── Features/     # Carter modules with inline Request DTOs
-│   │   ├── Admin/        # Admin endpoints (14 files)
-│   │   │   ├── Credits (Grant, Adjust, GetUserCredits)
-│   │   │   ├── Users (ChangeRole)
-│   │   │   ├── Quizzes (GetAllQuizzes, PendingApproval, Pending, Approve, Reject, Unpublish)
-│   │   │   └── Contact (GetMessages, UnreadCount, MarkRead, Delete)
-│   │   ├── Contact/      # SendContactMessageEndpoint
-│   │   ├── Credits/      # GetCreditsEndpoint
-│   │   ├── Payments/     # CheckoutEndpoint, PackagesEndpoint, WebhookEndpoint
-│   │   ├── Questions/    # CRUD endpoints (Admin only)
-│   │   ├── Quizzes/      # CRUD + Generate + Public + Submit/Withdraw + Visibility + Pending
-│   │   ├── Sections/     # CRUD + AddQuestion/RemoveQuestion (Admin only)
-│   │   ├── Songs/        # CRUD endpoints (Admin only)
-│   │   └── Users/        # CRUD (Admin) + Login + Logout + RefreshToken + ChangePassword + DeleteMe
-│   ├── Common/       # Shared constants (Tags: Songs, Users, Questions, Sections, Quizzes, Credits, Payments, Admin, Contact)
-│   ├── Infrastructure/  # Middleware (RequestLogContextMiddleware), ServiceCollectionExtensions
-│   └── Services/     # API-level services (CurrentUser)
-├── Application/      # Application layer (CQRS handlers, services)
-│   ├── Features/     # Commands, Queries, Events by domain
-│   │   ├── Contact/      # SendContactMessage, MarkRead, Delete commands; GetMessages, GetUnreadCount queries
-│   │   ├── Credits/      # AdminAdjustCredits, AdminGrantCredit commands; GetUserCredits, AdminGetUserCredits queries
-│   │   ├── Quizzes/      # Generate, Update, Delete, UpdateVisibility, Submit, Withdraw, Approve, Reject, Unpublish commands
-│   │   │                 # Queries: GetAllQuizzes (admin paginated with search + status filter)
-│   │   │   └── Events/   # QuizGeneratedDomainEventHandler
-│   │   ├── Questions/    # CRUD commands/queries
-│   │   ├── Sections/     # CRUD + AddQuestion/RemoveQuestion commands/queries
-│   │   ├── Songs/        # CRUD commands/queries
-│   │   └── Users/        # CRUD + Login + Logout + RefreshToken + ChangePassword + AdminChangeUserRole commands/queries
-│   │       └── Events/   # UserRegisteredDomainEventHandler (grants welcome credit)
-│   ├── Abstractions/ # Messaging interfaces (ICommand, IQuery, ICommandHandler, IQueryHandler)
-│   ├── Behaviors/    # Validation decorators
-│   └── Common/       # DTOs, Models, Interfaces, Constants, Decorators
-│       ├── Constants/    # CacheKeys
-│       ├── Decorators/   # LoggingDecorator
-│       ├── DTOs/         # All data transfer objects (including ContactMessageDto, ContactMessagesResponse)
-│       └── Interfaces/   # IApplicationDbContext, IPaymentService, ICreditService, IEmailService,
-│                         # ICacheService, ICacheInvalidationService, IRateLimitService, IContactEmailSettings,
-│                         # ICurrentUser, ITokenProvider, IPasswordHasher, ISpotifyApiService, IAiService,
-│                         # IJobTrigger, IJobStatusService, IImageSearchService
-├── Domain/           # Domain entities, value objects, events
-│   ├── Entities/
-│   │   ├── Song, User, Question, Section, Quiz, RefreshToken
-│   │   ├── Credit              # Credits with 2-year expiration, FIFO usage
-│   │   ├── CreditTransaction   # Transaction log (Grant/Use/Refund/Expire/Revoke)
-│   │   ├── ContactMessage      # Contact form submissions with read tracking
-│   │   └── QuizGenerationStatus # Async generation phase tracking
-│   ├── Events/       # UserRegisteredDomainEvent, QuizGeneratedDomainEvent
-│   ├── Common/       # Base entity classes (BaseEntity, BaseAuditableEntity)
-│   └── Enums/        # GenerationPhase, JobStatus, PublicationStatus, UserRole
-├── Infrastructure/   # EF Core, external services
-│   ├── Data/
-│   │   ├── ApplicationDbContext
-│   │   ├── Configuration/    # Entity type configurations (all entities)
-│   │   ├── Interceptors/     # AuditableEntityInterceptor, DispatchDomainEventsInterceptor
-│   │   ├── DatabaseSeeder.cs # Seeds default admin user on startup
-│   │   └── DesignTimeDbContextFactory.cs
-│   ├── Services/
-│   │   ├── SpotifyApiService       # Spotify Web API (with Polly resilience)
-│   │   ├── GeminiService           # Google Gemini AI (Google.GenAI SDK)
-│   │   ├── StripePaymentService    # Stripe checkout + webhooks
-│   │   ├── CreditService           # Credit management (balance, consume, grant)
-│   │   ├── EmailService            # SMTP email (HTML formatted with branding)
-│   │   ├── MemoryCacheService      # In-memory caching
-│   │   ├── CacheInvalidationService # Cache key invalidation
-│   │   ├── RateLimitService        # IP/user-based rate limiting
-│   │   ├── ContactEmailSettings    # Contact email configuration
-│   │   ├── TokenProvider           # JWT token generation
-│   │   ├── PasswordHasher          # Bcrypt password hashing
-│   │   ├── JobTrigger              # Quartz job triggering
-│   │   ├── JobStatusService        # Quiz generation job status tracking
-│   │   └── UnsplashImageService    # Unsplash cover image search
-│   ├── Identity/     # Authentication services
-│   ├── Jobs/
-│   │   ├── GenerateQuizJob              # On-demand quiz generation
-│   │   ├── UpdateSongsJob               # Chained song metadata update
-│   │   └── CleanupExpiredRefreshTokensJob # Hourly token cleanup (cron: 0 0 * * * ?)
-│   ├── Options/
-│   │   ├── DbOptions, JwtOptions, SpotifyOptions, GeminiOptions
-│   │   ├── StripeOptions, SmtpOptions, CorsOptions, DefaultUserOptions, UnsplashOptions
-│   │   └── QuartzConfiguration, ConfigureJwtBearerOptions, ConfigureCorsOptions
-│   └── DomainEvents/ # DomainEventsDispatcher
-└── SharedKernel/     # Cross-cutting concerns (Result, errors)
-    └── Errors/
-        ├── ApplicationError, Result<T>
-        ├── SongErrors, UserErrors, QuizErrors, QuestionErrors, SectionErrors
-        ├── CreditErrors, PaymentErrors, ContactErrors
-        ├── ValidationErrors, GeminiErrors, SpotifyErrors
+├── Api/
+│   ├── Features/          # Carter modules per feature (inline request DTOs) + LiveGames/GameHub(.Remote).cs (SignalR)
+│   │                      # Admin, Collections, Contact, Credits, DailyChallenges, LiveGames, Payments, Playlists,
+│   │                      # Questions, QuizPlays, QuizReports, QuizScores, Quizzes, Sections, Songs, Tags, Users, …
+│   ├── Common/            # Tags constants, Extensions/HttpContextExtensions.GetClientIp()
+│   ├── Infrastructure/    # Middleware (RequestLogContext, LastSeen), service registration
+│   └── Program.cs         # Forwarded headers, rate limiters, SignalR, pipeline
+├── Application/
+│   ├── Features/          # Commands/queries/events per feature, incl. Moderation (word lists, decision policy),
+│   │                      # LiveGames (LiveGame state machine), RemoteControl, DailyChallenges, Reengagement,
+│   │                      # Retention, QuizReports, Quizzes (QuizModeration helper, PlaylistRoundPlanner,
+│   │                      # PreviewAwareTrackPicker)
+│   ├── Common/            # DTOs, interfaces, constants (CreditSources, LegalConstants), EmailNormalizer,
+│   │                      # Scoring/FuzzyMatcher, Previews/PreviewSearchText
+│   └── Abstractions/, Behaviors/
+├── Domain/                # Entities (Quiz with Style/SourcePlaylistIds, Song, User, Credit, QuizReport,
+│                          # QuizModerationReview, DailyChallenge*, QuizScore, ReengagementRecipient, …) and enums
+├── Infrastructure/
+│   ├── Data/              # DbContext, configurations, Migrations (tracked in git), DatabaseSeeder
+│   ├── Services/          # Spotify, Gemini (+ QuizPrompts.cs), GeminiModerationService, iTunes/Deezer previews,
+│   │                      # Stripe, CreditService, EmailService (MailKit), Unsplash, caching, RateLimitService,
+│   │                      # LiveGames (in-memory stores + cleanup)
+│   ├── Jobs/              # Quartz jobs (generation, moderation, retention, re-engagement, sweeps, backfill)
+│   ├── Identity/          # TokenProvider, PasswordHasher, GoogleTokenValidator
+│   └── Options/           # Options classes + QuartzConfiguration
+└── SharedKernel/          # Result, ApplicationError, *Errors, QuizSongLimits
 
 tests/
-├── Common.Tests/     # Shared test utilities (NOT a test project)
-│   └── Fixtures/     # MockDbContext, reusable test helpers
-└── Application.Tests/# Unit tests for Application layer
-    └── Features/     # Tests organized by feature
-        ├── Songs/Commands/       # CreateSong, UpdateSong, DeleteSong (handlers + validators)
-        ├── Questions/Commands/   # CreateQuestion (handler + validator)
-        ├── Sections/Commands/    # CreateSection (handler + validator)
-        ├── Users/Commands/       # CreateUser, LoginUser (handlers + validators)
-        └── Quizzes/Commands/     # GenerateQuiz (handler + validator)
+├── Common/                # MockDbContext (in-memory) – not a test project
+└── Application.Tests/     # Unit tests per feature
 ```
 
 ## Code Style Guidelines
@@ -426,32 +357,21 @@ internal sealed class UserRegisteredDomainEventHandler(
 | Carter | 10.0.0 | Minimal API routing |
 | FluentValidation | 12.1.1 | Request/options validation |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.0 | PostgreSQL EF Core provider |
-| Serilog.AspNetCore | 10.0.0 | Structured logging |
-| Serilog.Sinks.Seq | 9.0.0 | Seq log sink |
-| Quartz.Extensions.Hosting | 3.15.1 | Background job scheduling |
-| Google.GenAI | 0.12.0 | Google Gemini AI SDK |
-| Stripe.net | 50.3.0 | Stripe payment processing |
-| Scrutor | 7.0.0 | Assembly scanning for DI |
+| Quartz.Extensions.Hosting | 3.15.1 | Background jobs |
+| Google.GenAI | 0.12.0 | Gemini (generation, moderation) |
+| MailKit | 4.16.0 | SMTP email |
+| Stripe.net | 50.3.0 | Payments |
+| Serilog.AspNetCore / Sinks.Seq | 10.0.0 / 9.0.0 | Logging |
 | Microsoft.Extensions.Http.Resilience | 10.2.0 | HTTP resilience (Polly) |
-| Swashbuckle.AspNetCore | 10.1.0 | Swagger/OpenAPI |
-| xunit | 2.9.3 | Testing framework |
-| NSubstitute | 5.3.0 | Mocking framework |
-| FluentAssertions | 8.0.1 | Test assertions |
+| Scrutor | 7.0.0 | Assembly scanning for DI |
+| Swashbuckle.AspNetCore | 10.3.0 | Swagger (Development only) |
+| xunit / NSubstitute / FluentAssertions | 2.9.3 / 5.3.0 / 8.0.1 | Tests |
+
+SignalR is part of ASP.NET Core (no extra package).
 
 ## Configuration Sections
 
-| Section | Options Class | Purpose |
-|---------|--------------|---------|
-| `Db` | `DbOptions` | PostgreSQL connection string |
-| `Jwt` | `JwtOptions` | JWT secret, issuer, audience, expiration |
-| `Spotify` | `SpotifyOptions` | Spotify Client ID/Secret |
-| `Gemini` | `GeminiOptions` | Gemini API key, model name |
-| `Stripe` | `StripeOptions` | Stripe keys, webhook secret, frontend URL |
-| `Smtp` | `SmtpOptions` | SMTP host, port, credentials, email settings |
-| `DefaultUser` | `DefaultUserOptions` | Seeded admin user credentials |
-| `Cors` | `CorsOptions` | Allowed origins |
-| `Unsplash` | `UnsplashOptions` | Unsplash API access key |
-| `Seq` | (inline) | Seq server URL, API key |
+See `.env.example` for every variable. Sections: `Db`, `Jwt`, `Cors`, `Spotify`, `Gemini`, `Quiz` (RegenerationCap), `Moderation` (Mode Off/Shadow/Auto), `Smtp`, `Stripe`, `Google` (optional ClientId), `Legal` (seller details for order emails), `Retention` (days), `Reengagement` (optional pacing), `DefaultUser`, `Unsplash`, `Serilog`, `Seq`. Options are validated with FluentValidation at startup (`AddOptionsWithFluentValidation`).
 
 ## Architecture Rules
 
@@ -467,15 +387,13 @@ internal sealed class UserRegisteredDomainEventHandler(
 
 ## Authorization Levels
 
-Endpoints use three authorization levels:
-
 | Level | Usage | Method |
 |-------|-------|--------|
-| **Anonymous** | Login, register, refresh token, public quizzes, credit packages, Stripe webhook, contact form | `.AllowAnonymous()` |
-| **Authenticated** | User self-service (logout, change password, delete own account), quiz CRUD, quiz generation, credits, Stripe checkout, quiz submit/withdraw | `.RequireAuthorization()` |
-| **Admin** | Users CRUD (by ID), Songs CRUD, Questions CRUD, Sections CRUD, all `/api/admin/*` endpoints, quiz visibility | `.RequireAuthorization("Admin")` |
+| **Anonymous** | Login/register/verify/reset, refresh token, logout, public quizzes, daily challenge, leaderboards, scores, plays, reports, collections, contact, Stripe webhook | `.AllowAnonymous()` + a rate limiter (`anonymous-public` or `public-search`) |
+| **Authenticated** | Own quizzes/sections/questions, generation, remix, replace song, credits, checkout, favourites, ratings, live games | `.RequireAuthorization()` + ownership check in the handler |
+| **Admin** | `/api/admin/*`, users by id, songs, questions/sections CRUD, visibility | `.RequireAuthorization("Admin")` |
 
-Key principle: Regular users interact with their own data via scoped endpoints (e.g., `DELETE /api/users/me`). Direct entity CRUD by ID (e.g., `DELETE /api/users/{id}`) requires Admin.
+Non-approved quizzes are only visible to their owner and admins (`GetQuizQuery`).
 
 ## Common Tasks
 
@@ -507,3 +425,17 @@ Key principle: Regular users interact with their own data via scoped endpoints (
 2. Create handler in `Application/Features/{Feature}/Events/`
 3. Raise event in entity via `RaiseDomainEvent()`
 4. The `DispatchDomainEventsInterceptor` handles dispatch automatically
+
+## Project Conventions and Pitfalls
+
+- **Zero warnings**: `AnalysisMode=All`; the build must stay at 0 warnings. Use `#pragma warning disable CA1304, CA1311, CA1862` only around EF `ToLower()` that is translated to SQL.
+- **Client IP**: use `httpContext.GetClientIp()`. Never read `X-Forwarded-For` yourself; `UseForwardedHeaders` trusts only loopback/private proxies.
+- **Atomic updates for anything counted or single-use**: credits, verification/reset tokens, regeneration slots, webhook processing. Use `ExecuteUpdateAsync` with a condition and check the affected row count, unique indexes, or the advisory lock in `CreditService`. Note: `ExecuteUpdate` is not supported by the in-memory test provider, so verify those paths against Postgres.
+- **Content edits** to a quiz must call `QuizModeration` (owner edits of approved quizzes go back to PendingApproval and trigger review) and invalidate the quiz cache via `ICacheInvalidationService`.
+- **Emails**: compare with `EmailNormalizer` (trim + lowercase) and `Email.ToLower()` in queries.
+- **AI prompts** live in `Infrastructure/Services/QuizPrompts.cs` (Swedish). Keep the accuracy rules; compare old vs new output on a fixed song list before changing them.
+- **Migrations are tracked in git**; add exactly one migration per schema change and check it only contains the intended changes. Data backfills go in the migration (`migrationBuilder.Sql`).
+- **Rate limits**: anonymous endpoints need a limiter; per-key limits use `IRateLimitService.TryAcquire`.
+- **Spotify**: playlists owned by Spotify (ids starting with `37i9dQZF`) return 404 to this app; map errors through `SpotifyErrors`, which log Spotify's status.
+- **Live games and remote sessions** are in-memory (single instance); never send answers to players before the reveal.
+- **Commits**: no `Co-Authored-By` lines.
