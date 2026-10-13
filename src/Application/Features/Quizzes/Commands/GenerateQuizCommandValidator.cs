@@ -51,6 +51,9 @@ internal sealed class GenerateQuizCommandValidator : AbstractValidator<GenerateQ
         RuleFor(x => x.Style)
             .IsInEnum().WithMessage("Style must be Festive, Classic or Nerdy.");
 
+        RuleFor(x => x.Length)
+            .IsInEnum().When(x => x.Length is not null).WithMessage("Length must be Short, Medium or Long.");
+
         When(x => !string.IsNullOrWhiteSpace(x.PlaylistUrl), () =>
         {
             RuleFor(x => x.PlaylistUrl!)

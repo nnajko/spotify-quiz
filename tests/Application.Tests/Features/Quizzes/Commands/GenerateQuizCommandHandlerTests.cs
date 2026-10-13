@@ -134,6 +134,59 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         tracks.Where(t => requested!.Contains(t.Identifier)).Should().OnlyContain(t => t.PreviewUrl != null);
     }
 
+    [Theory]
+    [InlineData(QuizSongLimits.PaidTierMax, null, 15)]
+    [InlineData(QuizSongLimits.PaidTierMax, QuizLength.Short, 10)]
+    [InlineData(QuizSongLimits.PaidTierMax, QuizLength.Medium, 15)]
+    [InlineData(QuizSongLimits.PaidTierMax, QuizLength.Long, 25)]
+    [InlineData(QuizSongLimits.FreeTierMax, null, 10)]
+    [InlineData(QuizSongLimits.FreeTierMax, QuizLength.Long, 10)]
+    public async Task Handle_WhenPlaylistUrlProvided_SamplesTheChosenLengthWithinTheTierCap(
+        int tierCap, QuizLength? length, int expectedSongs)
+    {
+        const string playlistId = "BBBBBBBBBBBBBBBBBBBBBB";
+        _creditService.GetMaxSongsPerQuizAsync(_currentUser.UserId!.Value, Arg.Any<CancellationToken>())
+            .Returns(tierCap);
+        var tracks = Enumerable.Range(1, 40)
+            .Select(i => new Track
+            {
+                Identifier = $"t{i}",
+                Title = $"T{i}",
+                Artist = "A",
+                Album = "Al",
+                Year = 2020,
+                PreviewUrl = $"https://preview/{i}"
+            })
+            .ToArray();
+        _spotifyApiService.GetPlaylistTracksAsync(playlistId).Returns(Result.Success<IReadOnlyList<Track>>(tracks));
+        IReadOnlyList<string>? requested = null;
+        _spotifyApiService.GetTracksAsync(Arg.Do<IReadOnlyList<string>>(ids => requested = ids))
+            .Returns(call => Result.Success<IReadOnlyList<Track>>(
+                [.. tracks.Where(t => call.ArgAt<IReadOnlyList<string>>(0).Contains(t.Identifier))]));
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>(), Arg.Any<string?>())
+            .Returns("job-key");
+
+        var result = await _handler.Handle(new GenerateQuizCommand
+        {
+            PlaylistUrl = $"https://open.spotify.com/playlist/{playlistId}",
+            Length = length
+        });
+
+        result.IsSuccess.Should().BeTrue();
+        requested.Should().NotBeNull().And.HaveCount(expectedSongs);
+    }
+
+    [Theory]
+    [InlineData(null, QuizSongLimits.PaidTierMax, 15)]
+    [InlineData(null, QuizSongLimits.FreeTierMax, 10)]
+    [InlineData(QuizLength.Long, QuizSongLimits.PaidTierMax, 25)]
+    [InlineData(QuizLength.Medium, QuizSongLimits.FreeTierMax, 10)]
+    [InlineData(QuizLength.Short, QuizSongLimits.PaidTierMax, 10)]
+    public void TargetSongCount_UsesTheLengthCappedByTheTier(QuizLength? length, int tierCap, int expected)
+    {
+        GenerateQuizCommand.TargetSongCount(length, tierCap).Should().Be(expected);
+    }
+
     [Fact]
     public async Task Handle_WhenPlaylistUrlInvalid_ReturnsFailure()
     {

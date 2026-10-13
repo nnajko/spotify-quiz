@@ -30,7 +30,26 @@ public sealed record GenerateQuizCommand : ICommand<JobInstance>
     /// <summary>Question style for the AI. Defaults to <see cref="QuizStyle.Classic"/>.</summary>
     public QuizStyle Style { get; init; } = QuizStyle.Classic;
 
+    /// <summary>
+    /// Target size when sampling from playlists. Null means Medium for paying users and Short for
+    /// free users. Always capped by the user's tier.
+    /// </summary>
+    public QuizLength? Length { get; init; }
+
     public const int MaxPlaylists = 3;
+
+    /// <summary>Number of songs a playlist-based quiz aims for, given the length and the tier cap.</summary>
+    public static int TargetSongCount(QuizLength? length, int tierCap)
+    {
+        var effective = length ?? (tierCap > QuizSongLimits.FreeTierMax ? QuizLength.Medium : QuizLength.Short);
+        var wanted = effective switch
+        {
+            QuizLength.Short => QuizSongLimits.ShortLength,
+            QuizLength.Long => QuizSongLimits.LongLength,
+            _ => QuizSongLimits.MediumLength
+        };
+        return Math.Min(wanted, tierCap);
+    }
 }
 
 internal sealed class GenerateQuizCommandHandler(
@@ -79,8 +98,11 @@ internal sealed class GenerateQuizCommandHandler(
 
         var playlistUrls = GetPlaylistUrls(command);
 
+        // Playlists are sampled down to the chosen length (never above the tier cap).
+        var targetSongs = GenerateQuizCommand.TargetSongCount(command.Length, maxSongs);
+
         // Reject oversized explicit selections before doing any Spotify/preview lookups or
-        // inserting songs. (Playlists are sampled down to maxSongs below instead.)
+        // inserting songs. (Playlists are sampled down to targetSongs below instead.)
         if (playlistUrls.Count == 0 &&
             ((command.SpotifyTrackIds?.Distinct().Count() ?? 0) > maxSongs ||
              (command.SongIds?.Distinct().Count() ?? 0) > maxSongs))
@@ -94,7 +116,7 @@ internal sealed class GenerateQuizCommandHandler(
         var sourcePlaylistIds = GetSourcePlaylistIds(playlistUrls);
         if (playlistUrls.Count == 1)
         {
-            var playlistResult = await ResolvePlaylistTrackIdsAsync(playlistUrls[0], maxSongs, cancellationToken)
+            var playlistResult = await ResolvePlaylistTrackIdsAsync(playlistUrls[0], targetSongs, cancellationToken)
                 .ConfigureAwait(false);
             if (playlistResult.IsFailure)
             {
@@ -104,7 +126,7 @@ internal sealed class GenerateQuizCommandHandler(
         }
         else if (playlistUrls.Count > 1)
         {
-            var roundsResult = await PlanPlaylistRoundsAsync(playlistUrls, maxSongs, cancellationToken)
+            var roundsResult = await PlanPlaylistRoundsAsync(playlistUrls, targetSongs, cancellationToken)
                 .ConfigureAwait(false);
             if (roundsResult.IsFailure)
             {

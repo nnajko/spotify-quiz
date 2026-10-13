@@ -21,6 +21,9 @@ public sealed class GenerateQuizRequest
 
     /// <summary>"Festive", "Classic" (default) or "Nerdy".</summary>
     public string? Style { get; init; }
+
+    /// <summary>"Short" (10), "Medium" (15) or "Long" (25). Omitted means the default for the user's tier.</summary>
+    public string? Length { get; init; }
 }
 
 public sealed class JobResponse
@@ -44,7 +47,8 @@ public sealed class GenerateQuizEndpoint : ICarterModule
                     SpotifyTrackIds = request.SpotifyTrackIds,
                     PlaylistUrl = request.PlaylistUrl,
                     PlaylistUrls = request.PlaylistUrls,
-                    Style = ParseStyle(request.Style)
+                    Style = ParseStyle(request.Style),
+                    Length = ParseLength(request.Length)
                 };
 
                 var result = await commandHandler.Handle(command, CancellationToken.None).ConfigureAwait(false);
@@ -71,4 +75,11 @@ public sealed class GenerateQuizEndpoint : ICarterModule
             : Enum.TryParse<QuizStyle>(style, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) && !int.TryParse(style, out _)
                 ? parsed
                 : (QuizStyle)(-1);
+
+    private static QuizLength? ParseLength(string? length) =>
+        string.IsNullOrWhiteSpace(length)
+            ? null
+            : Enum.TryParse<QuizLength>(length, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) && !int.TryParse(length, out _)
+                ? parsed
+                : (QuizLength)(-1);
 }

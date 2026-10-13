@@ -238,4 +238,26 @@ public sealed class GenerateQuizCommandValidatorTests
         result.IsValid.Should().BeFalse();
         result.Errors.Should().Contain(e => e.ErrorMessage == "Maximum 25 songs are allowed per quiz.");
     }
+    [Theory]
+    [InlineData(null)]
+    [InlineData(QuizLength.Short)]
+    [InlineData(QuizLength.Medium)]
+    [InlineData(QuizLength.Long)]
+    public void Validate_WithKnownOrMissingLength_IsValid(QuizLength? length)
+    {
+        var command = new GenerateQuizCommand { PlaylistUrl = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", Length = length };
+
+        _validator.Validate(command).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Validate_WithUnknownLength_ShouldHaveValidationError()
+    {
+        var command = new GenerateQuizCommand { PlaylistUrl = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", Length = (QuizLength)42 };
+
+        var result = _validator.Validate(command);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.ErrorMessage == "Length must be Short, Medium or Long.");
+    }
 }
