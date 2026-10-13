@@ -66,11 +66,30 @@ internal sealed partial class VerifyEmailCommandHandler(
             return Result.Failure(UserErrors.AlreadyVerified);
         }
 
-        // Verify the email
-        verificationToken.User.EmailVerifiedOnUtc = DateTimeOffset.UtcNow;
-        verificationToken.UsedOnUtc = DateTimeOffset.UtcNow;
+        // Atomically claim the token so concurrent requests can't each grant a welcome credit
+        var now = DateTimeOffset.UtcNow;
+        var claimed = await context.EmailVerificationTokens
+            .Where(x => x.Id == verificationToken.Id && x.UsedOnUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UsedOnUtc, now), cancellationToken)
+            .ConfigureAwait(false);
 
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (claimed != 1)
+        {
+            LogTokenAlreadyUsed(verificationToken.Id);
+            return Result.Failure(UserErrors.AlreadyVerified);
+        }
+
+        // Verify the email - also conditional on the user, so a concurrent Google sign-in (which
+        // verifies the same account) and this link can't both grant the welcome credit
+        var verified = await context.Users
+            .Where(x => x.Id == verificationToken.UserId && x.EmailVerifiedOnUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.EmailVerifiedOnUtc, now), cancellationToken)
+            .ConfigureAwait(false);
+
+        if (verified != 1)
+        {
+            return Result.Failure(UserErrors.AlreadyVerified);
+        }
 
         LogEmailVerified(verificationToken.UserId);
 

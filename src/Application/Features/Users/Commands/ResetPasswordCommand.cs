@@ -65,11 +65,21 @@ internal sealed partial class ResetPasswordCommandHandler(
             return Result.Failure(UserErrors.NotFound);
         }
 
+        // Atomically claim the token so it can only be used once, even under concurrent requests
+        var now = DateTimeOffset.UtcNow;
+        var claimed = await context.PasswordResetTokens
+            .Where(x => x.Id == resetToken.Id && x.UsedOnUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UsedOnUtc, now), cancellationToken)
+            .ConfigureAwait(false);
+
+        if (claimed != 1)
+        {
+            LogTokenAlreadyUsed(resetToken.Id);
+            return Result.Failure(UserErrors.InvalidResetToken);
+        }
+
         // Update the password
         resetToken.User.PasswordHash = passwordHasher.Hash(command.NewPassword);
-
-        // Mark the token as used
-        resetToken.UsedOnUtc = DateTimeOffset.UtcNow;
 
         // Invalidate all refresh tokens for this user (force re-login)
         var refreshTokens = await context.RefreshTokens

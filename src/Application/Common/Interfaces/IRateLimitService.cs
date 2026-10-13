@@ -21,4 +21,12 @@ public interface IRateLimitService
     /// <param name="key">The rate limit key (e.g., "register", "contact").</param>
     /// <param name="identifier">The client identifier (e.g., IP address).</param>
     void RecordRequest(string key, string identifier);
+
+    /// <summary>
+    /// Atomically checks the rate limit and, if not exceeded, records the request.
+    /// Prefer this over <see cref="IsRateLimited"/> + <see cref="RecordRequest"/> when every
+    /// attempt counts, so concurrent requests can't all pass the check before any is recorded.
+    /// </summary>
+    /// <returns>True if the request is allowed (and was recorded), false if rate limited.</returns>
+    bool TryAcquire(string key, string identifier, int maxRequests, int windowMinutes);
 }

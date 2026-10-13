@@ -43,6 +43,7 @@ public sealed class ResetPasswordEndpoint : ICarterModule
             .Produces(StatusCodes.Status200OK)
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
             .AllowAnonymous()
+            .RequireRateLimiting("anonymous-public")
             .WithName(ModuleName);
     }
 }

@@ -40,8 +40,8 @@ public sealed class LogoutEndpoint : ICarterModule
             .WithTags(Tags.Users)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
-            .Produces(StatusCodes.Status401Unauthorized)
-            .RequireAuthorization()
+            // The refresh token itself is the credential, so logout must work with an expired access token
+            .AllowAnonymous()
             .WithName(ModuleName);
     }
 }

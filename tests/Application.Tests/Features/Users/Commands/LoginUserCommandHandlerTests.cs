@@ -1,4 +1,5 @@
 using Application.Abstractions.Interfaces;
+using Application.Common.Interfaces;
 using Application.Features.Users.Commands;
 
 using Common.Tests.Fixtures;
@@ -21,6 +22,7 @@ public sealed class LoginUserCommandHandlerTests : IDisposable
     private readonly MockDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenProvider _tokenProvider;
+    private readonly IRateLimitService _rateLimitService;
     private readonly LoginUserCommandHandler _handler;
 
     public LoginUserCommandHandlerTests()
@@ -28,7 +30,47 @@ public sealed class LoginUserCommandHandlerTests : IDisposable
         _context = MockDbContext.Create();
         _passwordHasher = Substitute.For<IPasswordHasher>();
         _tokenProvider = Substitute.For<ITokenProvider>();
-        _handler = new LoginUserCommandHandler(_context, _passwordHasher, _tokenProvider);
+        _rateLimitService = Substitute.For<IRateLimitService>();
+        _handler = new LoginUserCommandHandler(_context, _passwordHasher, _tokenProvider, _rateLimitService);
+    }
+
+    [Fact]
+    public async Task Handle_WhenRateLimited_ReturnsLoginRateLimitedWithoutCheckingPassword()
+    {
+        // Arrange
+        _rateLimitService.IsRateLimited("login-failed", "test@example.com", Arg.Any<int>(), Arg.Any<int>())
+            .Returns(true);
+
+        var command = new LoginUserCommand
+        {
+            Email = " Test@Example.com ",
+            Password = "password123"
+        };
+
+        // Act
+        var result = await _handler.Handle(command);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.ApplicationError.Should().Be(UserErrors.LoginRateLimited);
+        _passwordHasher.DidNotReceiveWithAnyArgs().Verify(default!, default!);
+    }
+
+    [Fact]
+    public async Task Handle_WhenPasswordIncorrect_RecordsFailedAttemptForNormalizedEmail()
+    {
+        // Arrange
+        var command = new LoginUserCommand
+        {
+            Email = "Someone@Example.com",
+            Password = "password123"
+        };
+
+        // Act
+        await _handler.Handle(command);
+
+        // Assert
+        _rateLimitService.Received(1).RecordRequest("login-failed", "someone@example.com");
     }
 
     [Fact]

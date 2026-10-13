@@ -47,6 +47,13 @@ internal sealed class ChangePasswordCommandHandler(
 
         user.PasswordHash = passwordHasher.Hash(command.NewPassword);
 
+        // Revoke all sessions so a compromised refresh token stops working
+        var refreshTokens = await context.RefreshTokens
+            .Where(x => x.UserId == user.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        context.RefreshTokens.RemoveRange(refreshTokens);
+
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         return Result.Success();

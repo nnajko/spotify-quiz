@@ -10,6 +10,11 @@ using SharedKernel;
 
 namespace Api.Features.Users;
 
+public sealed class RefreshTokenRequest
+{
+    public required string RefreshToken { get; init; }
+}
+
 public sealed class RefreshTokenEndpoint : ICarterModule
 {
     public const string ModuleName = "LoginUserWithRefreshToken";
@@ -17,10 +22,11 @@ public sealed class RefreshTokenEndpoint : ICarterModule
     public void AddRoutes(IEndpointRouteBuilder app)
     {
         app.MapPost("api/users/refresh-token", async (
-                string refreshToken,
+                RefreshTokenRequest request,
                 ICommandHandler<LoginUserWithRefreshTokenCommand, Token> commandHandler) =>
             {
-                var command = new LoginUserWithRefreshTokenCommand { RefreshToken = refreshToken };
+                // Read from the body, not the query string, so the token doesn't end up in access logs
+                var command = new LoginUserWithRefreshTokenCommand { RefreshToken = request.RefreshToken };
 
                 var result = await commandHandler.Handle(command).ConfigureAwait(false);
 

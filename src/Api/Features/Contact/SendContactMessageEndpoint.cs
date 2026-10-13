@@ -1,4 +1,5 @@
 using Api.Common.Constants;
+using Api.Common.Extensions;
 
 using Application.Abstractions.Messaging;
 using Application.Features.Contact.Commands;
@@ -30,17 +31,7 @@ public sealed class SendContactMessageEndpoint : ICarterModule
                 ) =>
                 {
                     // Get client IP for rate limiting
-                    var clientIp = httpContext.Connection.RemoteIpAddress?.ToString();
-
-                    // Check for forwarded IP (when behind a reverse proxy)
-                    if (httpContext.Request.Headers.TryGetValue("X-Forwarded-For", out var forwardedFor))
-                    {
-                        var forwardedIp = forwardedFor.FirstOrDefault()?.Split(',').FirstOrDefault()?.Trim();
-                        if (!string.IsNullOrEmpty(forwardedIp))
-                        {
-                            clientIp = forwardedIp;
-                        }
-                    }
+                    var clientIp = httpContext.GetClientIp();
 
                     var command = new SendContactMessageCommand
                     {

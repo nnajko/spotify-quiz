@@ -1,5 +1,6 @@
 using Application.Abstractions.Interfaces;
 using Application.Abstractions.Messaging;
+using Application.Common;
 using Application.Common.Interfaces;
 using Application.Common.Models;
 
@@ -21,24 +22,37 @@ public sealed record LoginUserCommand : ICommand<Token>
 internal sealed class LoginUserCommandHandler(
     IApplicationDbContext context,
     IPasswordHasher passwordHasher,
-    ITokenProvider tokenProvider
+    ITokenProvider tokenProvider,
+    IRateLimitService rateLimitService
 ) : ICommandHandler<LoginUserCommand, Token>
 {
+    private const int MaxFailedAttempts = 10;
+    private const int FailedAttemptWindowMinutes = 15;
+    private const string RateLimitKey = "login-failed";
+
     public async Task<Result<Token>> Handle(LoginUserCommand command, CancellationToken cancellationToken = default)
     {
-        var user = await context.Users
-            .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Email == command.Email, cancellationToken)
-            .ConfigureAwait(false);
+        var email = EmailNormalizer.Normalize(command.Email);
 
-        if (user == null)
+        // Per-account brute-force protection. Counted for unknown emails too, so the response
+        // doesn't reveal whether an account exists.
+        if (rateLimitService.IsRateLimited(RateLimitKey, email, MaxFailedAttempts, FailedAttemptWindowMinutes))
         {
-            return Result.Failure<Token>(UserErrors.InvalidCredentials);
+            return Result.Failure<Token>(UserErrors.LoginRateLimited);
         }
 
-        var verified = passwordHasher.Verify(command.Password, user.PasswordHash);
-        if (!verified)
+        var user = await context.Users
+            .AsNoTracking()
+#pragma warning disable CA1304, CA1311, CA1862 // EF translates ToLower() to SQL lower()
+            .Where(x => x.Email.ToLower() == email)
+#pragma warning restore CA1304, CA1311, CA1862
+            .OrderBy(x => x.EmailVerifiedOnUtc == null) // prefer the verified account if case-variants exist
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (user == null || !passwordHasher.Verify(command.Password, user.PasswordHash))
         {
+            rateLimitService.RecordRequest(RateLimitKey, email);
             return Result.Failure<Token>(UserErrors.InvalidCredentials);
         }
 

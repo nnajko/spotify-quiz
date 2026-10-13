@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 
 using Application.Abstractions.Messaging;
+using Application.Common;
 using Application.Common.Interfaces;
 
 using Domain.Entities;
@@ -50,9 +51,14 @@ internal sealed partial class ResendVerificationEmailCommandHandler(
             return Result.Success();
         }
 
+        var email = EmailNormalizer.Normalize(command.Email);
         var user = await context.Users
             .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Email == command.Email, cancellationToken)
+#pragma warning disable CA1304, CA1311, CA1862 // EF translates ToLower() to SQL lower()
+            .Where(x => x.Email.ToLower() == email)
+#pragma warning restore CA1304, CA1311, CA1862
+            .OrderBy(x => x.EmailVerifiedOnUtc == null)
+            .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
         if (user is null)

@@ -1,4 +1,5 @@
 using Api.Common.Constants;
+using Api.Common.Extensions;
 
 using Application.Abstractions.Messaging;
 using Application.Features.Users.Commands;
@@ -27,7 +28,7 @@ public sealed class ForgotPasswordEndpoint : ICarterModule
                     ICommandHandler<ForgotPasswordCommand> commandHandler
                 ) =>
                 {
-                    var clientIp = GetClientIp(httpContext);
+                    var clientIp = httpContext.GetClientIp();
 
                     var command = new ForgotPasswordCommand
                     {
@@ -44,21 +45,5 @@ public sealed class ForgotPasswordEndpoint : ICarterModule
             .Produces(StatusCodes.Status200OK)
             .AllowAnonymous()
             .WithName(ModuleName);
-    }
-
-    private static string GetClientIp(HttpContext httpContext)
-    {
-        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-
-        if (httpContext.Request.Headers.TryGetValue("X-Forwarded-For", out var forwardedFor))
-        {
-            var forwardedIp = forwardedFor.FirstOrDefault()?.Split(',').FirstOrDefault()?.Trim();
-            if (!string.IsNullOrEmpty(forwardedIp))
-            {
-                clientIp = forwardedIp;
-            }
-        }
-
-        return clientIp;
     }
 }

@@ -80,6 +80,14 @@ internal sealed class AdminChangeUserRoleCommandHandler(
         var entry = context.Users.Entry(user);
         entry.CurrentValues.SetValues(new { Role = command.NewRole });
 
+        // Revoke sessions so the new role takes effect at the next login rather than lingering
+        // for the lifetime of the user's refresh token
+        var refreshTokens = await context.RefreshTokens
+            .Where(x => x.UserId == user.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        context.RefreshTokens.RemoveRange(refreshTokens);
+
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         return new AdminChangeUserRoleResponse

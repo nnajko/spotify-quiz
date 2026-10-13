@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 
 using Application.Abstractions.Interfaces;
 using Application.Abstractions.Messaging;
+using Application.Common;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
 
@@ -34,8 +35,12 @@ internal sealed partial class CreateUserCommandHandler(
 
     public async Task<Result<UserDto>> Handle(CreateUserCommand command, CancellationToken cancellationToken = default)
     {
+        var email = EmailNormalizer.Normalize(command.Email);
+
         var exists = await context.Users
-            .AnyAsync(x => x.Email == command.Email, cancellationToken)
+#pragma warning disable CA1304, CA1311, CA1862 // EF translates ToLower() to SQL lower()
+            .AnyAsync(x => x.Email.ToLower() == email, cancellationToken)
+#pragma warning restore CA1304, CA1311, CA1862
             .ConfigureAwait(false);
         if (exists)
         {
@@ -46,7 +51,7 @@ internal sealed partial class CreateUserCommandHandler(
         {
             FirstName = command.FirstName,
             LastName = command.LastName,
-            Email = command.Email,
+            Email = email,
             PasswordHash = passwordHasher.Hash(command.Password)
         };
 

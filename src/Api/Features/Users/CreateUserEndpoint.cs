@@ -1,4 +1,5 @@
 using Api.Common.Constants;
+using Api.Common.Extensions;
 
 using Application.Abstractions.Messaging;
 using Application.Common.DTOs;
@@ -45,7 +46,7 @@ public sealed class CreateUserEndpoint : ICarterModule
                 ) =>
                 {
                     // Get client IP for rate limiting
-                    var clientIp = GetClientIp(httpContext);
+                    var clientIp = httpContext.GetClientIp();
 
                     // Honeypot check - if filled, it's likely a bot
                     // Return success to not reveal the honeypot detection
@@ -94,22 +95,5 @@ public sealed class CreateUserEndpoint : ICarterModule
             .Produces(StatusCodes.Status429TooManyRequests)
             .AllowAnonymous()
             .WithName(ModuleName);
-    }
-
-    private static string GetClientIp(HttpContext httpContext)
-    {
-        var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-
-        // Check for forwarded IP (when behind a reverse proxy)
-        if (httpContext.Request.Headers.TryGetValue("X-Forwarded-For", out var forwardedFor))
-        {
-            var forwardedIp = forwardedFor.FirstOrDefault()?.Split(',').FirstOrDefault()?.Trim();
-            if (!string.IsNullOrEmpty(forwardedIp))
-            {
-                clientIp = forwardedIp;
-            }
-        }
-
-        return clientIp;
     }
 }

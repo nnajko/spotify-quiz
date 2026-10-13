@@ -71,6 +71,35 @@ public sealed class CreateUserCommandHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Handle_WhenEmailDiffersOnlyInCase_ReturnsAlreadyExists()
+    {
+        // Arrange
+        _context.Users.Add(new User
+        {
+            Email = "Existing@Example.com",
+            FirstName = "Existing",
+            LastName = "User",
+            PasswordHash = "hash"
+        });
+        await _context.SaveChangesAsync();
+
+        var command = new CreateUserCommand
+        {
+            Email = " existing@example.COM ",
+            FirstName = "New",
+            LastName = "User",
+            Password = "password123"
+        };
+
+        // Act
+        var result = await _handler.Handle(command);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.ApplicationError.Should().Be(UserErrors.AlreadyExists);
+    }
+
+    [Fact]
     public async Task Handle_WhenValidCommand_CreatesUserSuccessfully()
     {
         // Arrange
