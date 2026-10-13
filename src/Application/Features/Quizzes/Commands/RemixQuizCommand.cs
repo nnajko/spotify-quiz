@@ -83,6 +83,7 @@ internal sealed partial class RemixQuizCommandHandler(
             // Remixes don't get free AI question regenerations; otherwise remixing the same quiz
             // repeatedly would be a way around the per-quiz regeneration cap
             RegenerationsUsed = quizSettings.RegenerationCap,
+            Style = original.Style,
             Sections = new Collection<Section>([.. original.Sections
                 .OrderBy(s => s.Order)
                 .ThenBy(s => s.Created)

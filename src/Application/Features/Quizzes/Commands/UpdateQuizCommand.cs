@@ -104,6 +104,7 @@ internal sealed class UpdateQuizCommandHandler(
             DecisiveAnswer = command.DecisiveAnswer,
             IsPublic = quiz.IsPublic,
             PublicationStatus = quiz.PublicationStatus.ToString(),
+            Style = quiz.Style.ToString(),
             RejectionReason = quiz.RejectionReason,
             OwnerId = quiz.OwnerId,
             RegenerationsUsed = quiz.RegenerationsUsed,

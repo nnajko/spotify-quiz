@@ -86,7 +86,8 @@ internal sealed class RegenerateQuestionCommandHandler(
                     section.Title,
                     section.Description,
                     previousQuestion: question.SongQuestion,
-                    previousAnswer: question.SongAnswer)
+                    previousAnswer: question.SongAnswer,
+                    style: quiz.Style)
                 .ConfigureAwait(false);
         }
         catch

@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 
 using Application.Features.Quizzes.Commands;
 
+using Domain.Enums;
+
 using FluentAssertions;
 
 using Xunit;
@@ -11,6 +13,34 @@ namespace Application.Tests.Features.Quizzes.Commands;
 public sealed class GenerateQuizCommandValidatorTests
 {
     private readonly GenerateQuizCommandValidator _validator = new();
+
+    [Fact]
+    public void Style_DefaultsToClassic()
+    {
+        new GenerateQuizCommand().Style.Should().Be(QuizStyle.Classic);
+    }
+
+    [Theory]
+    [InlineData(QuizStyle.Festive)]
+    [InlineData(QuizStyle.Classic)]
+    [InlineData(QuizStyle.Nerdy)]
+    public void Validate_WithKnownStyle_IsValid(QuizStyle style)
+    {
+        var command = new GenerateQuizCommand { PlaylistUrl = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", Style = style };
+
+        _validator.Validate(command).IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Validate_WithUnknownStyle_ShouldHaveValidationError()
+    {
+        var command = new GenerateQuizCommand { PlaylistUrl = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", Style = (QuizStyle)99 };
+
+        var result = _validator.Validate(command);
+
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == nameof(GenerateQuizCommand.Style));
+    }
 
     [Fact]
     public void Validate_WhenBothNull_ShouldHaveValidationError()

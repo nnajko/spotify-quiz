@@ -1,0 +1,248 @@
+using System.Globalization;
+
+using Domain.Entities;
+using Domain.Enums;
+
+namespace Infrastructure.Services;
+
+/// <summary>
+/// Builds the Gemini prompts for quiz generation and single-question regeneration. Kept apart
+/// from <see cref="GeminiService"/> (which owns the model call, schema and parsing) so the
+/// wording can be tested and compared without calling the model.
+/// </summary>
+public static class QuizPrompts
+{
+    /// <summary>
+    /// Categories for the decisive (tie-break) question, with an example the model must not
+    /// reuse. One is picked at random per quiz so tie-breakers vary between quizzes.
+    /// </summary>
+    public static IReadOnlyList<DecisiveCategory> DecisiveCategories { get; } =
+    [
+        new("Sport och rekord", "Hur många mål gjorde Zlatan Ibrahimović för landslaget?", "62"),
+        new("Geografi och natur", "Hur många aktiva vulkaner finns det i Island?", "32"),
+        new("Teknik och uppfinningar", "Hur många satelliter kretsar ungefär runt jorden?", "10000"),
+        new("Mat och dryck", "Hur många kaffebönor behövs för en kopp espresso?", "56"),
+        new("Musik och underhållning", "Hur många nummer-1 hits hade ABBA i Sverige?", "12"),
+        new("Historia och samhälle", "Hur många år tog det att bygga Sagrada Família hittills?", "142"),
+        new("Djur och biologi", "Hur många hjärtslag per minut har en kolibri?", "1200"),
+        new("Byggnader och arkitektur", "Hur många glasrutor har Louvren-pyramiden?", "673"),
+        new("Rymden och astronomi", "Hur många jordmassor väger Jupiter ungefär?", "318"),
+        new("Sverige och Norden", "Hur många öar har Stockholm?", "30")
+    ];
+
+    public static string BuildQuizPrompt(IReadOnlyList<Song> songs, QuizStyle style, DecisiveCategory decisive)
+    {
+        ArgumentNullException.ThrowIfNull(songs);
+        ArgumentNullException.ThrowIfNull(decisive);
+
+        var songList = string.Join(Environment.NewLine,
+            songs.Select(s => string.Create(CultureInfo.InvariantCulture,
+                $"- Id: {s.Id} | Artist: {s.Artist} | Titel: {s.Title} | År: {s.Year}")));
+
+        return $"""
+            Du är en kunnig och rolig quizmaster som skapar musikquiz på svenska. Quizet läses ofta upp högt
+            på fester och quizkvällar, så frågorna ska vara roliga att höra, lätta att förstå och 100 % korrekta.
+
+            ## VIKTIGT - ANVÄND ALLA LÅTAR
+            Du MÅSTE använda ALLA {songs.Count} låtar som listas nedan. Varje låt ska ha exakt EN fråga.
+            Det totala antalet frågor i quizet ska vara exakt {songs.Count}.
+
+            ## STRUKTUR
+            - Gruppera ALLA låtar i logiska sektioner baserat på teman
+            - Antalet sektioner beror på hur många låtar det är (t.ex. 2-3 sektioner för 6-10 låtar, 3-5 för 10-20 låtar)
+            - Varje sektion ska ha minst 2 låtar
+            - Totalt: en titel, beskrivning, sektioner med frågor, och en avgörande fråga
+
+            ## GRUPPERINGSTEMAN (välj tydliga kopplingar)
+            - Samma årtionde (t.ex. "80-talets hits")
+            - Liknande artistnamn-tema (t.ex. djur: "The Eagles", "Scorpions")
+            - Samma land/region
+            - Musikalisk era eller röd tråd
+
+            {StyleSection(style)}
+
+            {QuestionTypesSection}
+
+            ## FRÅGEREGLER
+            Varje fråga ska:
+            1. INTE fråga efter eller avslöja låtens titel eller artistens namn, och inte handla om orden i låttiteln (spelarna gissar artisten separat)
+            2. INTE vara ja/nej eller flerval
+            3. Ha ett konkret, entydigt svar på 1-3 ord
+            {SharedQuestionRules}
+
+            {AccuracySection}
+
+            ## TITLAR OCH BESKRIVNINGAR
+            - Quizets titel och sektionernas titlar ska vara kvicka och personliga – ordvitsar och anspelningar är välkomna
+            - Undvik generiska titlar som "Den stora musikresan", "Musikquiz", "Klassiker" eller "Hits genom tiderna"
+            - De ska antyda temat UTAN att avslöja låtar eller artister
+            - BRA: "Djurriket rockar", "Glitter, glam och gitarrer", "Brittisk invasion"
+            - DÅLIGT: "Låtar av Queen och Eagles", "Hits från 1985"
+            - Beskrivningarna är en kort, inbjudande mening
+
+            ## AVGÖRANDE FRÅGA
+            En fråga där svaret är ett tal som går att uppskatta men är svårt att veta exakt.
+
+            ### REGLER
+            - Svaret MÅSTE vara ett specifikt, verifierbart tal
+            - Frågan ska INTE handla om quizets innehåll eller godtyckliga tal
+            - Välj en OVANLIG och ÖVERRASKANDE fakta — undvik välkända frågor
+
+            ### ÄMNE FÖR DENNA GÅNG: {decisive.Category}
+            Frågan MÅSTE handla om ämnet "{decisive.Category}".
+            Exempel (använd INTE detta, hitta en helt annan fråga inom samma ämne):
+            "{decisive.ExampleQuestion}" (svar: {decisive.ExampleAnswer})
+
+            ## BILDSÖKORD (imagesearchkeywords)
+            Ange 3-5 engelska nyckelord (kommaseparerade) som beskriver quizets tema och stämning,
+            lämpliga för att söka stockfoton. Tänk på musikgenre, era, instrument, eller konsertmiljö.
+            Exempel: "rock concert, electric guitar, neon stage lights"
+            Exempel: "vinyl records, 80s disco, retro music"
+            Exempel: "acoustic guitar, folk music, campfire"
+
+            ## LÅTAR (totalt {songs.Count} stycken - ALLA måste användas)
+            {songList}
+            """;
+    }
+
+    public static string BuildSingleQuestionPrompt(
+        Song song,
+        string sectionTitle,
+        string sectionDescription,
+        QuizStyle style,
+        string? previousQuestion,
+        string? previousAnswer)
+    {
+        ArgumentNullException.ThrowIfNull(song);
+
+        var avoidanceClause = string.IsNullOrEmpty(previousQuestion)
+            ? string.Empty
+            : $"""
+
+            ## VIKTIGT - GENERERA EN ANNAN FRÅGA
+            Föregående fråga var: "{previousQuestion}" (svar: "{previousAnswer}").
+            Skapa en HELT annan fråga - annan vinkel, annat fokus, annan frågetyp om möjligt.
+            """;
+
+        return string.Create(CultureInfo.InvariantCulture, $"""
+            Du är en kunnig och rolig quizmaster som skapar musikquiz på svenska. Skapa EN enskild fråga om låten
+            nedan. Frågan läses ofta upp högt, så den ska vara rolig att höra, lätt att förstå och 100 % korrekt.
+
+            ## SEKTIONSKONTEXT
+            Sektion: "{sectionTitle}"
+            Tema: "{sectionDescription}"
+            Frågan ska passa in i sektionens tema.
+            {avoidanceClause}
+
+            ## LÅT
+            Artist: {song.Artist}
+            Titel: {song.Title}
+            Album: {song.Album}
+            År: {song.Year}
+
+            {SingleQuestionStyleSection(style)}
+
+            {QuestionTypesSection}
+
+            ## FRÅGEREGLER
+            Frågan ska:
+            1. INTE fråga efter eller avslöja låtens titel eller artistens namn, och inte handla om orden i låttiteln (spelarna gissar artisten separat)
+            2. INTE vara ja/nej eller flerval
+            3. Ha ett konkret, entydigt svar på 1-3 ord
+            {SharedQuestionRules}
+
+            {AccuracySection}
+            """);
+    }
+
+    /// <summary>Difficulty mix and tone for a whole quiz.</summary>
+    internal static string StyleSection(QuizStyle style) => style switch
+    {
+        QuizStyle.Festive => """
+            ## STIL: FESTLIGT
+            Quizet är till för ett blandat sällskap på fest – alla ska ha chansen att svara rätt och skratta.
+            - Svårighetsgrad: ungefär hälften lätta, resten medelsvåra och bara enstaka lite kluriga frågor
+            - Välj det folk känner igen: kända framträdanden, musikvideor, filmer, reklam och roliga fakta
+            - Lekfull ton med glimten i ögat, både i frågorna och i titlarna
+            - Undvik nördiga detaljer som producenter, skivbolag och exakta listplaceringar
+            """,
+        QuizStyle.Nerdy => """
+            ## STIL: NÖRDIGT
+            Quizet är till för musiknördar som vill bli utmanade.
+            - Svårighetsgrad: medelsvåra till svåra frågor, ungefär en tredjedel medel och resten svåra
+            - Gå på djupet: inspelningen, låtskrivare och producenter, samplingar, listhistoria och mindre kända detaljer
+            - Hoppa över de mest kända historierna om låten – de som en vanlig lyssnare redan har hört – och välj en djupare vinkel
+            - Svårt får aldrig betyda osäkert – fortfarande bara väldokumenterade fakta och entydiga svar
+            """,
+        _ => """
+            ## STIL: KLASSISKT
+            En balanserad quizkväll där både nybörjare och kunniga har roligt.
+            - Svårighetsgrad: ungefär 30 % lätta, 50 % medelsvåra och 20 % svåra frågor
+            - Den första frågan i varje sektion ska vara lätt
+            - Blanda lätta och svåra genom hela quizet – samla inte alla svåra frågor på samma ställe
+            """
+    } + """
+
+        Svårighetsnivåer: lätt = de flesta i ett blandat sällskap kan svaret, medel = en musikintresserad
+        person kan det, svår = kräver specialkunskap.
+        """;
+
+    /// <summary>Difficulty and tone for a single regenerated question.</summary>
+    internal static string SingleQuestionStyleSection(QuizStyle style) => style switch
+    {
+        QuizStyle.Festive => """
+            ## STIL: FESTLIGT
+            Frågan ska vara lätt till medelsvår, något de flesta på en fest känner igen, med en lekfull ton.
+            Undvik nördiga detaljer som producenter, skivbolag och exakta listplaceringar.
+            """,
+        QuizStyle.Nerdy => """
+            ## STIL: NÖRDIGT
+            Frågan ska vara medelsvår till svår och gå på djupet – inspelningen, låtskrivare, samplingar
+            eller listhistoria – men bygga på väldokumenterade fakta.
+            """,
+        _ => """
+            ## STIL: KLASSISKT
+            Frågan ska vara medelsvår: en musikintresserad person ska kunna svaret.
+            """
+    };
+
+    private const string QuestionTypesSection = """
+        ## FRÅGETYPER – HÅLL DIG NÄRA MUSIKEN
+        Välj den vinkel som ger den roligaste OCH säkraste frågan för varje låt.
+        Exemplen visar bara formen – använd dem ALDRIG, inte ens om samma artist eller låt finns bland låtarna.
+
+        1. **Historien bakom låten**: hur den skrevs, spelades in eller vad den handlar om
+           Exempel (Survivor): "Regissören ville först använda ett annat bands låt i filmen men fick inte rättigheterna. Vilket band?" (svar: Queen)
+        2. **Musikvideon**: något minnesvärt i videon
+           Exempel (a-ha): "Musikvideon blandar film med handritade teckningar ovanpå bilden. Vad kallas tekniken?" (svar: Rotoskopi)
+        3. **Legendariska framträdanden**: Eurovision, Melodifestivalen, galor, TV-framträdanden eller kända konserter
+           Exempel (Måns Zelmerlöw): "Vilka animerade figurer lekte med sångaren på scenen när han vann Eurovision 2015?" (svar: Streckgubbar)
+        4. **Covers, samplingar och soundtrack**: film, TV-serier, reklam och spel
+           Exempel (Kenny Loggins): "Vilken film med Tom Cruise från 1986 skrevs den här låten för?" (svar: Top Gun)
+        5. **Rekord och listframgångar**: välkända milstolpar
+           Exempel (Psy): "Videon blev 2012 först på YouTube med ett visst antal visningar. Hur många?" (svar: En miljard)
+        6. **Överraskande eller roliga fakta om artisten**, utan att avslöja vem det är
+
+        Kryddor – högst var femte fråga:
+        - **Ordlek på artistnamnet**, t.ex. för "Queen": "Vilken brittisk drottning regerade längst före Elizabeth II?" (svar: Victoria)
+        - **Samma år**: något som hände året låten släpptes, t.ex. "Vilket land vann fotbolls-VM 1986?" (svar: Argentina)
+
+        Variera frågetyperna – undvik två frågor av samma typ i rad.
+        """;
+
+    private const string SharedQuestionRules = """
+        4. Gå att läsa upp: högst cirka 25 ord, en enda tydlig fråga, inga inskjutna bisatser
+        5. Gärna ha en lekfull och varm ton där det passar – men aldrig håna eller förlöjliga verkliga personer
+        """;
+
+    private const string AccuracySection = """
+        ## FAKTA FÖRST – VIKTIGAST AV ALLT
+        - Använd bara väldokumenterade fakta som du är mycket säker på
+        - Undvik obskyra exakta datum, siffror och listplaceringar om de inte är allmänt kända
+        - Är du det minsta osäker: välj en annan vinkel. Hitta aldrig på fakta
+        - Ett felaktigt svar förstör stämningen – en enklare men korrekt fråga är alltid bättre
+        """;
+}
+
+/// <summary>A category for the decisive question plus an example the model must not reuse.</summary>
+public sealed record DecisiveCategory(string Category, string ExampleQuestion, string ExampleAnswer);

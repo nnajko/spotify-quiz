@@ -67,6 +67,12 @@ internal sealed class QuizConfiguration : IEntityTypeConfiguration<Quiz>
 
         builder.Property(x => x.RemixCount).HasDefaultValue(0);
 
+        // No HasDefaultValue: EF would then skip inserting the CLR default (Festive = 0).
+        // Existing rows get 'Classic' from the AddQuizStyle migration instead.
+        builder.Property(x => x.Style)
+            .HasConversion<string>()
+            .HasMaxLength(20);
+
         // Indexes for performance
         builder.HasIndex(x => x.PublicationStatus)
             .HasDatabaseName("IX_Quizzes_PublicationStatus");

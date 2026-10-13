@@ -48,6 +48,9 @@ internal sealed class GenerateQuizCommandValidator : AbstractValidator<GenerateQ
                 .MaximumLength(500).WithMessage("Playlist URL must not exceed 500 characters.");
         });
 
+        RuleFor(x => x.Style)
+            .IsInEnum().WithMessage("Style must be Festive, Classic or Nerdy.");
+
         When(x => !string.IsNullOrWhiteSpace(x.PlaylistUrl), () =>
         {
             RuleFor(x => x.PlaylistUrl!)

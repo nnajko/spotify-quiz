@@ -115,6 +115,7 @@ internal sealed class GetQuizQueryHandler(
             DecisiveAnswer = quiz.DecisiveAnswer,
             IsPublic = quiz.IsPublic,
             PublicationStatus = quiz.PublicationStatus.ToString(),
+            Style = quiz.Style.ToString(),
             RejectionReason = quiz.RejectionReason,
             ModerationFeedback = quiz.ModerationFeedback,
             OwnerId = quiz.OwnerId,

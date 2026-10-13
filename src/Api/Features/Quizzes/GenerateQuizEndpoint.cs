@@ -6,6 +6,8 @@ using Application.Features.Quizzes.Commands;
 
 using Carter;
 
+using Domain.Enums;
+
 using SharedKernel;
 
 namespace Api.Features.Quizzes;
@@ -16,6 +18,9 @@ public sealed class GenerateQuizRequest
     public IReadOnlyList<string>? SpotifyTrackIds { get; init; }
     public string? PlaylistUrl { get; init; }
     public IReadOnlyList<string>? PlaylistUrls { get; init; }
+
+    /// <summary>"Festive", "Classic" (default) or "Nerdy".</summary>
+    public string? Style { get; init; }
 }
 
 public sealed class JobResponse
@@ -38,7 +43,8 @@ public sealed class GenerateQuizEndpoint : ICarterModule
                     SongIds = request.SongIds,
                     SpotifyTrackIds = request.SpotifyTrackIds,
                     PlaylistUrl = request.PlaylistUrl,
-                    PlaylistUrls = request.PlaylistUrls
+                    PlaylistUrls = request.PlaylistUrls,
+                    Style = ParseStyle(request.Style)
                 };
 
                 var result = await commandHandler.Handle(command, CancellationToken.None).ConfigureAwait(false);
@@ -56,4 +62,13 @@ public sealed class GenerateQuizEndpoint : ICarterModule
             .RequireAuthorization()
             .WithName(ModuleName);
     }
+
+    // Missing means Classic. Unknown names (and numbers) map to an undefined enum value so the
+    // validator rejects them with the usual 400 + validation error.
+    private static QuizStyle ParseStyle(string? style) =>
+        string.IsNullOrWhiteSpace(style)
+            ? QuizStyle.Classic
+            : Enum.TryParse<QuizStyle>(style, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) && !int.TryParse(style, out _)
+                ? parsed
+                : (QuizStyle)(-1);
 }

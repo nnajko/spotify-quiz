@@ -108,4 +108,7 @@ public sealed record QuizDto
 
     /// <summary>Number of times this quiz has been remixed.</summary>
     public int RemixCount { get; init; }
+
+    /// <summary>Question style the quiz was generated with: Festive, Classic or Nerdy.</summary>
+    public string Style { get; init; } = nameof(Domain.Enums.QuizStyle.Classic);
 }

@@ -5,6 +5,7 @@ using Application.Common.Interfaces;
 using Application.Common.Models;
 
 using Domain.Entities;
+using Domain.Enums;
 
 using Google.GenAI;
 using Google.GenAI.Types;
@@ -247,7 +248,7 @@ public partial class GeminiService(
         }
     }
 
-    public async Task<Result<QuizInformation>> GetQuizInformationAsync(Song[] songs)
+    public async Task<Result<QuizInformation>> GetQuizInformationAsync(Song[] songs, QuizStyle style = QuizStyle.Classic)
     {
         var timeoutSeconds = options.Value.TimeoutSeconds;
 
@@ -278,7 +279,7 @@ public partial class GeminiService(
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
-                return await ProcessQuizGenerationAsync(songs, cts.Token).ConfigureAwait(false);
+                return await ProcessQuizGenerationAsync(songs, style, cts.Token).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
         catch (ServerError ex)
@@ -301,6 +302,7 @@ public partial class GeminiService(
 
     private async Task<Result<QuizInformation>> ProcessQuizGenerationAsync(
         Song[] songs,
+        QuizStyle style,
         CancellationToken cancellationToken)
     {
         var client = new Client(apiKey: options.Value.ApiKey);
@@ -352,92 +354,10 @@ public partial class GeminiService(
                 Temperature = 0.8f
             };
 
-            var songList = string.Join(System.Environment.NewLine,
-                songs.Select(s => $"- Id: {s.Id} | Artist: {s.Artist} | Titel: {s.Title} | År: {s.Year}"));
-
-            // Randomly select a category for the decisive question to ensure variety across quizzes
-            var decisiveCategories = new[]
-            {
-                ("Sport och rekord", "Hur många mål gjorde Zlatan Ibrahimović för landslaget?", "62"),
-                ("Geografi och natur", "Hur många aktiva vulkaner finns det i Island?", "32"),
-                ("Teknik och uppfinningar", "Hur många satelliter kretsar ungefär runt jorden?", "10000"),
-                ("Mat och dryck", "Hur många kaffebönor behövs för en kopp espresso?", "56"),
-                ("Musik och underhållning", "Hur många nummer-1 hits hade ABBA i Sverige?", "12"),
-                ("Historia och samhälle", "Hur många år tog det att bygga Sagrada Família hittills?", "142"),
-                ("Djur och biologi", "Hur många hjärtslag per minut har en kolibri?", "1200"),
-                ("Byggnader och arkitektur", "Hur många glasrutor har Louvren-pyramiden?", "673"),
-                ("Rymden och astronomi", "Hur många jordmassor väger Jupiter ungefär?", "318"),
-                ("Sverige och Norden", "Hur många öar har Stockholm?", "30")
-            };
-            var (decisiveCategory, decisiveExample, decisiveExampleAnswer) =
-                decisiveCategories[RandomNumberGenerator.GetInt32(decisiveCategories.Length)];
-
-            var prompt = $"""
-                Du är en quizmaster som skapar musikquiz på svenska. Skapa ett quiz baserat på låtarna nedan.
-
-                ## VIKTIGT - ANVÄND ALLA LÅTAR
-                Du MÅSTE använda ALLA {songs.Length} låtar som listas nedan. Varje låt ska ha exakt EN fråga.
-                Det totala antalet frågor i quizet ska vara exakt {songs.Length}.
-
-                ## STRUKTUR
-                - Gruppera ALLA låtar i logiska sektioner baserat på teman
-                - Antalet sektioner beror på hur många låtar det är (t.ex. 2-3 sektioner för 6-10 låtar, 3-5 för 10-20 låtar)
-                - Varje sektion ska ha minst 2 låtar
-                - Totalt: en titel, beskrivning, sektioner med frågor, och en avgörande fråga
-
-                ## GRUPPERINGSTEMAN (välj tydliga kopplingar)
-                - Samma årtionde (t.ex. "80-talets hits")
-                - Liknande artistnamn-tema (t.ex. djur: "The Eagles", "Scorpions")
-                - Samma land/region
-                - Musikalisk era eller röd tråd
-
-                ## FRÅGEREGLER
-                Varje fråga ska:
-                1. INTE handla om låtens titel eller artist (detta visas separat i quizet)
-                2. INTE vara ja/nej eller multiple choice
-                3. Ha ett konkret, entydigt svar (1-3 ord)
-                4. Vara medel till svår - INTE allmänkunskap eller självklarheter
-
-                ## FRÅGETYPER (använd alla tre typer, blanda i quizet)
-                
-                1. **Anekdot**: Intressant fakta om artisten/bandet utan att avslöja vem
-                   Exempel: "Denna brittiska artists bröllop med en fotbollsspelare 1999 blev världsnyheter. Vad heter hon i förnamn?"
-                
-                2. **Ordlek på artistnamn**: Relatera till något i artistens namn
-                   Exempel för "Queen": "Vilken brittisk drottning regerade längst före Elizabeth II?"
-                   Exempel för "Eagles": "Vad kallas en örns bo?"
-                
-                3. **Historiskt från utgivningsåret**: Något som hände samma år
-                   Exempel: "Vilket land vann fotbolls-VM 1986?" (för en låt från 1986)
-
-                ## SEKTIONSTITLAR OCH BESKRIVNINGAR
-                - Ska antyda temat UTAN att avslöja låtar eller artister
-                - BRA: "Djurriket rockar", "Svängiga 80-talet", "Brittisk invasion"
-                - DÅLIGT: "Låtar av Queen och Eagles", "Hits från 1985"
-
-                ## AVGÖRANDE FRÅGA
-                En fråga där svaret är ett tal som går att uppskatta men är svårt att veta exakt.
-
-                ### REGLER
-                - Svaret MÅSTE vara ett specifikt, verifierbart tal
-                - Frågan ska INTE handla om quizets innehåll eller godtyckliga tal
-                - Välj en OVANLIG och ÖVERRASKANDE fakta — undvik välkända frågor
-
-                ### ÄMNE FÖR DENNA GÅNG: {decisiveCategory}
-                Frågan MÅSTE handla om ämnet "{decisiveCategory}".
-                Exempel (använd INTE detta, hitta en helt annan fråga inom samma ämne):
-                "{decisiveExample}" (svar: {decisiveExampleAnswer})
-
-                ## BILDSÖKORD (imagesearchkeywords)
-                Ange 3-5 engelska nyckelord (kommaseparerade) som beskriver quizets tema och stämning,
-                lämpliga för att söka stockfoton. Tänk på musikgenre, era, instrument, eller konsertmiljö.
-                Exempel: "rock concert, electric guitar, neon stage lights"
-                Exempel: "vinyl records, 80s disco, retro music"
-                Exempel: "acoustic guitar, folk music, campfire"
-
-                ## LÅTAR (totalt {songs.Length} stycken - ALLA måste användas)
-                {songList}
-                """;
+            // Random decisive-question category so tie-breakers vary between quizzes
+            var categories = QuizPrompts.DecisiveCategories;
+            var decisive = categories[RandomNumberGenerator.GetInt32(categories.Count)];
+            var prompt = QuizPrompts.BuildQuizPrompt(songs, style, decisive);
 
             var response = await client.Models.GenerateContentAsync(
                     model: options.Value.ModelName,
@@ -485,7 +405,8 @@ public partial class GeminiService(
         string sectionTitle,
         string sectionDescription,
         string? previousQuestion,
-        string? previousAnswer)
+        string? previousAnswer,
+        QuizStyle style = QuizStyle.Classic)
     {
         var timeoutSeconds = options.Value.TimeoutSeconds;
 
@@ -516,7 +437,7 @@ public partial class GeminiService(
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
-                return await ProcessSingleQuestionAsync(song, sectionTitle, sectionDescription, previousQuestion, previousAnswer, cts.Token).ConfigureAwait(false);
+                return await ProcessSingleQuestionAsync(song, sectionTitle, sectionDescription, previousQuestion, previousAnswer, style, cts.Token).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
         catch (ServerError ex)
@@ -543,6 +464,7 @@ public partial class GeminiService(
         string sectionDescription,
         string? previousQuestion,
         string? previousAnswer,
+        QuizStyle style,
         CancellationToken cancellationToken)
     {
         var client = new Client(apiKey: options.Value.ApiKey);
@@ -566,48 +488,8 @@ public partial class GeminiService(
                 Temperature = 0.9f
             };
 
-            var avoidanceClause = string.IsNullOrEmpty(previousQuestion)
-                ? string.Empty
-                : $"""
-
-                ## VIKTIGT - GENERERA EN ANNAN FRÅGA
-                Föregående fråga var: "{previousQuestion}" (svar: "{previousAnswer}").
-                Skapa en HELT annan fråga - annan vinkel, annat fokus, annan frågetyp om möjligt.
-                """;
-
-            var prompt = $"""
-                Du är en quizmaster som skapar musikquiz på svenska. Skapa EN enskild triviafråga om låten nedan.
-
-                ## SEKTIONSKONTEXT
-                Sektion: "{sectionTitle}"
-                Tema: "{sectionDescription}"
-                Frågan ska passa in i sektionens tema.
-                {avoidanceClause}
-
-                ## LÅT
-                Artist: {song.Artist}
-                Titel: {song.Title}
-                Album: {song.Album}
-                År: {song.Year}
-
-                ## FRÅGEREGLER
-                Frågan ska:
-                1. INTE handla om låtens titel eller artist (visas separat i quizet)
-                2. INTE vara ja/nej eller multiple choice
-                3. Ha ett konkret, entydigt svar (1-3 ord)
-                4. Vara medel till svår - INTE allmänkunskap eller självklarheter
-
-                ## FRÅGETYPER (välj en som passar)
-
-                1. **Anekdot**: Intressant fakta om artisten/bandet utan att avslöja vem
-                   Exempel: "Denna brittiska artists bröllop med en fotbollsspelare 1999 blev världsnyheter. Vad heter hon i förnamn?"
-
-                2. **Ordlek på artistnamn**: Relatera till något i artistens namn
-                   Exempel för "Queen": "Vilken brittisk drottning regerade längst före Elizabeth II?"
-
-                3. **Historiskt från utgivningsåret**: Något som hände samma år
-                   Exempel: "Vilket land vann fotbolls-VM 1986?" (för en låt från 1986)
-                """;
+            var prompt = QuizPrompts.BuildSingleQuestionPrompt(
+                song, sectionTitle, sectionDescription, style, previousQuestion, previousAnswer);
 
             var response = await client.Models.GenerateContentAsync(
                     model: options.Value.ModelName,

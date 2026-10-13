@@ -5,6 +5,7 @@ using Application.Common.Models;
 
 using Domain.Common;
 using Domain.Entities;
+using Domain.Enums;
 
 using Microsoft.Extensions.Logging;
 
@@ -18,9 +19,9 @@ internal sealed partial class GenerateQuiz(
     ILogger<GenerateQuiz> logger
 )
 {
-    public async Task<Result<Quiz>> GenerateQuizWithIdAsync(Guid id, Song[] songs, Guid? ownerId, QuizRound[]? rounds = null)
+    public async Task<Result<Quiz>> GenerateQuizWithIdAsync(Guid id, Song[] songs, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic)
     {
-        var quizInformationResult = await aiService.GetQuizInformationAsync(songs).ConfigureAwait(false);
+        var quizInformationResult = await aiService.GetQuizInformationAsync(songs, style).ConfigureAwait(false);
         if (quizInformationResult.IsFailure)
         {
             return Result.Failure<Quiz>(new ApplicationError("GenerateQuizWithId.Null", "Null result from generation."));
@@ -91,6 +92,7 @@ internal sealed partial class GenerateQuiz(
             DecisiveQuestion = quizInformationResult.Value.DecisiveQuestion,
             DecisiveAnswer = quizInformationResult.Value.DecisiveAnswer,
             OwnerId = ownerId,
+            Style = style,
             CoverImageUrl = coverImageUrl,
             CoverImageThumbUrl = coverImageThumbUrl,
             CoverImageAuthor = coverImageAuthor,

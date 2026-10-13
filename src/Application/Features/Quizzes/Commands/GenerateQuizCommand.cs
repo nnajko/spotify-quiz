@@ -7,6 +7,7 @@ using Application.Common.Interfaces;
 using Application.Common.Models;
 
 using Domain.Entities;
+using Domain.Enums;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -26,6 +27,9 @@ public sealed record GenerateQuizCommand : ICommand<JobInstance>
     /// becomes its own round, titled after the playlist. Takes precedence over <see cref="PlaylistUrl"/>.
     /// </summary>
     public IReadOnlyList<string>? PlaylistUrls { get; init; }
+
+    /// <summary>Question style for the AI. Defaults to <see cref="QuizStyle.Classic"/>.</summary>
+    public QuizStyle Style { get; init; } = QuizStyle.Classic;
 
     public const int MaxPlaylists = 3;
 }
@@ -195,13 +199,13 @@ internal sealed class GenerateQuizCommandHandler(
             {
                 var songIds = songs.Select(s => s.Id).ToArray();
                 jobKey = await jobTrigger
-                    .TriggerUpdateSongsAndGenerateQuizJob(quizId, songIds, userId, rounds)
+                    .TriggerUpdateSongsAndGenerateQuizJob(quizId, songIds, userId, rounds, command.Style)
                     .ConfigureAwait(false);
             }
             else
             {
                 jobKey = await jobTrigger
-                    .TriggerGenerateQuizJob(quizId, songs, userId, rounds)
+                    .TriggerGenerateQuizJob(quizId, songs, userId, rounds, command.Style)
                     .ConfigureAwait(false);
             }
         }

@@ -46,7 +46,7 @@ public sealed class RemixQuizCommandHandlerTests : IDisposable
             NullLogger<RemixQuizCommandHandler>.Instance);
     }
 
-    private async Task<Quiz> SeedQuizAsync(PublicationStatus status, string title = "Original quiz")
+    private async Task<Quiz> SeedQuizAsync(PublicationStatus status, string title = "Original quiz", QuizStyle style = QuizStyle.Classic)
     {
         var songId = Guid.NewGuid();
         var quiz = new Quiz
@@ -57,6 +57,7 @@ public sealed class RemixQuizCommandHandlerTests : IDisposable
             DecisiveAnswer = "Yes",
             OwnerId = Guid.NewGuid(),
             PublicationStatus = status,
+            Style = style,
             CoverImageUrl = "https://images.unsplash.com/photo",
             Sections = new Collection<Section>([
                 new Section
@@ -79,6 +80,18 @@ public sealed class RemixQuizCommandHandlerTests : IDisposable
         _context.Quizzes.Add(quiz);
         await _context.SaveChangesAsync().ConfigureAwait(false);
         return quiz;
+    }
+
+    [Fact]
+    public async Task Handle_CopiesTheOriginalStyle()
+    {
+        var original = await SeedQuizAsync(PublicationStatus.Approved, style: QuizStyle.Nerdy);
+
+        var result = await _handler.Handle(new RemixQuizCommand { QuizId = original.Id });
+
+        result.IsSuccess.Should().BeTrue();
+        var remix = await _context.Quizzes.AsNoTracking().SingleAsync(q => q.Id == result.Value.Id);
+        remix.Style.Should().Be(QuizStyle.Nerdy);
     }
 
     [Fact]

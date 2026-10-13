@@ -121,6 +121,12 @@ public class Quiz : BaseAuditableEntity
     public int RemixCount { get; set; }
 
     /// <summary>
+    /// The question style chosen when the quiz was generated. Also used when a single question
+    /// is regenerated so the new question matches the rest of the quiz.
+    /// </summary>
+    public QuizStyle Style { get; init; } = QuizStyle.Classic;
+
+    /// <summary>
     /// Whether this quiz is publicly visible (derived from PublicationStatus).
     /// </summary>
     public bool IsPublic => PublicationStatus == PublicationStatus.Approved;

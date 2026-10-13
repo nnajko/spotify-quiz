@@ -54,6 +54,7 @@ internal sealed class GetQuizzesQueryHandler(
                 DecisiveAnswer = x.DecisiveAnswer,
                 IsPublic = x.IsPublic,
                 PublicationStatus = x.PublicationStatus.ToString(),
+                Style = x.Style.ToString(),
                 RejectionReason = x.RejectionReason,
                 OwnerId = x.OwnerId,
                 CoverImageUrl = x.CoverImageUrl,

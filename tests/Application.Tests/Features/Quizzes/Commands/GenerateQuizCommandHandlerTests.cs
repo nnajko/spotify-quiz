@@ -8,6 +8,7 @@ using Application.Features.Quizzes.Commands;
 using Common.Tests.Fixtures;
 
 using Domain.Entities;
+using Domain.Enums;
 
 using FluentAssertions;
 
@@ -511,6 +512,49 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         // Assert
         await act.Should().ThrowAsync<InvalidOperationException>();
         await _creditService.Received(1).RefundCreditAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(QuizStyle.Festive)]
+    [InlineData(QuizStyle.Nerdy)]
+    public async Task Handle_PassesChosenStyleToTheGenerationJob(QuizStyle style)
+    {
+        var songs = CreateVerifiedSongs(2);
+        _context.Songs.AddRange(songs);
+        await _context.SaveChangesAsync();
+        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>())
+            .Returns("quiz-job-key");
+
+        var result = await _handler.Handle(new GenerateQuizCommand
+        {
+            SongIds = new ReadOnlyCollection<Guid>([.. songs.Select(s => s.Id)]),
+            Style = style
+        });
+
+        result.IsSuccess.Should().BeTrue();
+        await _jobTrigger.Received(1).TriggerGenerateQuizJob(
+            Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), style);
+    }
+
+    [Fact]
+    public async Task Handle_PassesStyleWhenSongsNeedVerificationFirst()
+    {
+        var song = new Song { Identifier = "unverified", Title = "T", Artist = "A", Album = "Al", Year = 2020 };
+        var song2 = new Song { Identifier = "unverified-2", Title = "T2", Artist = "A2", Album = "Al2", Year = 2021 };
+        _context.Songs.AddRange(song, song2);
+        await _context.SaveChangesAsync();
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), Arg.Any<QuizStyle>())
+            .Returns("update-job-key");
+
+        var result = await _handler.Handle(new GenerateQuizCommand
+        {
+            SongIds = new ReadOnlyCollection<Guid>([song.Id, song2.Id]),
+            Style = QuizStyle.Nerdy
+        });
+
+        result.IsSuccess.Should().BeTrue();
+        await _jobTrigger.Received(1).TriggerUpdateSongsAndGenerateQuizJob(
+            Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>(), Arg.Any<QuizRound[]?>(), QuizStyle.Nerdy);
     }
 
     private static List<Song> CreateVerifiedSongs(int count) =>

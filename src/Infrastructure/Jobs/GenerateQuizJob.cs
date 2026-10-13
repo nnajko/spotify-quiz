@@ -41,6 +41,7 @@ internal sealed partial class GenerateQuizJob(
         var songs = (Song[])jobData.Get("Songs");
         var ownerId = jobData.Get("OwnerId") as Guid?;
         var rounds = jobData.Get("Rounds") as QuizRound[];
+        var style = QuizStyleJobData.Read(jobData);
 
         LogStartingQuizGeneration(logger, quizId, songs.Length);
 
@@ -58,7 +59,7 @@ internal sealed partial class GenerateQuizJob(
                 return;
             }
 
-            var quiz = await generateQuiz.GenerateQuizWithIdAsync(quizId, songs, ownerId, rounds).ConfigureAwait(false);
+            var quiz = await generateQuiz.GenerateQuizWithIdAsync(quizId, songs, ownerId, rounds, style).ConfigureAwait(false);
             if (quiz.IsFailure)
             {
                 LogQuizGenerationFailed(logger, quizId, quiz.ApplicationError.Code, quiz.ApplicationError.Message);

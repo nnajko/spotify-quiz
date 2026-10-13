@@ -1,6 +1,7 @@
 using Application.Common.Models;
 
 using Domain.Entities;
+using Domain.Enums;
 
 using SharedKernel;
 
@@ -10,7 +11,7 @@ public interface IAiService
 {
     Task<Result<IReadOnlyList<BatchSongInformationItem>>> GetBatchSongInformationAsync(Song[] songs);
 
-    Task<Result<QuizInformation>> GetQuizInformationAsync(Song[] songs);
+    Task<Result<QuizInformation>> GetQuizInformationAsync(Song[] songs, QuizStyle style = QuizStyle.Classic);
 
     /// <summary>
     /// Generates a single question + answer for one song, given the surrounding section context
@@ -21,5 +22,6 @@ public interface IAiService
         string sectionTitle,
         string sectionDescription,
         string? previousQuestion,
-        string? previousAnswer);
+        string? previousAnswer,
+        QuizStyle style = QuizStyle.Classic);
 }
