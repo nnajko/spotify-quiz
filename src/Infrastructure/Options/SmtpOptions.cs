@@ -2,27 +2,38 @@ using FluentValidation;
 
 namespace Infrastructure.Options;
 
-public sealed class SesOptions
+public sealed class SmtpOptions
 {
-    public const string SectionName = "Ses";
+    public const string SectionName = "Smtp";
 
     /// <summary>
-    /// AWS access key ID for SES authentication.
+    /// SMTP server host name (e.g., "localhost" for a local MTA, or "mail.quizlas.se").
     /// </summary>
-    public required string AccessKey { get; init; }
+    public required string Host { get; init; }
 
     /// <summary>
-    /// AWS secret access key for SES authentication.
+    /// SMTP server port. 25 = plain SMTP (STARTTLS if offered), 465 = implicit TLS (SMTPS).
     /// </summary>
-    public required string SecretKey { get; init; }
+    public int Port { get; init; } = 25;
 
     /// <summary>
-    /// AWS region for SES (e.g., "eu-north-1", "eu-west-1").
+    /// SMTP username. Leave empty if the server does not require authentication (e.g., local relay on port 25).
     /// </summary>
-    public required string Region { get; init; }
+    public string? Username { get; init; }
 
     /// <summary>
-    /// Verified email address to send from.
+    /// SMTP password. Only used when <see cref="Username"/> is set.
+    /// </summary>
+    public string? Password { get; init; }
+
+    /// <summary>
+    /// Whether to use TLS. Port 465 connects with implicit TLS; other ports upgrade via STARTTLS when offered.
+    /// When false, the connection is never encrypted.
+    /// </summary>
+    public bool UseSsl { get; init; } = true;
+
+    /// <summary>
+    /// Email address to send from.
     /// </summary>
     public required string FromEmail { get; init; }
 
@@ -48,21 +59,22 @@ public sealed class SesOptions
     public required Uri FrontendBaseUrl { get; init; }
 }
 
-internal sealed class SesOptionsValidation : AbstractValidator<SesOptions>
+internal sealed class SmtpOptionsValidation : AbstractValidator<SmtpOptions>
 {
-    public SesOptionsValidation()
+    public SmtpOptionsValidation()
     {
-        RuleFor(x => x.AccessKey)
+        RuleFor(x => x.Host)
             .NotEmpty()
-            .WithMessage("AWS Access Key is required");
+            .WithMessage("SMTP Host is required");
 
-        RuleFor(x => x.SecretKey)
-            .NotEmpty()
-            .WithMessage("AWS Secret Key is required");
+        RuleFor(x => x.Port)
+            .InclusiveBetween(1, 65535)
+            .WithMessage("SMTP Port must be between 1 and 65535");
 
-        RuleFor(x => x.Region)
+        RuleFor(x => x.Password)
             .NotEmpty()
-            .WithMessage("AWS Region is required");
+            .When(x => !string.IsNullOrEmpty(x.Username))
+            .WithMessage("SMTP Password is required when Username is set");
 
         RuleFor(x => x.FromEmail)
             .NotEmpty()

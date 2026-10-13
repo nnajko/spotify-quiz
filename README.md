@@ -121,7 +121,7 @@ Create or update `appsettings.json` with your credentials:
   },
   "Smtp": {
     "Host": "smtp.example.com",
-    "Port": 587,
+    "Port": 465,
     "Username": "your-email",
     "Password": "your-password",
     "FromEmail": "noreply@example.com",
