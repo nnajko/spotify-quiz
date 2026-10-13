@@ -49,6 +49,10 @@ internal sealed class AdminGetUserCreditsQueryHandler(
             .GetAvailableCreditsDetailedAsync(request.UserId, cancellationToken)
             .ConfigureAwait(false);
 
+        var maxSongs = await creditService
+            .GetMaxSongsPerQuizAsync(request.UserId, cancellationToken)
+            .ConfigureAwait(false);
+
         // Check if user can generate
         var canGenerateResult = await creditService
             .CanGenerateQuizAsync(request.UserId, RateLimitMinutes, cancellationToken)
@@ -79,6 +83,7 @@ internal sealed class AdminGetUserCreditsQueryHandler(
                 GrantedAt = c.Created
             }).ToList(),
             CanGenerate = canGenerateResult.IsSuccess,
+            MaxSongs = maxSongs,
             NextGenerationAllowedAt = nextGenerationAllowedAt
         };
 

@@ -61,27 +61,16 @@ internal sealed partial class SweepStuckQuizGenerationsJob(
         {
             LogMarkingFailed(logger, row.QuizId, row.Phase.ToString(), row.StartedAt);
 
-            await jobStatusService
-                .MarkFailedAsync(
+            await QuizGenerationFailure
+                .FailAndRefundAsync(
+                    jobStatusService,
+                    creditService,
+                    logger,
                     row.QuizId,
+                    row.OwnerId,
                     "Quiz generation timed out — the job did not complete within the expected time.",
                     ct)
                 .ConfigureAwait(false);
-
-            if (row.OwnerId == Guid.Empty)
-            {
-                continue;
-            }
-
-            var refund = await creditService.RefundCreditAsync(row.OwnerId, row.QuizId).ConfigureAwait(false);
-            if (refund.IsSuccess)
-            {
-                LogCreditRefunded(logger, row.OwnerId, row.QuizId);
-            }
-            else
-            {
-                LogCreditRefundFailed(logger, row.OwnerId, row.QuizId, refund.ApplicationError.Message);
-            }
         }
     }
 
@@ -90,10 +79,4 @@ internal sealed partial class SweepStuckQuizGenerationsJob(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Marking stuck quiz {quizId} as failed (phase={phase}, started={startedAt})")]
     private static partial void LogMarkingFailed(ILogger logger, Guid quizId, string phase, DateTimeOffset startedAt);
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Refunded credit to user {userId} for stuck quiz {quizId}")]
-    private static partial void LogCreditRefunded(ILogger logger, Guid userId, Guid quizId);
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to refund credit to user {userId} for stuck quiz {quizId}: {errorMessage}")]
-    private static partial void LogCreditRefundFailed(ILogger logger, Guid userId, Guid quizId, string errorMessage);
 }

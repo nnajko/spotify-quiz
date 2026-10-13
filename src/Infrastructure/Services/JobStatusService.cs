@@ -63,19 +63,21 @@ internal sealed class JobStatusService(IApplicationDbContext dbContext) : IJobSt
         await dbContext.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
-    public async Task UpdatePhaseAsync(Guid quizId, string phase, CancellationToken ct = default)
+    public async Task<bool> UpdatePhaseAsync(Guid quizId, string phase, CancellationToken ct = default)
     {
-        var status = await dbContext.QuizGenerationStatuses
-            .FindAsync([quizId], ct)
+        if (!Enum.TryParse<GenerationPhase>(phase, out var parsedPhase))
+        {
+            return false;
+        }
+
+        // Atomic conditional update: never move a row out of Failed. The stuck-job sweeper may
+        // already have failed it and refunded the credit, so the job must stop.
+        var updated = await dbContext.QuizGenerationStatuses
+            .Where(s => s.QuizId == quizId && ActivePhases.Contains(s.Phase))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Phase, parsedPhase), ct)
             .ConfigureAwait(false);
 
-        if (status is null) return;
-
-        if (Enum.TryParse<GenerationPhase>(phase, out var parsedPhase))
-        {
-            status.Phase = parsedPhase;
-            await dbContext.SaveChangesAsync(ct).ConfigureAwait(false);
-        }
+        return updated == 1;
     }
 
     public async Task MarkCompletedAsync(Guid quizId, CancellationToken ct = default)
@@ -90,17 +92,23 @@ internal sealed class JobStatusService(IApplicationDbContext dbContext) : IJobSt
         await dbContext.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
-    public async Task MarkFailedAsync(Guid quizId, string? errorMessage = null, CancellationToken ct = default)
+    public async Task<bool> MarkFailedAsync(Guid quizId, string? errorMessage = null, CancellationToken ct = default)
     {
-        var status = await dbContext.QuizGenerationStatuses
-            .FindAsync([quizId], ct)
+        var completedAt = DateTimeOffset.UtcNow;
+
+        // Atomic conditional update: only an active row can fail. Returns false when the row is
+        // already Failed or gone (completed), so callers refund at most once and never refund a
+        // quiz that was saved.
+        var updated = await dbContext.QuizGenerationStatuses
+            .Where(s => s.QuizId == quizId && ActivePhases.Contains(s.Phase))
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(s => s.Phase, GenerationPhase.Failed)
+                    .SetProperty(s => s.CompletedAt, completedAt)
+                    .SetProperty(s => s.ErrorMessage, errorMessage),
+                ct)
             .ConfigureAwait(false);
 
-        if (status is null) return;
-
-        status.Phase = GenerationPhase.Failed;
-        status.CompletedAt = DateTimeOffset.UtcNow;
-        status.ErrorMessage = errorMessage;
-        await dbContext.SaveChangesAsync(ct).ConfigureAwait(false);
+        return updated == 1;
     }
 }

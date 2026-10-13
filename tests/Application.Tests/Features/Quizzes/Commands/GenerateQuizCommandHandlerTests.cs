@@ -51,13 +51,16 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         // Default: user can generate quiz (has credits and no rate limit)
         _creditService.CanGenerateQuizAsync(userId, Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Result.Success());
-        _creditService.UseCreditAsync(userId, Arg.Any<Guid>(), Arg.Any<CancellationToken>())
-            .Returns(callInfo => Result.Success(new Credit
+        _creditService.UseCreditAsync(userId, Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Result.Success(new Credit
             {
                 UserId = userId,
                 ExpiresAt = DateTimeOffset.UtcNow.AddYears(2),
                 Source = "test"
             }));
+        // Default: paid-tier cap (the free-tier limit is exercised in dedicated tests)
+        _creditService.GetMaxSongsPerQuizAsync(userId, Arg.Any<CancellationToken>())
+            .Returns(QuizSongLimits.PaidTierMax);
 
         _handler = new GenerateQuizCommandHandler(_context, _jobTrigger, _currentUser, _creditService, _spotifyApiService, _previewLookupService, _jobStatusService);
     }
@@ -259,11 +262,11 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         var spotifyTrackIds = new ReadOnlyCollection<string>(["track-1", "track-2"]);
 
         _spotifyApiService.GetTracksAsync(Arg.Any<IReadOnlyList<string>>())
-            .Returns(Result.Success<IReadOnlyList<Track>>(new List<Track>
-            {
+            .Returns(Result.Success<IReadOnlyList<Track>>(
+            [
                 new() { Identifier = "track-1", Title = "Song 1", Artist = "Artist 1", Album = "Album 1", Year = 2020 },
                 new() { Identifier = "track-2", Title = "Song 2", Artist = "Artist 2", Album = "Album 2", Year = 2021 }
-            }));
+            ]));
 
         _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>())
             .Returns("update-job-key");
@@ -309,10 +312,10 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
 
         // Only track-2 needs to be fetched from Spotify
         _spotifyApiService.GetTracksAsync(Arg.Is<IReadOnlyList<string>>(ids => ids.Count == 1 && ids[0] == "track-2"))
-            .Returns(Result.Success<IReadOnlyList<Track>>(new List<Track>
-            {
+            .Returns(Result.Success<IReadOnlyList<Track>>(
+            [
                 new() { Identifier = "track-2", Title = "Song 2", Artist = "Artist 2", Album = "Album 2", Year = 2021 }
-            }));
+            ]));
 
         _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Guid[]>(), Arg.Any<Guid?>())
             .Returns("update-job-key");
@@ -348,6 +351,180 @@ public sealed class GenerateQuizCommandHandlerTests : IDisposable
         result.IsFailure.Should().BeTrue();
         result.ApplicationError.Should().Be(QuizErrors.InsufficientSongs);
     }
+
+    [Fact]
+    public async Task Handle_WhenFreeTierAndTooManySongs_ReturnsFreeTierFailure()
+    {
+        // Arrange — free tier cap is 10; select 11 verified songs
+        _creditService.GetMaxSongsPerQuizAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(QuizSongLimits.FreeTierMax);
+
+        var songs = CreateVerifiedSongs(QuizSongLimits.FreeTierMax + 1);
+        _context.Songs.AddRange(songs);
+        await _context.SaveChangesAsync();
+
+        var command = new GenerateQuizCommand
+        {
+            SongIds = new ReadOnlyCollection<Guid>(songs.Select(s => s.Id).ToList())
+        };
+
+        // Act
+        var result = await _handler.Handle(command);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.ApplicationError.Should().Be(QuizErrors.TooManySongsForFreeTier);
+        await _creditService.DidNotReceive().UseCreditAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenFreeTierAtCap_Succeeds()
+    {
+        // Arrange — free tier cap is 10; select exactly 10 verified songs
+        _creditService.GetMaxSongsPerQuizAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(QuizSongLimits.FreeTierMax);
+
+        var songs = CreateVerifiedSongs(QuizSongLimits.FreeTierMax);
+        _context.Songs.AddRange(songs);
+        await _context.SaveChangesAsync();
+
+        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>())
+            .Returns("quiz-job-key");
+
+        var command = new GenerateQuizCommand
+        {
+            SongIds = new ReadOnlyCollection<Guid>(songs.Select(s => s.Id).ToList())
+        };
+
+        // Act
+        var result = await _handler.Handle(command);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Identifier.Should().Be("quiz-job-key");
+    }
+
+    [Fact]
+    public async Task Handle_WhenFreeTierAndPlaylistExceedsCap_SamplesDownToCap()
+    {
+        // Arrange — free tier cap is 10; playlist has 15 tracks
+        _creditService.GetMaxSongsPerQuizAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(QuizSongLimits.FreeTierMax);
+
+        const string playlistId = "37i9dQZF1DXcBWIGoYBM5M";
+        var tracks = Enumerable.Range(1, 15)
+            .Select(i => new Track { Identifier = $"track-{i}", Title = $"T{i}", Artist = $"A{i}", Album = $"Al{i}", Year = 2020 })
+            .ToArray();
+
+        _spotifyApiService.GetPlaylistTracksAsync(playlistId)
+            .Returns(Result.Success<IReadOnlyList<Track>>(tracks));
+        _spotifyApiService.GetTracksAsync(Arg.Any<IReadOnlyList<string>>())
+            .Returns(ci => Result.Success<IReadOnlyList<Track>>(
+                ((IReadOnlyList<string>)ci[0])
+                    .Select(id => new Track { Identifier = id, Title = id, Artist = "A", Album = "Al", Year = 2020 })
+                    .ToList()));
+
+        Guid[]? capturedSongIds = null;
+        _jobTrigger.TriggerUpdateSongsAndGenerateQuizJob(Arg.Any<Guid>(), Arg.Do<Guid[]>(ids => capturedSongIds = ids), Arg.Any<Guid?>())
+            .Returns("update-job-key");
+
+        var command = new GenerateQuizCommand
+        {
+            PlaylistUrl = $"https://open.spotify.com/playlist/{playlistId}"
+        };
+
+        // Act
+        var result = await _handler.Handle(command);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        capturedSongIds.Should().NotBeNull();
+        capturedSongIds!.Length.Should().Be(QuizSongLimits.FreeTierMax);
+    }
+
+    [Fact]
+    public async Task Handle_WhenFreeTierAndTooManySpotifyTrackIds_FailsBeforeCallingSpotify()
+    {
+        // Arrange
+        _creditService.GetMaxSongsPerQuizAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(QuizSongLimits.FreeTierMax);
+
+        var command = new GenerateQuizCommand
+        {
+            SpotifyTrackIds = Enumerable.Range(1, QuizSongLimits.FreeTierMax + 1).Select(i => $"track-{i}").ToList()
+        };
+
+        // Act
+        var result = await _handler.Handle(command);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.ApplicationError.Should().Be(QuizErrors.TooManySongsForFreeTier);
+        await _spotifyApiService.DidNotReceive().GetTracksAsync(Arg.Any<IReadOnlyList<string>>());
+        _context.Songs.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_WhenAdmin_DoesNotSpendCredit()
+    {
+        // Arrange
+        _currentUser.IsAdmin.Returns(true);
+        var songs = CreateVerifiedSongs(3);
+        _context.Songs.AddRange(songs);
+        await _context.SaveChangesAsync();
+
+        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>())
+            .Returns("job-key");
+
+        var command = new GenerateQuizCommand
+        {
+            SongIds = songs.Select(s => s.Id).ToList()
+        };
+
+        // Act
+        var result = await _handler.Handle(command);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        await _creditService.DidNotReceive().UseCreditAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenSchedulingFails_RefundsCredit()
+    {
+        // Arrange
+        var songs = CreateVerifiedSongs(3);
+        _context.Songs.AddRange(songs);
+        await _context.SaveChangesAsync();
+
+        _jobTrigger.TriggerGenerateQuizJob(Arg.Any<Guid>(), Arg.Any<Song[]>(), Arg.Any<Guid?>())
+            .Returns<string>(_ => throw new InvalidOperationException("scheduler down"));
+
+        var command = new GenerateQuizCommand
+        {
+            SongIds = songs.Select(s => s.Id).ToList()
+        };
+
+        // Act
+        var act = () => _handler.Handle(command);
+
+        // Assert
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        await _creditService.Received(1).RefundCreditAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+    }
+
+    private static List<Song> CreateVerifiedSongs(int count) =>
+        Enumerable.Range(1, count)
+            .Select(i => new Song
+            {
+                Identifier = $"spotify-id-{i}",
+                Title = $"Song {i}",
+                Artist = $"Artist {i}",
+                Album = $"Album {i}",
+                Year = 2020,
+                IsOriginalReleaseVerified = true
+            })
+            .ToList();
 
     public void Dispose()
     {

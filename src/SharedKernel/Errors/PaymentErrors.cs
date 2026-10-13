@@ -25,4 +25,8 @@ public static class PaymentErrors
     public static readonly ApplicationError UserNotFound = new(
         "Payment.UserNotFound",
         "The user associated with this payment was not found.");
+
+    public static readonly ApplicationError WithdrawalWaiverRequired = new(
+        "Payment.WithdrawalWaiverRequired",
+        "You must agree to immediate delivery of the credits before purchasing.");
 }

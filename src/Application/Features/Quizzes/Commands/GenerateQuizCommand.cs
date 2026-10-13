@@ -20,6 +20,14 @@ public sealed record GenerateQuizCommand : ICommand<JobInstance>
     public IReadOnlyList<Guid>? SongIds { get; init; }
     public IReadOnlyList<string>? SpotifyTrackIds { get; init; }
     public string? PlaylistUrl { get; init; }
+
+    /// <summary>
+    /// Up to <see cref="MaxPlaylists"/> public playlist URLs. With more than one, each playlist
+    /// becomes its own round, titled after the playlist. Takes precedence over <see cref="PlaylistUrl"/>.
+    /// </summary>
+    public IReadOnlyList<string>? PlaylistUrls { get; init; }
+
+    public const int MaxPlaylists = 3;
 }
 
 internal sealed class GenerateQuizCommandHandler(
@@ -33,7 +41,6 @@ internal sealed class GenerateQuizCommandHandler(
 ) : ICommandHandler<GenerateQuizCommand, JobInstance>
 {
     private const int RateLimitMinutes = 30;
-    private const int MaxPlaylistSongs = 25;
 
     private static readonly Regex PlaylistUrlRegex = new(
         @"(?:https?://(?:open|play)\.spotify\.com/(?:intl-[a-z]+/)?playlist/|spotify:playlist:)?([a-zA-Z0-9]{22})",
@@ -62,17 +69,45 @@ internal sealed class GenerateQuizCommandHandler(
             }
         }
 
-        // Resolve track IDs from PlaylistUrl if provided
-        IReadOnlyList<string>? spotifyTrackIds = command.SpotifyTrackIds;
-        if (!string.IsNullOrWhiteSpace(command.PlaylistUrl))
+        // Free-tier users (never paid) get smaller quizzes; paying users and admins get the full cap.
+        var maxSongs = isAdmin
+            ? QuizSongLimits.PaidTierMax
+            : await creditService.GetMaxSongsPerQuizAsync(userId, cancellationToken).ConfigureAwait(false);
+
+        var playlistUrls = GetPlaylistUrls(command);
+
+        // Reject oversized explicit selections before doing any Spotify/preview lookups or
+        // inserting songs. (Playlists are sampled down to maxSongs below instead.)
+        if (playlistUrls.Count == 0 &&
+            ((command.SpotifyTrackIds?.Distinct().Count() ?? 0) > maxSongs ||
+             (command.SongIds?.Distinct().Count() ?? 0) > maxSongs))
         {
-            var playlistResult = await ResolvePlaylistTrackIdsAsync(command.PlaylistUrl, cancellationToken)
+            return Result.Failure<JobInstance>(QuizErrors.TooManySongsForFreeTier);
+        }
+
+        // Resolve track IDs from the playlist URL(s) if provided
+        IReadOnlyList<string>? spotifyTrackIds = command.SpotifyTrackIds;
+        IReadOnlyList<PlannedRound>? plannedRounds = null;
+        if (playlistUrls.Count == 1)
+        {
+            var playlistResult = await ResolvePlaylistTrackIdsAsync(playlistUrls[0], maxSongs, cancellationToken)
                 .ConfigureAwait(false);
             if (playlistResult.IsFailure)
             {
                 return Result.Failure<JobInstance>(playlistResult.ApplicationError);
             }
             spotifyTrackIds = playlistResult.Value;
+        }
+        else if (playlistUrls.Count > 1)
+        {
+            var roundsResult = await PlanPlaylistRoundsAsync(playlistUrls, maxSongs, cancellationToken)
+                .ConfigureAwait(false);
+            if (roundsResult.IsFailure)
+            {
+                return Result.Failure<JobInstance>(roundsResult.ApplicationError);
+            }
+            plannedRounds = roundsResult.Value;
+            spotifyTrackIds = [.. plannedRounds.SelectMany(r => r.TrackIds)];
         }
 
         // Resolve songs either from SongIds or SpotifyTrackIds
@@ -111,36 +146,75 @@ internal sealed class GenerateQuizCommandHandler(
             return Result.Failure<JobInstance>(QuizErrors.InsufficientSongs);
         }
 
+        // Enforce the per-user cap for explicit selections (the static validator only
+        // enforces the absolute 25-song ceiling; free-tier users are limited further).
+        if (songs.Length > maxSongs)
+        {
+            return Result.Failure<JobInstance>(QuizErrors.TooManySongsForFreeTier);
+        }
+
+        // Multi-playlist quizzes: one round per playlist, in the order the playlists were given.
+        // Tracks Spotify couldn't resolve are skipped; a round left empty is dropped.
+        QuizRound[]? rounds = null;
+        if (plannedRounds is not null)
+        {
+            var songIdByIdentifier = songs.ToDictionary(s => s.Identifier, s => s.Id, StringComparer.Ordinal);
+            rounds = [.. plannedRounds
+                .Select(r => new QuizRound(
+                    r.Title,
+                    [.. r.TrackIds.Where(songIdByIdentifier.ContainsKey).Select(id => songIdByIdentifier[id])]))
+                .Where(r => r.SongIds.Count > 0)];
+        }
+
         var quizId = Guid.NewGuid();
 
-        var useCreditResult = await creditService
-            .UseCreditAsync(userId, quizId, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (useCreditResult.IsFailure && !isAdmin)
+        // Admins don't spend credits. For everyone else the rate limit is re-checked atomically
+        // with consuming the credit, so concurrent requests can't both get through.
+        if (!isAdmin)
         {
-            return Result.Failure<JobInstance>(useCreditResult.ApplicationError);
+            var useCreditResult = await creditService
+                .UseCreditAsync(userId, quizId, RateLimitMinutes, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (useCreditResult.IsFailure)
+            {
+                return Result.Failure<JobInstance>(useCreditResult.ApplicationError);
+            }
         }
-
-        await jobStatusService
-            .SetStatusAsync(quizId, userId, cancellationToken)
-            .ConfigureAwait(false);
-
-        var needsVerification = songs.Any(s => !s.IsOriginalReleaseVerified);
 
         string jobKey;
-        if (needsVerification)
+        try
         {
-            var songIds = songs.Select(s => s.Id).ToArray();
-            jobKey = await jobTrigger
-                .TriggerUpdateSongsAndGenerateQuizJob(quizId, songIds, userId)
+            await jobStatusService
+                .SetStatusAsync(quizId, userId, cancellationToken)
                 .ConfigureAwait(false);
+
+            var needsVerification = songs.Any(s => !s.IsOriginalReleaseVerified);
+
+            if (needsVerification)
+            {
+                var songIds = songs.Select(s => s.Id).ToArray();
+                jobKey = await jobTrigger
+                    .TriggerUpdateSongsAndGenerateQuizJob(quizId, songIds, userId, rounds)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                jobKey = await jobTrigger
+                    .TriggerGenerateQuizJob(quizId, songs, userId, rounds)
+                    .ConfigureAwait(false);
+            }
         }
-        else
+        catch
         {
-            jobKey = await jobTrigger
-                .TriggerGenerateQuizJob(quizId, songs, userId)
-                .ConfigureAwait(false);
+            // The credit is already spent but no job will run (and without a status row the
+            // stuck-job sweeper can't refund it), so give it back before failing the request.
+            if (!isAdmin)
+            {
+                await creditService.RefundCreditAsync(userId, quizId, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            throw;
         }
 
         return new JobInstance
@@ -149,8 +223,73 @@ internal sealed class GenerateQuizCommandHandler(
         };
     }
 
+    private static List<string> GetPlaylistUrls(GenerateQuizCommand command)
+    {
+        if (command.PlaylistUrls is { Count: > 0 })
+        {
+            return [.. command.PlaylistUrls.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim())];
+        }
+
+        return string.IsNullOrWhiteSpace(command.PlaylistUrl) ? [] : [command.PlaylistUrl.Trim()];
+    }
+
+    private async Task<Result<IReadOnlyList<PlannedRound>>> PlanPlaylistRoundsAsync(
+        IReadOnlyList<string> playlistUrls,
+        int maxSongs,
+        CancellationToken cancellationToken)
+    {
+        // Validate every URL up front, and treat the same playlist pasted twice as one.
+        var playlistIds = new List<string>();
+        foreach (var url in playlistUrls)
+        {
+            var match = PlaylistUrlRegex.Match(url);
+            if (!match.Success)
+            {
+                return Result.Failure<IReadOnlyList<PlannedRound>>(SpotifyErrors.InvalidPlaylistUrl);
+            }
+            if (!playlistIds.Contains(match.Groups[1].Value, StringComparer.Ordinal))
+            {
+                playlistIds.Add(match.Groups[1].Value);
+            }
+        }
+
+        var playlists = new List<PlaylistTracks>(playlistIds.Count);
+        for (var i = 0; i < playlistIds.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var tracksResult = await spotifyApiService.GetPlaylistTracksAsync(playlistIds[i]).ConfigureAwait(false);
+            if (tracksResult.IsFailure)
+            {
+                return Result.Failure<IReadOnlyList<PlannedRound>>(tracksResult.ApplicationError);
+            }
+
+            // The name is only cosmetic, so fall back to a numbered round if it can't be fetched.
+            var nameResult = await spotifyApiService.GetPlaylistNameAsync(playlistIds[i]).ConfigureAwait(false);
+            var title = nameResult.IsSuccess ? Truncate(nameResult.Value, MaxRoundTitleLength) : $"Omgång {i + 1}";
+
+            playlists.Add(new PlaylistTracks(
+                title,
+                [.. tracksResult.Value.Where(t => !string.IsNullOrEmpty(t.Identifier)).Select(t => t.Identifier).Distinct()]));
+        }
+
+        var rounds = PlaylistRoundPlanner.Plan(playlists, maxSongs);
+        if (rounds is null || rounds.Sum(r => r.TrackIds.Count) < QuizSongLimits.Min)
+        {
+            return Result.Failure<IReadOnlyList<PlannedRound>>(QuizErrors.InsufficientSongs);
+        }
+
+        return Result.Success(rounds);
+    }
+
+    private const int MaxRoundTitleLength = 200;
+
+    private static string Truncate(string value, int maxLength) =>
+        value.Length <= maxLength ? value : value[..maxLength];
+
     private async Task<Result<IReadOnlyList<string>>> ResolvePlaylistTrackIdsAsync(
         string playlistUrl,
+        int maxSongs,
         CancellationToken cancellationToken)
     {
         var match = PlaylistUrlRegex.Match(playlistUrl.Trim());
@@ -177,10 +316,10 @@ internal sealed class GenerateQuizCommandHandler(
             return Result.Failure<IReadOnlyList<string>>(QuizErrors.InsufficientSongs);
         }
 
-        // Random sample up to MaxPlaylistSongs to match validator cap and keep quiz length sensible.
-        IReadOnlyList<string> sampled = allIds.Length <= MaxPlaylistSongs
+        // Random sample down to the user's cap to keep quiz length within their tier.
+        IReadOnlyList<string> sampled = allIds.Length <= maxSongs
             ? allIds
-            : SampleWithoutReplacement(allIds, MaxPlaylistSongs);
+            : SampleWithoutReplacement(allIds, maxSongs);
 
         return Result.Success(sampled);
     }

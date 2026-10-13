@@ -1,6 +1,9 @@
+using Application.Common.Constants;
 using Application.Common.Interfaces;
 
 using Domain.Entities;
+
+using Infrastructure.Data;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -11,10 +14,18 @@ using SharedKernel.Errors;
 namespace Infrastructure.Services;
 
 internal sealed partial class CreditService(
-    IApplicationDbContext context,
+    ApplicationDbContext context,
     ILogger<CreditService> logger
 ) : ICreditService
 {
+    private const string RegistrationBonusSource = "registration_bonus";
+
+    // Also used to recognise welcome-bonus grants in the transaction log (see GetMaxSongsPerQuizAsync).
+    private const string RegistrationBonusDescription = "Welcome bonus credit";
+
+    // Free gift, like the welcome bonus: must not count towards the paid tier.
+    private const string ReengagementBonusDescription = "Re-engagement bonus credit";
+
     public async Task<int> GetAvailableCreditsAsync(Guid userId, CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;
@@ -36,9 +47,33 @@ internal sealed partial class CreditService(
             .ConfigureAwait(false);
     }
 
-    public async Task<Result<Credit>> UseCreditAsync(Guid userId, Guid quizId, CancellationToken ct = default)
+    public async Task<Result<Credit>> UseCreditAsync(
+        Guid userId,
+        Guid quizId,
+        int rateLimitMinutes,
+        CancellationToken ct = default)
     {
+        // Serialize credit consumption per user. Without this, two concurrent generate requests
+        // both pass the rate-limit check and both mark the same credit as used (two quizzes for
+        // one credit). The advisory lock is released when the transaction ends.
+        var transactionScope = await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using var _ = transactionScope.ConfigureAwait(false);
+        await context.Database
+            .ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({AdvisoryLockKey(userId)})", ct)
+            .ConfigureAwait(false);
+
         var now = DateTimeOffset.UtcNow;
+
+        // Re-check the rate limit under the lock; the caller's earlier check can be stale.
+        if (rateLimitMinutes > 0)
+        {
+            var lastGeneration = await GetLastQuizGenerationTimeAsync(userId, ct).ConfigureAwait(false);
+            if (lastGeneration.HasValue && now - lastGeneration.Value < TimeSpan.FromMinutes(rateLimitMinutes))
+            {
+                LogUserRateLimited(userId, lastGeneration.Value, (now - lastGeneration.Value).TotalMinutes);
+                return Result.Failure<Credit>(CreditErrors.RateLimitExceeded);
+            }
+        }
 
         // Get the oldest available credit (FIFO)
         var credit = await context.Credits
@@ -78,6 +113,7 @@ internal sealed partial class CreditService(
 
         context.CreditTransactions.Add(transaction);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        await transactionScope.CommitAsync(ct).ConfigureAwait(false);
 
         LogCreditUsed(userId, credit.Id, quizId, balanceAfter);
 
@@ -136,54 +172,77 @@ internal sealed partial class CreditService(
         string? externalReference = null,
         CancellationToken ct = default)
     {
+        var result = await GrantCreditsAsync(userId, source, 1, externalReference, ct).ConfigureAwait(false);
+        return result.IsSuccess ? result.Value[0] : Result.Failure<Credit>(result.ApplicationError);
+    }
+
+    public async Task<Result<IReadOnlyList<Credit>>> GrantCreditsAsync(
+        Guid userId,
+        string source,
+        int count,
+        string? externalReference = null,
+        CancellationToken ct = default)
+    {
+        if (count <= 0)
+        {
+            return Result.Failure<IReadOnlyList<Credit>>(new ApplicationError("InvalidCount", "Count must be greater than 0"));
+        }
+
         var now = DateTimeOffset.UtcNow;
 
-        var credit = new Credit
-        {
-            UserId = userId,
-            ExpiresAt = now.Add(Credit.DefaultExpirationPeriod),
-            IsUsed = false,
-            Source = source,
-            ExternalReference = externalReference
-        };
-
-        context.Credits.Add(credit);
-
         // Get current balance for transaction logging
-        var currentBalance = await context.Credits
+        var balance = await context.Credits
             .CountAsync(c => c.UserId == userId && !c.IsUsed && c.ExpiresAt > now, ct)
             .ConfigureAwait(false);
 
-        var balanceAfter = currentBalance + 1;
-
-        // Log the transaction
         var description = source switch
         {
-            "registration_bonus" => "Welcome bonus credit",
+            RegistrationBonusSource => RegistrationBonusDescription,
+            CreditSources.ReengagementBonus => ReengagementBonusDescription,
             "purchase" => "Purchased credit",
             "admin_grant" => "Admin granted credit",
             "refund" => "Refunded credit",
             _ => $"Credit granted: {source}"
         };
 
-        var transaction = new CreditTransaction
+        var credits = new List<Credit>(count);
+        for (var i = 0; i < count; i++)
         {
-            UserId = userId,
-            CreditId = credit.Id,
-            Type = CreditTransactionType.Grant,
-            Amount = 1,
-            BalanceAfter = balanceAfter,
-            Timestamp = now,
-            Description = description,
-            ExternalReference = externalReference
-        };
+            var credit = new Credit
+            {
+                UserId = userId,
+                ExpiresAt = now.Add(Credit.DefaultExpirationPeriod),
+                IsUsed = false,
+                Source = source,
+                ExternalReference = externalReference
+            };
 
-        context.CreditTransactions.Add(transaction);
+            context.Credits.Add(credit);
+            context.CreditTransactions.Add(new CreditTransaction
+            {
+                UserId = userId,
+                CreditId = credit.Id,
+                Type = CreditTransactionType.Grant,
+                Amount = 1,
+                BalanceAfter = ++balance,
+                Timestamp = now,
+                Description = description,
+                ExternalReference = externalReference
+            });
+
+            credits.Add(credit);
+        }
+
+        // Single SaveChanges: all credits are granted or none are. Callers may stage other
+        // entities on the same context (e.g. a webhook idempotency record) to commit atomically.
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
 
-        LogCreditGranted(credit.Id, userId, source, balanceAfter);
+        foreach (var credit in credits)
+        {
+            LogCreditGranted(credit.Id, userId, source, balance);
+        }
 
-        return credit;
+        return credits;
     }
 
     public async Task<DateTimeOffset?> GetLastQuizGenerationTimeAsync(Guid userId, CancellationToken ct = default)
@@ -218,6 +277,24 @@ internal sealed partial class CreditService(
         }
 
         return Result.Success();
+    }
+
+    public async Task<int> GetMaxSongsPerQuizAsync(Guid userId, CancellationToken ct = default)
+    {
+        // A user is on the paid tier if they've ever been granted any credit other than the free
+        // welcome / re-engagement bonuses (purchase, admin grant, or refund). Checked against the grant transaction log rather
+        // than the Credits table: credits are kept when used, but RemoveCreditsAsync deletes
+        // them, which would otherwise drop a paying user back to the free tier.
+        var hasPaid = await context.CreditTransactions
+            .AnyAsync(
+                t => t.UserId == userId &&
+                     t.Type == CreditTransactionType.Grant &&
+                     t.Description != RegistrationBonusDescription &&
+                     t.Description != ReengagementBonusDescription,
+                ct)
+            .ConfigureAwait(false);
+
+        return hasPaid ? QuizSongLimits.PaidTierMax : QuizSongLimits.FreeTierMax;
     }
 
     public async Task<Result<int>> RemoveCreditsAsync(Guid userId, int count, CancellationToken ct = default)
@@ -275,6 +352,13 @@ internal sealed partial class CreditService(
         LogCreditsRemoved(userId, removedCount, balanceAfter);
 
         return removedCount;
+    }
+
+    // Stable 64-bit key derived from the user id for pg_advisory_xact_lock.
+    private static long AdvisoryLockKey(Guid userId)
+    {
+        var bytes = userId.ToByteArray();
+        return BitConverter.ToInt64(bytes, 0) ^ BitConverter.ToInt64(bytes, 8);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "User {UserId} attempted to use credit but has none available")]

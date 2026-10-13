@@ -25,6 +25,7 @@ public sealed record UserCreditsResponse
     public required int Available { get; init; }
     public required IReadOnlyList<CreditInfoDto> Credits { get; init; }
     public required bool CanGenerate { get; init; }
+    public required int MaxSongs { get; init; }
     public DateTimeOffset? NextGenerationAllowedAt { get; init; }
 }
 
@@ -57,13 +58,19 @@ internal sealed class GetUserCreditsQueryHandler(
         // Admins bypass rate limiting and credit checks
         bool canGenerate;
         DateTimeOffset? nextGenerationAllowedAt = null;
+        int maxSongs;
 
         if (currentUser.IsAdmin)
         {
             canGenerate = true;
+            maxSongs = QuizSongLimits.PaidTierMax;
         }
         else
         {
+            maxSongs = await creditService
+                .GetMaxSongsPerQuizAsync(userId, cancellationToken)
+                .ConfigureAwait(false);
+
             // Check if user can generate (has credits and is not rate limited)
             var canGenerateResult = await creditService
                 .CanGenerateQuizAsync(userId, RateLimitMinutes, cancellationToken)
@@ -97,6 +104,7 @@ internal sealed class GetUserCreditsQueryHandler(
                 GrantedAt = c.Created
             }).ToList(),
             CanGenerate = canGenerate,
+            MaxSongs = maxSongs,
             NextGenerationAllowedAt = nextGenerationAllowedAt
         };
 

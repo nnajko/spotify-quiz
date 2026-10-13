@@ -1,6 +1,7 @@
 using Application.Abstractions.Messaging;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
+using Application.Common.Models;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,8 @@ internal sealed class RegenerateQuestionCommandHandler(
     IApplicationDbContext context,
     ICurrentUser currentUser,
     IAiService aiService,
-    IQuizSettings quizSettings
+    IQuizSettings quizSettings,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<RegenerateQuestionCommand, QuestionDto>
 {
     public async Task<Result<QuestionDto>> Handle(RegenerateQuestionCommand command, CancellationToken cancellationToken = default)
@@ -60,17 +62,43 @@ internal sealed class RegenerateQuestionCommandHandler(
             return Result.Failure<QuestionDto>(SongErrors.NotFound);
         }
 
-        var aiResult = await aiService
-            .GenerateSingleQuestionAsync(
-                song,
-                section.Title,
-                section.Description,
-                previousQuestion: question.SongQuestion,
-                previousAnswer: question.SongAnswer)
+        // Reserve a regeneration slot atomically before the (slow, paid) AI call. Checking the
+        // loaded value alone lets parallel requests all pass the cap and all increment it to old+1.
+        var cap = quizSettings.RegenerationCap;
+        var reserved = await context.Quizzes
+            .Where(q => q.Id == quiz.Id && q.RegenerationsUsed < cap)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(q => q.RegenerationsUsed, q => q.RegenerationsUsed + 1),
+                cancellationToken)
             .ConfigureAwait(false);
 
+        if (reserved == 0)
+        {
+            return Result.Failure<QuestionDto>(QuizErrors.RegenerationLimitReached);
+        }
+
+        Result<SingleQuestionInformation> aiResult;
+        try
+        {
+            aiResult = await aiService
+                .GenerateSingleQuestionAsync(
+                    song,
+                    section.Title,
+                    section.Description,
+                    previousQuestion: question.SongQuestion,
+                    previousAnswer: question.SongAnswer)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            await ReleaseSlotAsync(quiz.Id).ConfigureAwait(false);
+            throw;
+        }
+
+        // Only successful regenerations count toward the cap
         if (aiResult.IsFailure)
         {
+            await ReleaseSlotAsync(quiz.Id).ConfigureAwait(false);
             return Result.Failure<QuestionDto>(aiResult.ApplicationError);
         }
 
@@ -81,9 +109,9 @@ internal sealed class RegenerateQuestionCommandHandler(
             SongAnswer = aiResult.Value.Answer
         });
 
-        quiz.RegenerationsUsed += 1;
-
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        cacheInvalidation.InvalidateQuiz(quiz.Id);
 
         return new QuestionDto
         {
@@ -103,4 +131,11 @@ internal sealed class RegenerateQuestionCommandHandler(
             }
         };
     }
+
+    private Task<int> ReleaseSlotAsync(Guid quizId) =>
+        context.Quizzes
+            .Where(q => q.Id == quizId && q.RegenerationsUsed > 0)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(q => q.RegenerationsUsed, q => q.RegenerationsUsed - 1),
+                CancellationToken.None);
 }

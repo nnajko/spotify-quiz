@@ -32,9 +32,10 @@ public interface IJobStatusService
     Task SetStatusAsync(Guid quizId, Guid ownerId, CancellationToken ct = default);
 
     /// <summary>
-    /// Updates the phase of an existing quiz generation status.
+    /// Updates the phase of an active quiz generation status. Returns false if the status no
+    /// longer exists or has already failed (the job should then stop).
     /// </summary>
-    Task UpdatePhaseAsync(Guid quizId, string phase, CancellationToken ct = default);
+    Task<bool> UpdatePhaseAsync(Guid quizId, string phase, CancellationToken ct = default);
 
     /// <summary>
     /// Marks a quiz generation as completed and removes the status record.
@@ -42,7 +43,8 @@ public interface IJobStatusService
     Task MarkCompletedAsync(Guid quizId, CancellationToken ct = default);
 
     /// <summary>
-    /// Marks a quiz generation as failed.
+    /// Marks an active quiz generation as failed. Returns false if it was already failed or
+    /// completed, in which case the caller must not refund the credit.
     /// </summary>
-    Task MarkFailedAsync(Guid quizId, string? errorMessage = null, CancellationToken ct = default);
+    Task<bool> MarkFailedAsync(Guid quizId, string? errorMessage = null, CancellationToken ct = default);
 }

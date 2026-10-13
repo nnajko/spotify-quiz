@@ -22,8 +22,10 @@ public interface ICreditService
     /// <summary>
     /// Uses one credit for quiz generation. Returns the used credit on success.
     /// Uses FIFO ordering - oldest credit (closest to expiration) is used first.
+    /// Serialized per user, and re-checks the generation rate limit atomically with the consumption.
     /// </summary>
-    Task<Result<Credit>> UseCreditAsync(Guid userId, Guid quizId, CancellationToken ct = default);
+    /// <param name="rateLimitMinutes">Minimum minutes since the last generation; 0 disables the check.</param>
+    Task<Result<Credit>> UseCreditAsync(Guid userId, Guid quizId, int rateLimitMinutes, CancellationToken ct = default);
 
     /// <summary>
     /// Refunds a credit that was used for a failed quiz generation.
@@ -43,6 +45,16 @@ public interface ICreditService
         CancellationToken ct = default);
 
     /// <summary>
+    /// Grants several credits in a single SaveChanges, so either all are granted or none.
+    /// </summary>
+    Task<Result<IReadOnlyList<Credit>>> GrantCreditsAsync(
+        Guid userId,
+        string source,
+        int count,
+        string? externalReference = null,
+        CancellationToken ct = default);
+
+    /// <summary>
     /// Gets the timestamp of the user's last quiz generation (for rate limiting).
     /// </summary>
     Task<DateTimeOffset?> GetLastQuizGenerationTimeAsync(Guid userId, CancellationToken ct = default);
@@ -53,6 +65,13 @@ public interface ICreditService
     /// <param name="userId">The user ID to check.</param>
     /// <param name="rateLimitMinutes">Rate limit in minutes between generations.</param>
     Task<Result> CanGenerateQuizAsync(Guid userId, int rateLimitMinutes = 30, CancellationToken ct = default);
+
+    /// <summary>
+    /// Gets the maximum number of songs allowed per quiz for a user.
+    /// Free-tier users (only ever granted registration bonus credits) are capped lower
+    /// than users who have ever paid (purchase, admin grant, or refund credits).
+    /// </summary>
+    Task<int> GetMaxSongsPerQuizAsync(Guid userId, CancellationToken ct = default);
 
     /// <summary>
     /// Removes a specified number of credits from a user (admin only).

@@ -27,7 +27,7 @@ public sealed class GenerateQuizCommandValidatorTests
 
         // Assert
         result.IsValid.Should().BeFalse();
-        result.Errors.Should().Contain(e => e.ErrorMessage == "Either Song IDs or Spotify Track IDs are required.");
+        result.Errors.Should().Contain(e => e.ErrorMessage == "Either Song IDs, Spotify Track IDs, or a playlist URL is required.");
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class GenerateQuizCommandValidatorTests
 
         // Assert
         result.IsValid.Should().BeFalse();
-        result.Errors.Should().Contain(e => e.ErrorMessage == "Either Song IDs or Spotify Track IDs are required.");
+        result.Errors.Should().Contain(e => e.ErrorMessage == "Either Song IDs, Spotify Track IDs, or a playlist URL is required.");
     }
 
     [Fact]

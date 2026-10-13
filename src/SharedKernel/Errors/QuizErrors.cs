@@ -6,6 +6,7 @@ public static class QuizErrors
     public static readonly ApplicationError GenerationFailed = new("Quiz.GenerationFailed", "Failed to generate the quiz.");
     public static readonly ApplicationError InsufficientSongs = new("Quiz.InsufficientSongs", "At least 2 songs are required to generate a quiz.");
     public static readonly ApplicationError TooManySongs = new("Quiz.TooManySongs", "Maximum 25 songs are allowed per quiz.");
+    public static readonly ApplicationError TooManySongsForFreeTier = new("Quiz.TooManySongsForFreeTier", "Free quizzes are limited to 10 songs. Buy credits to create quizzes with up to 25 songs.");
     public static readonly ApplicationError NotAuthorized = new("Quiz.NotAuthorized", "You are not authorized to modify this quiz.");
 
     // Publication status errors
@@ -16,6 +17,8 @@ public static class QuizErrors
     public static readonly ApplicationError CannotWithdraw = new("Quiz.CannotWithdraw", "Only pending quizzes can be withdrawn.");
     public static readonly ApplicationError CannotSubmit = new("Quiz.CannotSubmit", "This quiz cannot be submitted for approval.");
 
+    public static readonly ApplicationError TooManySections = new("Quiz.TooManySections", "This quiz has reached the maximum number of sections.");
     public static readonly ApplicationError InvalidSectionOrder = new("Quiz.InvalidSectionOrder", "The provided section order list does not match this quiz's sections.");
+    public static readonly ApplicationError RemixRateLimited = new("Quiz.RemixRateLimited", "You've remixed many quizzes recently. Please try again later.");
     public static readonly ApplicationError RegenerationLimitReached = new("Quiz.RegenerationLimitReached", "You've reached the question-regeneration limit for this quiz.");
 }

@@ -51,11 +51,16 @@ public interface IPaymentService
     /// </summary>
     /// <param name="userId">The user making the purchase.</param>
     /// <param name="packageId">The credit package to purchase.</param>
+    /// <param name="withdrawalWaiverAcceptedAt">
+    /// When the buyer agreed to immediate delivery and acknowledged losing the right of
+    /// withdrawal (distansavtalslagen 2 kap. 11 § p. 11). Recorded on the purchase.
+    /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The checkout session details including the URL to redirect to.</returns>
     Task<Result<CheckoutSessionResult>> CreateCheckoutSessionAsync(
         Guid userId,
         string packageId,
+        DateTimeOffset withdrawalWaiverAcceptedAt,
         CancellationToken cancellationToken = default);
 
     /// <summary>

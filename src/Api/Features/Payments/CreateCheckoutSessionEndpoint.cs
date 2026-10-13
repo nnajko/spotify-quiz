@@ -5,12 +5,19 @@ using Application.Common.Interfaces;
 using Carter;
 
 using SharedKernel;
+using SharedKernel.Errors;
 
 namespace Api.Features.Payments;
 
 public sealed class CreateCheckoutSessionRequest
 {
     public required string PackageId { get; init; }
+
+    /// <summary>
+    /// The buyer agrees to immediate delivery and acknowledges losing the right of withdrawal.
+    /// Required: without it the credits could be cancelled within 14 days after use.
+    /// </summary>
+    public bool AcceptedWithdrawalWaiver { get; init; }
 }
 
 public sealed class CreateCheckoutSessionResponse
@@ -36,8 +43,13 @@ public sealed class CreateCheckoutSessionEndpoint : ICarterModule
                     return Results.Unauthorized();
                 }
 
+                if (!request.AcceptedWithdrawalWaiver)
+                {
+                    return Results.BadRequest(PaymentErrors.WithdrawalWaiverRequired);
+                }
+
                 var result = await paymentService
-                    .CreateCheckoutSessionAsync(currentUser.UserId.Value, request.PackageId, cancellationToken)
+                    .CreateCheckoutSessionAsync(currentUser.UserId.Value, request.PackageId, DateTimeOffset.UtcNow, cancellationToken)
                     .ConfigureAwait(false);
 
                 if (result.IsFailure)
