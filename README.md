@@ -7,7 +7,7 @@
 <h3 align="center">Quizlas API</h3>
 
   <p align="center">
-    A RESTful API for creating and managing music quizzes powered by Spotify and Google Gemini AI. Built with ASP.NET Core following Clean Architecture and CQRS patterns.
+    The backend for Quizlas, a platform for AI-generated music quizzes built from Spotify playlists. Built with ASP.NET Core following Clean Architecture and CQRS patterns.
     <br />
     <a href="https://www.quizlas.se">View Live Site</a>
   </p>
@@ -32,11 +32,13 @@
       </ul>
     </li>
     <li><a href="#api-endpoints">API Endpoints</a></li>
+    <li><a href="#real-time-multiplayer-signalr">Real-time Multiplayer (SignalR)</a></li>
     <li><a href="#project-structure">Project Structure</a></li>
     <li><a href="#architecture">Architecture</a></li>
     <li><a href="#database">Database</a></li>
     <li><a href="#testing">Testing</a></li>
     <li><a href="#deployment">Deployment</a></li>
+    <li><a href="#known-limitations">Known Limitations</a></li>
     <li><a href="#contributing">Contributing</a></li>
     <li><a href="#license">License</a></li>
     <li><a href="#acknowledgments">Acknowledgments</a></li>
@@ -46,24 +48,36 @@
 <!-- ABOUT THE PROJECT -->
 ## About The Project
 
-Quizlas API is the backend for a music trivia platform. It uses the Spotify Web API server-side (Client Credentials flow only — no user OAuth) to fetch song and public-playlist metadata, the iTunes Search API to fetch 30-second song previews, Google Gemini AI to generate creative quiz questions, Unsplash for cover images, and provides a credit-based system for quiz generation with Stripe payments. The API includes admin functionality for user management, quiz approval workflows, and contact message handling.
+Quizlas API is the backend for a music trivia platform. Users paste a public Spotify playlist link and Google Gemini writes quiz questions about the songs. Quizzes can be played solo, hosted on a big screen, or played live with everyone answering on their phones.
+
+Main features:
+
+- **Quiz generation** from up to three public Spotify playlists (each becomes a round), in three styles (Festive, Classic, Nerdy). Songs with a 30-second preview are preferred.
+- **Previews** from the iTunes Search API with Deezer as fallback (ISRC lookup first, then cleaned text search with a match guard).
+- **Play modes**: solo with server-side scoring and leaderboards, a daily challenge, and live multiplayer over SignalR with teams and a phone remote control for the host.
+- **Publishing**: quizzes start as private drafts; published quizzes go through automated moderation (word list plus Gemini review, shadow mode by default) and admin approval. Players can report errors.
+- **Accounts**: email/password with verification, optional Google sign-in, JWT access tokens with rotating refresh tokens.
+- **Credits and payments**: one credit per quiz, Stripe Checkout with an idempotent webhook, order confirmation emails and a recorded withdrawal waiver.
+- **Operations**: email over SMTP (MailKit), data retention jobs, a re-engagement campaign for unverified users, and admin tools for moderation, collections, banners and reports.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ### Built With
 
 * [.NET 10.0](https://dotnet.microsoft.com/) - Runtime
-* [ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/) - Web API framework
+* [ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/) - Web API framework, SignalR for live games
 * [Entity Framework Core](https://learn.microsoft.com/en-us/ef/core/) - ORM
 * [PostgreSQL](https://www.postgresql.org/) - Database
 * [Carter](https://github.com/CarterCommunity/Carter) - Minimal API routing
-* [FluentValidation](https://docs.fluentvalidation.net/) - Request validation
+* [FluentValidation](https://docs.fluentvalidation.net/) - Request and options validation
 * [Serilog](https://serilog.net/) - Structured logging (with Seq sink)
-* [Quartz.NET](https://www.quartz-scheduler.net/) - Background job scheduling
-* [Google Gemini AI](https://ai.google.dev/) - Quiz generation
-* [Spotify Web API](https://developer.spotify.com/documentation/web-api) - Track + public-playlist metadata (server-side, Client Credentials only)
-* [iTunes Search API](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/) - 30-second track previews
-* [Stripe](https://stripe.com/) - Payment processing
+* [Quartz.NET](https://www.quartz-scheduler.net/) - Background jobs
+* [MailKit](https://github.com/jstedfast/MailKit) - SMTP email
+* [Google Gemini](https://ai.google.dev/) - Quiz generation and moderation
+* [Spotify Web API](https://developer.spotify.com/documentation/web-api) - Track and public-playlist metadata (server-side, Client Credentials only)
+* [iTunes Search API](https://performance-partners.apple.com/search-api) and [Deezer API](https://developers.deezer.com/api) - 30-second previews
+* [Unsplash](https://unsplash.com/developers) - Quiz cover images
+* [Stripe](https://stripe.com/) - Payments
 * [Scrutor](https://github.com/khellang/Scrutor) - Assembly scanning for DI
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -71,74 +85,37 @@ Quizlas API is the backend for a music trivia platform. It uses the Spotify Web 
 <!-- GETTING STARTED -->
 ## Getting Started
 
-To get a local copy up and running follow these steps.
-
 ### Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- [PostgreSQL 16+](https://www.postgresql.org/) (or use the Docker Compose setup)
-- [Spotify Developer Account](https://developer.spotify.com/) (for Client ID/Secret)
-- [Google AI Studio Account](https://aistudio.google.com/) (for Gemini API Key)
-- [Stripe Account](https://stripe.com/) (for payment processing, optional for dev)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download) (`global.json` pins 10.0.201 with `rollForward: latestFeature`)
+- [PostgreSQL 16+](https://www.postgresql.org/) (or the Docker Compose setup)
+- [Spotify Developer app](https://developer.spotify.com/) (Client ID/Secret)
+- [Google AI Studio](https://aistudio.google.com/) API key for Gemini (a paid key is recommended; free-tier data may be used by Google)
+- An SMTP account for email (e.g. a transactional provider such as Brevo)
+- Optional: [Stripe](https://stripe.com/) (payments), [Unsplash](https://unsplash.com/developers) (cover images), a Google OAuth client ID (Google sign-in)
 
 ### Configuration
 
-Create or update `appsettings.json` with your credentials:
+Settings come from `appsettings.json`, `appsettings.Development.json` (not committed) and environment variables using the `Section__Key` convention. **`.env.example` lists every variable** with comments and is the reference for production.
 
-```json
-{
-  "Cors": {
-    "AllowedOrigins": ["http://localhost:5173"]
-  },
-  "Db": {
-    "ConnectionString": "Host=localhost;Port=5432;Database=spotify_quiz;Username=spotify_quiz;Password=your_password"
-  },
-  "Jwt": {
-    "Secret": "your-secret-key-at-least-32-characters-long",
-    "Issuer": "Quizlas",
-    "Audience": "Quizlas Users",
-    "ExpirationInMinutes": 60
-  },
-  "Spotify": {
-    "ClientId": "your-spotify-client-id",
-    "ClientSecret": "your-spotify-client-secret"
-  },
-  "Gemini": {
-    "ApiKey": "your-gemini-api-key",
-    "ModelName": "gemini-2.0-flash"
-  },
-  "DefaultUser": {
-    "Email": "admin@example.com",
-    "Password": "AdminPassword123",
-    "FirstName": "Admin",
-    "LastName": "User"
-  },
-  "Stripe": {
-    "SecretKey": "sk_test_...",
-    "PublishableKey": "pk_test_...",
-    "WebhookSecret": "whsec_...",
-    "FrontendBaseUrl": "http://localhost:5173"
-  },
-  "Smtp": {
-    "Host": "smtp.example.com",
-    "Port": 465,
-    "Username": "your-email",
-    "Password": "your-password",
-    "FromEmail": "noreply@example.com",
-    "FromName": "Quizlas",
-    "ToEmail": "admin@example.com",
-    "UseSsl": true,
-    "SendEmailNotifications": false
-  },
-  "Unsplash": {
-    "AccessKey": "your-unsplash-access-key"
-  },
-  "Seq": {
-    "ServerUrl": "http://localhost:5341",
-    "ApiKey": ""
-  }
-}
-```
+| Section | Purpose |
+|---------|---------|
+| `Db` | PostgreSQL connection string |
+| `Jwt` | Secret (≥30 chars), issuer, audience, access-token lifetime |
+| `Cors` | Allowed frontend origins |
+| `Spotify` | Client ID/Secret (Client Credentials flow) |
+| `Gemini` | API key, model (e.g. `gemini-3.6-flash`), optional song-info model |
+| `Quiz` | `RegenerationCap` – AI question rewrites per quiz (default 5) |
+| `Moderation` | `Mode` (`Off`, `Shadow`, `Auto`; default `Shadow`), `AutoApproveMinConfidence`, optional `ModelName` |
+| `Smtp` | Host, port (465 implicit TLS, 587/25 STARTTLS), credentials, from/to addresses, frontend base URL for email links |
+| `Stripe` | Secret/publishable keys, webhook secret, frontend base URL |
+| `Google` | Optional `ClientId`; empty disables Google sign-in |
+| `Legal` | Seller name, email, address and organisation number shown in order confirmations |
+| `Retention` | Days before unverified accounts, contact messages, IP addresses, tokens and handled reports are removed |
+| `Reengagement` | Optional batch size/interval for the re-engagement campaign (defaults: 50 per 60 min) |
+| `DefaultUser` | Admin user seeded (and marked verified) on first start |
+| `Unsplash` | Access key for cover images |
+| `Serilog`, `Seq` | Logging |
 
 ### Installation
 
@@ -147,138 +124,139 @@ Create or update `appsettings.json` with your credentials:
    git clone https://github.com/nnajko/spotify-quiz.git
    cd spotify-quiz
    ```
-2. Restore dependencies
-   ```sh
-   dotnet restore
-   ```
-3. Start PostgreSQL (via Docker Compose or local installation)
+2. Start PostgreSQL
    ```sh
    docker-compose up -d postgres
    ```
+3. Create `src/Api/appsettings.Development.json` with your keys (see the table above and `.env.example`)
 4. Run the API
    ```sh
    dotnet run --project src/Api/Api.csproj
-   ```
-   Or with hot reload:
-   ```sh
+   # or with hot reload
    dotnet watch --project src/Api/Api.csproj
    ```
 
-The API will be available at `http://localhost:8080`. Swagger UI is available at `/swagger`.
-
-A default admin user is seeded on startup using the `DefaultUser` configuration.
+The API runs at `http://localhost:8080` and Swagger UI at `/swagger` (Development only). Migrations are applied and the default admin is seeded on startup.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- API ENDPOINTS -->
 ## API Endpoints
 
-### Authentication
+Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ = rate limited.
+
+### Users and authentication
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| POST | `/api/users` | No | Register a new user (receives 1 free credit) |
-| POST | `/api/users/login` | No | Login and get JWT + refresh tokens |
-| POST | `/api/users/refresh-token` | No | Refresh access token |
-| POST | `/api/users/logout` | Yes | Revoke refresh token |
-
-### Users
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| GET | `/api/users` | Admin | Get all users |
-| GET | `/api/users/{id}` | Admin | Get user by ID |
-| PUT | `/api/users/{id}` | Admin | Update user |
-| PUT | `/api/users/change-password` | Yes | Change current user's password |
-| DELETE | `/api/users/{id}` | Admin | Delete user |
-| DELETE | `/api/users/me` | Yes | Delete current user's account |
-
-### Songs
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| GET | `/api/songs` | Admin | Get all songs |
-| GET | `/api/songs/{id}` | Admin | Get song by ID |
-| POST | `/api/songs?identifier={spotifyId}` | Admin | Add song (fetches from Spotify) |
-| PUT | `/api/songs/{id}` | Admin | Update song |
-| DELETE | `/api/songs/{id}` | Admin | Delete song |
-
-### Questions
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| GET | `/api/questions` | Admin | Get all questions |
-| GET | `/api/questions/{id}` | Admin | Get question by ID |
-| POST | `/api/questions` | Admin | Create question |
-| PUT | `/api/questions/{id}` | Admin | Update question |
-| DELETE | `/api/questions/{id}` | Admin | Delete question |
-
-### Sections
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| GET | `/api/sections` | Admin | Get all sections |
-| GET | `/api/sections/{id}` | Admin | Get section by ID |
-| POST | `/api/sections` | Admin | Create section |
-| PUT | `/api/sections/{id}` | Admin | Update section |
-| DELETE | `/api/sections/{id}` | Admin | Delete section |
-| POST | `/api/sections/add-question` | Admin | Add question to section |
-| DELETE | `/api/sections/{sectionId}/questions/{questionId}` | Admin | Remove question from section |
+| POST | `/api/users` | No | Register (verification email; welcome credit on verification) |
+| POST | `/api/users/verify-email` | No ⏱ | Verify email with token |
+| POST | `/api/users/resend-verification` | No | Resend verification email |
+| POST | `/api/users/login` | No ⏱ | Login (per-email lockout after repeated failures) |
+| POST | `/api/users/google-login` | No ⏱ | Sign in with a Google ID token |
+| GET | `/api/users/google/config` | No ⏱ | Whether Google sign-in is enabled, and its client ID |
+| POST | `/api/users/refresh-token` | No | Rotate refresh token (token in JSON body) |
+| POST | `/api/users/logout` | No | Revoke refresh token |
+| POST | `/api/users/forgot-password` | No | Send password reset email |
+| POST | `/api/users/reset-password` | No ⏱ | Reset password with token |
+| PUT | `/api/users/change-password` | Yes | Change password (revokes all sessions) |
+| PATCH | `/api/users/me/language` | Yes | Set email language |
+| GET / PUT | `/api/users/me/username` | Yes | Get or set public username |
+| DELETE | `/api/users/me` | Yes | Delete own account |
+| GET | `/api/users/{username}/profile` | No | Public profile with published quizzes |
+| GET | `/api/users`, `/api/users/{id}` | Admin | List or get users |
+| PUT / DELETE | `/api/users/{id}` | Admin | Update or delete user |
 
 ### Quizzes
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| GET | `/api/quizzes` | Yes | Get all user's quizzes |
-| GET | `/api/quizzes/{id}` | Yes | Get quiz by ID |
-| POST | `/api/quizzes/generate` | Yes | Generate quiz with AI (costs 1 credit) |
-| PUT | `/api/quizzes/{id}` | Yes | Update quiz |
-| DELETE | `/api/quizzes/{id}` | Yes | Delete quiz |
-| GET | `/api/quizzes/public` | No | Paginated public quizzes with search |
-| GET | `/api/quizzes/{id}/public` | No | Get single public quiz for playing |
-| GET | `/api/quizzes/pending` | Yes | User's pending quiz generation jobs |
-| PUT | `/api/quizzes/{id}/visibility` | Admin | Update quiz visibility |
-| POST | `/api/quizzes/{id}/submit` | Yes | Submit quiz for approval |
-| POST | `/api/quizzes/{id}/withdraw` | Yes | Withdraw quiz submission |
+| POST | `/api/quizzes/generate` | Yes | Generate a quiz from playlist URL(s) or songs, with a style (Festive/Classic/Nerdy) and length (Short 10/Medium 15/Long 25); costs 1 credit |
+| GET | `/api/quizzes/pending` | Yes | Own quiz generations in progress |
+| GET | `/api/quizzes` | Yes | Own quizzes |
+| GET / PUT / DELETE | `/api/quizzes/{id}` | Yes | Get, update or delete own quiz |
+| GET | `/api/quizzes/{id}/public` | No | Quiz for playing (approved, or own/admin when authenticated) |
+| GET | `/api/quizzes/public` | No ⏱ | Paginated published quizzes with search and tags |
+| POST | `/api/quizzes/{id}/submit` / `withdraw` | Yes | Submit for review or withdraw |
+| POST | `/api/quizzes/{id}/remix` | Yes | Copy a published quiz as an own draft |
+| POST | `/api/quizzes/{quizId}/sections` | Yes | Add a section |
+| PUT | `/api/quizzes/{quizId}/sections/order` | Yes | Reorder sections |
+| POST | `/api/quizzes/{id}/questions/{questionId}/replace-song` | Yes | Replace a question's song from the source playlists |
+| GET | `/api/quizzes/{id}/analytics` | Yes | Play statistics for own quiz |
+| GET / PUT / DELETE | `/api/quizzes/{id}/rating` | No / Yes | Get or set own rating |
+| GET / PUT / DELETE | `/api/quizzes/{id}/favorite` | No / Yes | Get or set favourite |
+| GET | `/api/users/me/favorites`, `/api/users/me/favorite-ids` | Yes | Own favourites |
+| PUT | `/api/quizzes/{id}/visibility` | Admin | Change visibility |
+| GET | `/api/playlists/preview?url=` | Yes | Preview a playlist before generating |
 
-### Credits
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| GET | `/api/credits` | Yes | Get current user's credit balance |
-
-### Payments (Stripe)
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| GET | `/api/payments/packages` | No | List available credit packages |
-| POST | `/api/payments/checkout` | Yes | Create Stripe checkout session |
-| POST | `/api/payments/webhook` | No* | Stripe webhook (signature verified) |
-
-### Contact
+### Sections and questions
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| POST | `/api/contact` | No | Submit contact message (rate limited: 3/hour/IP) |
+| PUT / DELETE | `/api/sections/{id}` | Yes | Update or delete own section |
+| PUT | `/api/sections/{sectionId}/questions/order` | Yes | Reorder questions |
+| POST | `/api/sections/{sectionId}/questions/spotify` | Yes | Add a question from a Spotify track |
+| PUT / DELETE | `/api/questions/{id}` | Yes | Update or delete own question |
+| POST | `/api/questions/{id}/regenerate` | Yes | Let the AI rewrite a question (limited per quiz) |
+| GET / POST | `/api/sections`, `/api/sections/{id}`, `/api/sections/add-question` | Admin | Section administration |
+| DELETE | `/api/sections/{sectionId}/questions/{questionId}` | Admin | Remove question from section |
+| GET / POST | `/api/questions`, `/api/questions/{id}` | Admin | Question administration |
+| GET / POST / PUT / DELETE | `/api/songs`, `/api/songs/{id}` | Admin | Song administration |
 
-### Admin (requires Admin role)
+### Playing
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/admin/users/{id}/role` | Change user role |
-| POST | `/api/admin/credits/grant` | Grant credit to user |
-| POST | `/api/admin/credits/adjust` | Adjust user credits (set/delta) |
-| GET | `/api/admin/users/{userId}/credits` | Get user's credit balance |
-| GET | `/api/admin/quizzes` | All quizzes (paginated, search, status filter) |
-| GET | `/api/admin/quizzes/pending-approval` | Paginated quizzes awaiting approval |
-| GET | `/api/admin/quizzes/pending` | All pending quiz generation jobs |
-| POST | `/api/admin/quizzes/{id}/approve` | Approve quiz for public listing |
-| POST | `/api/admin/quizzes/{id}/reject` | Reject quiz (with reason) |
-| POST | `/api/admin/quizzes/{id}/unpublish` | Unpublish a quiz |
-| GET | `/api/admin/contact-messages` | Paginated contact messages |
-| GET | `/api/admin/contact-messages/unread-count` | Unread message count |
-| POST | `/api/admin/contact-messages/{id}/read` | Mark message as read |
-| DELETE | `/api/admin/contact-messages/{id}` | Delete contact message |
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| POST | `/api/quizzes/{id}/plays/start`, `/api/quizzes/plays/{sessionId}/complete` | No ⏱ | Record a play for analytics |
+| POST | `/api/quizzes/{id}/scores` | No ⏱ | Submit answers; scored on the server, best score saved for logged-in users |
+| GET | `/api/quizzes/{id}/leaderboard` | No ⏱ | Top 10 plus own rank |
+| GET | `/api/daily/today` | No ⏱ | Today's daily challenge (Stockholm date) |
+| POST | `/api/daily/today/guesses` | No ⏱ | Guess one song; first answer counts |
+| GET | `/api/daily/stats` | Yes | Own daily stats and streak |
+| GET | `/api/quick-song/random` | No ⏱ | Random song for quick play |
+| POST | `/api/live-games` | Yes | Create a live game (returns join code and host key) |
+| GET | `/api/live-games/{code}` | No ⏱ | Public info about a live game |
+
+### Reports, discovery and misc
+
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| POST | `/api/quizzes/{id}/reports` | No ⏱ | Report a quiz or question |
+| GET | `/api/quizzes/{id}/reports` | Yes | Open reports on own quiz |
+| POST | `/api/quizzes/{id}/reports/resolve` | Yes | Mark reports on own quiz as handled |
+| GET | `/api/collections`, `/api/collections/{slug}` | No | Themed collections |
+| GET | `/api/tags` | No | Tags |
+| GET | `/api/banners/active` | No | Active site banner |
+| POST | `/api/contact` | No | Contact form (3 per hour per IP) |
+| GET | `/api/credits` | Yes | Own credits |
+| GET | `/api/payments/packages` | No | Credit packages |
+| POST | `/api/payments/checkout` | Yes | Stripe Checkout (requires `acceptedWithdrawalWaiver: true`) |
+| POST | `/api/payments/webhook` | No* | Stripe webhook (signature verified, idempotent per session) |
+
+### Admin
+
+All under `/api/admin`, Admin role required.
+
+| Area | Endpoints |
+|------|-----------|
+| Users and credits | `users/{id}/role`, `users/{userId}/credits`, `credits/grant`, `credits/adjust` |
+| Quizzes | `quizzes` (paged, search, status), `quizzes/pending`, `quizzes/pending-approval`, `quizzes/{id}/approve`, `reject`, `unpublish`, `regenerate-cover-image` |
+| Moderation | `moderation/overview`, `moderation/reviews/latest`, `moderation/quizzes/{quizId}/review`, `moderation/check-text`, `moderation/terms` |
+| Reports | `reports`, `reports/open-count`, `reports/{id}/resolve`, `reports/{id}/dismiss` |
+| Content | `collections`, `tags`, `banners`, `daily`, `songs/backfill-previews` |
+| Contact | `contact-messages`, `contact-messages/unread-count`, `contact-messages/{id}/read`, delete |
+| Re-engagement | `reengagement/preview`, `reengagement/queue`, `reengagement/status`, `reengagement/test-email` |
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- SIGNALR -->
+## Real-time Multiplayer (SignalR)
+
+The hub at **`/hubs/game`** powers live games and the host's phone remote. Game and remote state is kept in memory, so a restart ends running games (a Redis store and SignalR backplane would be needed for more than one API instance).
+
+- **Host**: `HostConnect(code, hostKey)`, then `Start`, `Next`, `Previous`, `Reveal`, `ShowScoreboard`, `Finish`, `AdjustPlayerScore`, `AdjustTeamScore`, `Kick`. Receives `HostState`.
+- **Players**: `Join(code, nickname, team)`, `Rejoin`, `SubmitAnswer`, `SubmitDecisiveAnswer`. Receive `PlayerState` and `Kicked`. Correct answers are never sent before the reveal; scoring happens on the server (up to 50 players, 2–8 teams).
+- **Phone remote**: the screen calls `ScreenOpenRemote()` to get a single-use, 5-minute pairing token; the phone calls `RemotePair(token)` and then `RemoteCommand(next|previous|reveal|togglePlay|scoreboard|start)`. The screen relays a `RemoteStatus` back.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -287,95 +265,24 @@ A default admin user is seeded on startup using the `DefaultUser` configuration.
 
 ```
 src/
-├── Api/                        # Web API Layer
-│   ├── Features/               # Vertical slice endpoints (Carter modules + inline DTOs)
-│   │   ├── Admin/              # Admin endpoints (credits, users, quizzes, messages)
-│   │   ├── Contact/            # Contact form endpoint
-│   │   ├── Credits/            # Credit balance endpoint
-│   │   ├── Payments/           # Stripe checkout + webhook endpoints
-│   │   ├── Questions/          # Question CRUD endpoints
-│   │   ├── Quizzes/            # Quiz CRUD + generation + publication endpoints
-│   │   ├── Sections/           # Section CRUD endpoints
-│   │   ├── Songs/              # Song CRUD endpoints
-│   │   └── Users/              # User & auth endpoints
-│   ├── Common/                 # Shared constants (Tags)
-│   ├── Infrastructure/         # Middleware (RequestLogContext), extension methods
-│   ├── Services/               # API-level services (CurrentUser)
-│   └── Program.cs              # Application entry point
-│
-├── Application/                # Application Layer
-│   ├── Features/               # CQRS Commands, Queries & Events
-│   │   ├── Contact/            # Contact message commands/queries
-│   │   ├── Credits/            # Credit commands/queries
-│   │   ├── Quizzes/            # Quiz commands/queries + domain events
-│   │   ├── Questions/          # Question commands/queries
-│   │   ├── Sections/           # Section commands/queries
-│   │   ├── Songs/              # Song commands/queries
-│   │   └── Users/              # User commands/queries
-│   ├── Abstractions/           # Messaging interfaces (ICommand, IQuery, handlers)
-│   ├── Behaviors/              # Validation decorators
-│   ├── Common/                 # DTOs, Models, Interfaces, Constants, Decorators
-│   │   ├── Constants/          # CacheKeys
-│   │   ├── Decorators/         # LoggingDecorator
-│   │   ├── DTOs/               # Data transfer objects
-│   │   └── Interfaces/         # Service interfaces
-│   └── DependencyInjection.cs
-│
-├── Domain/                     # Domain Layer
-│   ├── Entities/               # Domain entities
-│   │   ├── Song
-│   │   ├── User                # Includes UserRole (User/Admin)
-│   │   ├── Question
-│   │   ├── Section
-│   │   ├── Quiz                # Includes PublicationStatus workflow
-│   │   ├── RefreshToken
-│   │   ├── Credit              # Credits with expiration (2 years)
-│   │   ├── CreditTransaction   # Credit transaction log
-│   │   ├── ContactMessage      # Contact form submissions
-│   │   └── QuizGenerationStatus # Async generation tracking
-│   ├── Events/                 # Domain events
-│   │   ├── UserRegisteredDomainEvent
-│   │   └── QuizGeneratedDomainEvent
-│   ├── Common/                 # Base entity classes
-│   └── Enums/                  # GenerationPhase, JobStatus, PublicationStatus, UserRole
-│
-├── Infrastructure/             # Infrastructure Layer
-│   ├── Data/                   # EF Core DbContext, configurations, migrations, seeder
-│   │   ├── Configuration/      # Entity type configurations
-│   │   ├── Interceptors/       # AuditableEntity, DispatchDomainEvents interceptors
-│   │   └── DatabaseSeeder.cs   # Seeds default admin user
-│   ├── Services/               # External service implementations
-│   │   ├── SpotifyApiService   # Spotify Web API integration
-│   │   ├── GeminiService       # Google Gemini AI integration
-│   │   ├── StripePaymentService # Stripe payment processing
-│   │   ├── CreditService       # Credit management (FIFO usage)
-│   │   ├── EmailService        # SMTP email sending
-│   │   ├── MemoryCacheService  # In-memory caching
-│   │   ├── CacheInvalidationService # Cache invalidation
-│   │   └── RateLimitService    # Rate limiting
-│   ├── Identity/               # JWT token provider, password hasher
-│   ├── Jobs/                   # Quartz background jobs
-│   │   ├── GenerateQuizJob     # On-demand quiz generation
-│   │   ├── UpdateSongsJob      # Chained song metadata update
-│   │   └── CleanupExpiredRefreshTokensJob # Hourly cleanup
-│   ├── Options/                # Configuration options classes
-│   │   ├── DbOptions, JwtOptions, SpotifyOptions, GeminiOptions
-│   │   ├── StripeOptions, SmtpOptions, CorsOptions, DefaultUserOptions
-│   │   └── QuartzConfiguration, ConfigureJwtBearerOptions, ConfigureCorsOptions
-│   └── DomainEvents/           # Domain event dispatcher
-│
-└── SharedKernel/               # Shared Components
-    └── Errors/                 # Domain error definitions
-        ├── SongErrors, UserErrors, QuizErrors, QuestionErrors, SectionErrors
-        ├── CreditErrors, PaymentErrors, ContactErrors
-        ├── ValidationErrors, GeminiErrors, SpotifyErrors
-        └── ApplicationError, Result<T>
+├── Api/                      # HTTP layer: Carter endpoint modules per feature, SignalR hub,
+│   ├── Features/             #   middleware, Program.cs (forwarded headers, rate limiters)
+│   └── Common/Extensions/    # HttpContext.GetClientIp()
+├── Application/              # CQRS commands/queries/events per feature, validators, DTOs,
+│   ├── Features/             #   interfaces, prompt-independent logic (moderation word lists,
+│   └── Common/               #   fuzzy answer matching, preview search text, round planning)
+├── Domain/                   # Entities and enums (Quiz, Song, User, Credit, QuizReport,
+│                             #   DailyChallenge, QuizModerationReview, …)
+├── Infrastructure/           # EF Core (DbContext, configurations, migrations), external services
+│   ├── Data/                 #   (Spotify, Gemini + QuizPrompts, iTunes/Deezer previews, Stripe,
+│   ├── Services/             #   SMTP email, Unsplash, caching, rate limiting, live-game stores),
+│   ├── Jobs/                 #   Quartz jobs and options classes
+│   └── Options/
+└── SharedKernel/             # Result type, ApplicationError and per-domain error definitions
 
 tests/
-├── Common.Tests/               # Shared test utilities
-│   └── Fixtures/               # MockDbContext, reusable helpers
-└── Application.Tests/          # Unit tests for Application layer
-    └── Features/               # Tests organized by feature (Songs, Questions, Sections, Users, Quizzes)
+├── Common/                   # MockDbContext and shared fixtures
+└── Application.Tests/        # Unit tests per feature
 ```
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -383,87 +290,85 @@ tests/
 <!-- ARCHITECTURE -->
 ## Architecture
 
-This project follows **Clean Architecture** principles:
-
-- **Domain Layer** - Core business logic, entities, no dependencies
-- **Application Layer** - Use cases, CQRS handlers, depends only on Domain and SharedKernel
-- **Infrastructure Layer** - External concerns (DB, APIs, payments, email), implements Application interfaces
-- **API Layer** - HTTP endpoints, depends on Application and Infrastructure
+This project follows **Clean Architecture**: Domain has no dependencies, Application depends only on Domain and SharedKernel, Infrastructure implements Application interfaces, and the API wires everything up.
 
 ### Key Patterns
 
-- **CQRS** - Commands for writes, Queries for reads
-- **Result Pattern** - No exceptions for business logic failures
-- **Decorator Pattern** - Cross-cutting concerns (logging, validation)
-- **Domain Events** - `UserRegisteredDomainEvent` (grants welcome credit), `QuizGeneratedDomainEvent`
-- **Repository Pattern** - Data access abstraction via `IApplicationDbContext`
-- **Response Compression** - Brotli and Gzip compression
+- **CQRS** with handlers per command/query and validation/logging decorators
+- **Result pattern** instead of exceptions for business failures
+- **Domain events** dispatched on `SaveChanges` (e.g. welcome credit, moderation trigger)
+- **Atomic updates** (`ExecuteUpdate`, advisory locks, unique indexes) for credits, single-use tokens, regeneration slots and webhook idempotency
 
-### Credit System
+### Quiz generation
 
-- New users receive 1 free credit via `UserRegisteredDomainEvent`
-- Credits expire after 2 years
-- FIFO usage (oldest credits consumed first)
-- Sources: `registration_bonus`, `purchase`, `admin_grant`, `refund`
-- Quiz generation costs 1 credit with 30-minute rate limit
+1. `POST /api/quizzes/generate` validates the request, reserves a credit and picks songs (preferring songs with previews).
+2. `UpdateSongsJob` enriches song metadata and `GenerateQuizJob` asks Gemini for the quiz using the prompts in `Infrastructure/Services/QuizPrompts.cs`.
+3. Failures refund the credit exactly once; `SweepStuckQuizGenerationsJob` handles generations that stall.
 
-### Quiz Publication Workflow
+### Credits
 
-Quizzes follow a publication status: `Draft` -> `PendingApproval` -> `Approved` / `Rejected`
+- 1 welcome credit after email verification (or Google sign-in), credits valid for 2 years, FIFO use
+- Sources: `registration_bonus`, `purchase`, `admin_grant`, `refund`, `reengagement_bonus`
+- One generation per 30 minutes; quiz length Short (10), Medium (15) or Long (25) songs, capped at 10 for users who have never bought credits
+- Packages: 1 for 19 SEK, 5 for 59 SEK, 10 for 99 SEK
+
+### Publication and moderation
+
+`Draft` → `PendingApproval` → `Approved` / `Rejected`. Submitting (or an owner editing an approved quiz) triggers `ModerateQuizJob`: structural checks, a normalized Swedish/English word list and a Gemini review. In `Shadow` mode reviews are only recorded; in `Auto` mode clear cases are approved or sent back to Draft with feedback, never finally rejected without a human.
+
+### Background jobs (Quartz)
+
+| Job | Schedule | Purpose |
+|-----|----------|---------|
+| `UpdateSongsJob` → `GenerateQuizJob` | On demand | Quiz generation pipeline |
+| `SweepStuckQuizGenerationsJob` | Every 5 min | Fail and refund stalled generations |
+| `ModerateQuizJob` / `SweepUnmoderatedQuizzesJob` | On submit / every 15 min | Automated review |
+| `SendReengagementEmailsJob` | Every 5 min (sends in paced batches) | Re-engagement campaign |
+| `DataRetentionJob` | Daily 01:30 UTC | Retention policy (see `Retention` options) |
+| `CleanupExpiredRefreshTokensJob` | Hourly | Remove expired refresh tokens |
+| `BackfillSongPreviewsJob` | On demand (admin) | Look up missing previews |
+
+### Security
+
+- Client IP via `UseForwardedHeaders`, trusting only loopback/private networks (nginx); never reads `X-Forwarded-For` directly
+- Per-IP rate limiting (`anonymous-public`, `public-search`) plus per-key limits (login failures, contact, reports, remix)
+- Refresh tokens rotate on use and are revoked on password and role changes
+- Non-approved quizzes are only visible to their owner and admins
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- DATABASE -->
 ## Database
 
-The project uses **PostgreSQL** (via `Npgsql.EntityFrameworkCore.PostgreSQL`).
-
-### Migrations
+PostgreSQL via `Npgsql.EntityFrameworkCore.PostgreSQL`. **Migrations are tracked in git** under `src/Infrastructure/Migrations` and applied automatically on startup.
 
 ```bash
 # Add a new migration
-dotnet ef migrations add <MigrationName> \
-  --project src/Infrastructure \
-  --startup-project src/Api
+dotnet ef migrations add <MigrationName> --project src/Infrastructure --startup-project src/Api
 
-# Apply migrations
-dotnet ef database update \
-  --project src/Infrastructure \
-  --startup-project src/Api
+# Apply migrations manually
+dotnet ef database update --project src/Infrastructure --startup-project src/Api
 
 # Remove last migration
-dotnet ef migrations remove \
-  --project src/Infrastructure \
-  --startup-project src/Api
+dotnet ef migrations remove --project src/Infrastructure --startup-project src/Api
 ```
 
-Migrations are automatically applied on startup via `builder.ApplyMigrations()`.
+Back up the database (`pg_dump`) before deploying a release that contains new migrations.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- TESTING -->
 ## Testing
 
-The project uses **xunit** with **NSubstitute** for mocking and **FluentAssertions** for assertions.
+The project uses **xunit**, **NSubstitute** and **FluentAssertions**, with an in-memory `MockDbContext`. Logic that relies on PostgreSQL features (`ExecuteUpdate`, advisory locks) is verified against a real database instead.
 
 ```bash
-# Run all tests
-dotnet test
-
-# Run specific test project
-dotnet test tests/Application.Tests
-
-# Run tests with detailed output
-dotnet test --logger "console;verbosity=detailed"
-
-# Run tests with coverage
-dotnet test --collect:"XPlat Code Coverage"
-
-# Run specific test by name
-dotnet test --filter "FullyQualifiedName~CreateSongCommandHandlerTests"
+dotnet test                                                     # all tests
+dotnet test --filter "FullyQualifiedName~GenerateQuiz"          # by name
+dotnet test --collect:"XPlat Code Coverage"                     # with coverage
 ```
 
-Test coverage includes command handlers and validators for Songs, Questions, Sections, Users, and Quizzes.
+The build uses `AnalysisMode=All` and should produce **zero warnings**.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -473,42 +378,45 @@ Test coverage includes command handlers and validators for Songs, Questions, Sec
 ### Docker
 
 ```bash
-# Build the container image
-docker build -t quizlas-api .
-
-# Or using .NET container publishing
-dotnet publish src/Api/Api.csproj /t:PublishContainer
-
-# Run with docker-compose (API + PostgreSQL)
-docker-compose up -d
+make build            # docker build -t quiz.api:latest .
+make push             # tag and push to ghcr.io
+docker-compose up -d  # API + PostgreSQL for local use
 ```
 
-The Dockerfile uses a multi-stage build with `mcr.microsoft.com/dotnet/aspnet:10.0-alpine` as the runtime image. The API exposes port 8080.
+Multi-stage build on `mcr.microsoft.com/dotnet/aspnet:10.0-alpine`; the container runs as the non-root `app` user and exposes port 8080.
 
-### Docker Compose Services
+### Reverse proxy (nginx)
 
-| Service | Image | Port |
-|---------|-------|------|
-| `postgres` | `postgres:16-alpine` | 5432 |
-| `quiz.api` | Built from Dockerfile | 8080 |
+- Forward `X-Forwarded-For` and `X-Forwarded-Proto` to the API
+- Proxy **`/hubs/`** with WebSocket upgrade headers and a long `proxy_read_timeout`
+- Use `127.0.0.1` rather than `localhost` in `proxy_pass`, and `proxy_buffer_size 16k` for the SvelteKit frontend
+- Behind Cloudflare, restore the visitor IP with `real_ip_header CF-Connecting-IP` and Cloudflare's `set_real_ip_from` ranges
+
+### External services
+
+- **Stripe webhook** events: `checkout.session.completed` and `checkout.session.async_payment_succeeded`
+- **Email**: publish SPF and DKIM for the sending domain (e.g. via your SMTP provider) or Gmail will reject or hide messages
+- **Google sign-in**: authorised JavaScript origins for the frontend URLs (see the Google Cloud Console)
+- **Logs**: set Seq retention to match the privacy policy (30 days)
 
 ### Code Style
 
-This project uses `.editorconfig` for consistent code style:
-
-- File-scoped namespaces
-- Primary constructors for DI
-- Explicit types (no `var`)
-- Allman brace style
-- 4-space indentation
+`.editorconfig` defines the style (file-scoped namespaces, primary constructors, explicit types, Allman braces, 4-space indent).
 
 ```bash
-# Format code
-dotnet format
-
-# Check formatting without changes
-dotnet format --verify-no-changes
+dotnet format                       # format
+dotnet format --verify-no-changes   # check
 ```
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- KNOWN LIMITATIONS -->
+## Known Limitations
+
+- **Spotify-owned playlists** (editorial lists, Discover Weekly, Daily Mix; ids starting with `37i9dQZF`) return 404 to newer apps since November 2024 and can't be used.
+- **Spotify Developer Policy** restricts games/trivia and feeding Spotify content into AI models. Review it before relying on Spotify for growth.
+- **Live games and remote sessions** live in memory on a single instance.
+- **AI-generated facts** can be wrong; players can report errors and owners can regenerate questions.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -534,7 +442,7 @@ Distributed under the MIT License. See `LICENSE` for more information.
 ## Acknowledgments
 
 * [Spotify Web API](https://developer.spotify.com/documentation/web-api)
-* [Google Gemini AI](https://ai.google.dev/)
+* [Google Gemini](https://ai.google.dev/)
 * [Stripe API](https://stripe.com/docs/api)
 * [Clean Architecture by Robert C. Martin](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html)
 
