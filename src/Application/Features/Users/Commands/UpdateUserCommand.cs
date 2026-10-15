@@ -42,6 +42,7 @@ internal sealed class UpdateUserCommandHandler(
 
         // Update user properties using reflection to work around init-only setters
         // In a real scenario, you might want to make these properties settable or use a different approach
+        bool nameChanged = user.FirstName != command.FirstName || user.LastName != command.LastName;
         var entry = context.Users.Entry(user);
         entry.CurrentValues.SetValues(new { FirstName = command.FirstName, LastName = command.LastName });
 
@@ -52,8 +53,15 @@ internal sealed class UpdateUserCommandHandler(
         }
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        cacheInvalidation.InvalidateProfiles();
-        cacheInvalidation.InvalidateProfiles();
+
+        if (nameChanged)
+        {
+            // The profile and the user's quiz pages show the creator's name.
+            List<Guid> publicQuizIds = await UserPublicContent
+                .LoadPublicQuizIdsAsync(context, user.Id, cancellationToken)
+                .ConfigureAwait(false);
+            cacheInvalidation.InvalidateUserPublicContent(publicQuizIds, user.Username);
+        }
 
         return new UserDto
         {

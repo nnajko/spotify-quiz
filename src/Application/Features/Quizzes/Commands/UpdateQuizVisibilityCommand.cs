@@ -55,6 +55,8 @@ internal sealed class UpdateQuizVisibilityCommandHandler(
             return Result.Failure<QuizVisibilityDto>(QuizErrors.NotFound);
         }
 
+        var wasPublic = quiz.IsPublic;
+
         // Admin can directly set the status to Approved or Draft
         quiz.PublicationStatus = command.IsPublic
             ? PublicationStatus.Approved
@@ -71,7 +73,7 @@ internal sealed class UpdateQuizVisibilityCommandHandler(
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        cacheInvalidation.InvalidateQuiz(quiz.Id);
+        cacheInvalidation.InvalidateQuiz(quiz, wasPublic);
 
         return new QuizVisibilityDto
         {

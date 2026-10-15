@@ -136,7 +136,7 @@ public sealed class RunQuizModerationCommandHandlerTests : IDisposable
         updated.PublicationStatus.Should().Be(PublicationStatus.Approved);
         updated.ReviewedById.Should().BeNull();
         updated.ReviewedAt.Should().NotBeNull();
-        _cache.Received(1).InvalidateQuiz(quiz.Id);
+        _cache.Received(1).InvalidateQuiz(Arg.Is<Quiz>(q => q.Id == quiz.Id), Arg.Any<bool>());
         (await ReviewAsync(quiz.Id)).AppliedAction.Should().Be(ModerationAction.AutoApproved);
     }
 
@@ -154,7 +154,7 @@ public sealed class RunQuizModerationCommandHandlerTests : IDisposable
         review.Mode.Should().Be(ModerationMode.Shadow);
         review.FinalDecision.Should().Be(ModerationDecision.Approve);
         review.AppliedAction.Should().Be(ModerationAction.None);
-        _cache.DidNotReceiveWithAnyArgs().InvalidateQuiz(default);
+        _cache.DidNotReceiveWithAnyArgs().InvalidateQuiz(default(Quiz)!, default);
     }
 
     [Fact]

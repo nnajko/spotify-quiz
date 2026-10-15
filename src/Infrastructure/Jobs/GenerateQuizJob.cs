@@ -21,6 +21,7 @@ internal sealed partial class GenerateQuizJob(
     ApplicationDbContext dbContext,
     ICreditService creditService,
     IJobStatusService jobStatusService,
+    ICacheInvalidationService cacheInvalidation,
     TimeProvider timeProvider,
     ILogger<GenerateQuizJob> logger
 ) : IJob
@@ -98,6 +99,13 @@ internal sealed partial class GenerateQuizJob(
             }
 
             LogQuizGeneratedSuccessfully(logger, quizId);
+
+            // An admin generation published straight away shows up on the public lists and season
+            // pages right now; ordinary generations are private drafts and don't touch them.
+            if (quiz.Value.IsPublic)
+            {
+                cacheInvalidation.InvalidateQuiz(quiz.Value);
+            }
         }
 #pragma warning disable CA1031 // Catch general exception — this is the job's last line of defence; any leak loses the credit.
         catch (Exception ex) when (!saved)

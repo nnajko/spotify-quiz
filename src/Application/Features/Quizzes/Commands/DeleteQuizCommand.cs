@@ -42,7 +42,6 @@ internal sealed class DeleteQuizCommandHandler(
 
         // Store quiz info before deletion for cache invalidation
         var wasPublic = quiz.IsPublic;
-        var quizId = quiz.Id;
 
         // Clear sections association (but don't delete sections themselves)
         quiz.Sections.Clear();
@@ -54,7 +53,7 @@ internal sealed class DeleteQuizCommandHandler(
         // Invalidate cache if quiz was public
         if (wasPublic)
         {
-            cacheInvalidation.InvalidateQuiz(quizId);
+            cacheInvalidation.InvalidateQuiz(quiz, wasPublic: true);
         }
 
         return Result.Success();

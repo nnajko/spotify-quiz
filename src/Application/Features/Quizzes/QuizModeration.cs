@@ -45,7 +45,7 @@ internal static class QuizModeration
     {
         foreach (Quiz quiz in quizzes)
         {
-            cacheInvalidation.InvalidateQuiz(quiz.Id);
+            cacheInvalidation.InvalidateQuiz(quiz);
         }
     }
 }

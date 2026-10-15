@@ -59,7 +59,7 @@ internal sealed class WithdrawQuizSubmissionCommandHandler(
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         // Invalidate cache (quiz status changed)
-        cacheInvalidation.InvalidateQuiz(quiz.Id);
+        cacheInvalidation.InvalidateQuiz(quiz);
 
         return new QuizSubmissionDto
         {

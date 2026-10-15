@@ -11,6 +11,7 @@ using Infrastructure.Identity;
 using Infrastructure.Jobs;
 using Infrastructure.Options;
 using Infrastructure.Services;
+using Infrastructure.Services.Cdn;
 using Infrastructure.Services.Deezer;
 using Infrastructure.Services.ITunes;
 using Infrastructure.Services.LiveGames;
@@ -19,7 +20,9 @@ using Infrastructure.Services.Spotify;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Localization;
@@ -112,6 +115,7 @@ public static class InfrastructureServiceRegistration
         builder.Services.AddMemoryCache();
         builder.Services.AddSingleton<ICacheService, MemoryCacheService>();
         builder.Services.AddSingleton<ICacheInvalidationService, CacheInvalidationService>();
+        AddCdnCachePurging(builder.Services, builder.Configuration);
 
         // Unsplash API service
         builder.Services.AddHttpClient<IImageSearchService, UnsplashImageService>((provider, client) =>
@@ -153,5 +157,39 @@ public static class InfrastructureServiceRegistration
         {
             options.WaitForJobsToComplete = true;
         });
+    }
+
+    /// <summary>
+    /// Cloudflare cache purging: purges are queued by <see cref="ICdnCacheInvalidator"/> and sent by a
+    /// background worker. Without Cloudflare:ZoneId and Cloudflare:ApiToken the invalidator is a
+    /// no-op and the worker only logs that purging is disabled.
+    /// </summary>
+    internal static void AddCdnCachePurging(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptionsWithFluentValidation<CloudflareOptions>(CloudflareOptions.SectionName);
+        services.TryAddSingleton(TimeProvider.System);
+
+        CloudflareOptions cloudflare = configuration
+            .GetSection(CloudflareOptions.SectionName)
+            .Get<CloudflareOptions>() ?? new CloudflareOptions();
+
+        services.AddSingleton<CdnPurgeQueue>();
+        services.AddSingleton(sp => new CdnPurgeUrls(sp.GetRequiredService<IOptions<CloudflareOptions>>().Value.SiteUrl));
+        services.AddSingleton(CdnPurgeTimings.Default);
+        services.AddHttpClient<CloudflarePurgeClient>(client =>
+            {
+                client.BaseAddress = new Uri("https://api.cloudflare.com/client/v4/");
+            })
+            .AddStandardResilienceHandler();
+        services.AddHostedService<CloudflareCachePurgeWorker>();
+
+        if (cloudflare.IsEnabled)
+        {
+            services.AddSingleton<ICdnCacheInvalidator, CloudflareCdnCacheInvalidator>();
+        }
+        else
+        {
+            services.AddSingleton<ICdnCacheInvalidator>(NoOpCdnCacheInvalidator.Instance);
+        }
     }
 }

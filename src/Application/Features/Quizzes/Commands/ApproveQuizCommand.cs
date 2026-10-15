@@ -69,7 +69,7 @@ internal sealed class ApproveQuizCommandHandler(
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         // Invalidate cache (quiz is now public)
-        cacheInvalidation.InvalidateQuiz(quiz.Id);
+        cacheInvalidation.InvalidateQuiz(quiz);
 
         return new QuizApprovalDto
         {

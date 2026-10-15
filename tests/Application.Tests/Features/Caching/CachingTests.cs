@@ -12,6 +12,7 @@ using Domain.Enums;
 using FluentAssertions;
 
 using Infrastructure.Services;
+using Infrastructure.Services.Cdn;
 
 using NSubstitute;
 
@@ -83,7 +84,7 @@ public sealed class CachingTests : IDisposable
         await handler.Handle(new GetPublicQuizzesQuery(1, 12, Sort: PublicQuizSort.Latest));
         await handler.Handle(new GetPublicQuizzesQuery(1, 12, Sort: PublicQuizSort.TopRated));
 
-        new CacheInvalidationService(_cache).InvalidateQuizEngagement(Guid.NewGuid());
+        new CacheInvalidationService(_cache, NoOpCdnCacheInvalidator.Instance).InvalidateQuizEngagement(Guid.NewGuid());
 
         _cache.GetValue<PublicQuizzesResponse>(CacheKeys.PublicQuizzes(1, 12, null, "Latest")).Should().NotBeNull();
         _cache.GetValue<PublicQuizzesResponse>(CacheKeys.PublicQuizzes(1, 12, null, "TopRated")).Should().BeNull();
@@ -138,7 +139,7 @@ public sealed class CachingTests : IDisposable
         _cache.SetValue(CacheKeys.SeasonQuizzes("julquiz"), new List<PublicQuizSummaryDto>());
         _cache.SetValue(CacheKeys.PublicProfile("niklas"), "profile");
 
-        new CacheInvalidationService(_cache).InvalidateQuiz(Guid.NewGuid());
+        new CacheInvalidationService(_cache, NoOpCdnCacheInvalidator.Instance).InvalidateQuiz(Guid.NewGuid());
 
         _cache.GetValue<List<PublicQuizSummaryDto>>(CacheKeys.SeasonQuizzes("julquiz")).Should().BeNull();
         _cache.GetValue<string>(CacheKeys.PublicProfile("niklas")).Should().BeNull();

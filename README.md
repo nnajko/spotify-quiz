@@ -115,6 +115,7 @@ Settings come from `appsettings.json`, `appsettings.Development.json` (not commi
 | `Reengagement` | Optional batch size/interval for the re-engagement campaign (defaults: 50 per 60 min) |
 | `DefaultUser` | Admin user seeded (and marked verified) on first start |
 | `Unsplash` | Access key for cover images |
+| `Cloudflare` | Optional `ZoneId`, `ApiToken` and `SiteUrl` (default `https://www.quizlas.se`) for automatic edge-cache purging; empty disables it |
 | `Serilog`, `Seq` | Logging |
 
 ### Installation
@@ -401,6 +402,7 @@ Multi-stage build on `mcr.microsoft.com/dotnet/aspnet:10.0-alpine`; the containe
 - **Email**: publish SPF and DKIM for the sending domain (e.g. via your SMTP provider) or Gmail will reject or hide messages
 - **Google sign-in**: authorised JavaScript origins for the frontend URLs (see the Google Cloud Console)
 - **Logs**: set Seq retention to match the privacy policy (30 days)
+- **Cloudflare cache purging** (optional): set `Cloudflare__ZoneId` and `Cloudflare__ApiToken` (a token with only *Zone → Cache Purge → Purge* for the site's zone). When public content changes (quiz approved/unpublished/edited/deleted, season list saved, username or name changed, banner changed), the API purges the affected pages – quiz page, landing, explore pages 1–5, sitemap, season pages, profiles – or the whole zone for banner changes. Purges are batched over 2 s and repeated after 70 s, because the SvelteKit server caches API responses for up to 60 s. Without the variables nothing is purged and pages expire on their own
 
 ### Code Style
 

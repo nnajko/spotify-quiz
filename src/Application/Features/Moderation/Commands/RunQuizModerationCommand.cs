@@ -111,7 +111,7 @@ internal sealed partial class RunQuizModerationCommandHandler(
 
         if (changedStatus)
         {
-            cacheInvalidation.InvalidateQuiz(quiz.Id);
+            cacheInvalidation.InvalidateQuiz(quiz);
         }
 
         if (review.AppliedAction == ModerationAction.Stale)

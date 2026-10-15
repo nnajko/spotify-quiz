@@ -53,7 +53,7 @@ internal sealed class ReorderSectionsCommandHandler(
         }
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        cacheInvalidation.InvalidateQuiz(quiz.Id);
+        cacheInvalidation.InvalidateQuiz(quiz);
         return Result.Success();
     }
 }

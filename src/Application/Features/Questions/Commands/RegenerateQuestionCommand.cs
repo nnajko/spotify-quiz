@@ -112,7 +112,7 @@ internal sealed class RegenerateQuestionCommandHandler(
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        cacheInvalidation.InvalidateQuiz(quiz.Id);
+        cacheInvalidation.InvalidateQuiz(quiz);
 
         return new QuestionDto
         {

@@ -60,7 +60,7 @@ internal sealed class AddSectionToQuizCommandHandler(
         QuizModeration.RequireReapprovalAfterOwnerEdit([quiz], currentUser);
         quiz.Sections.Add(section);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        cacheInvalidation.InvalidateQuiz(quiz.Id);
+        cacheInvalidation.InvalidateQuiz(quiz);
 
         return new SectionDto
         {

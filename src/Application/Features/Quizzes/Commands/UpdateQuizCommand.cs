@@ -61,7 +61,7 @@ internal sealed class UpdateQuizCommandHandler(
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         // Always invalidate: the quiz may just have left the approved state
-        cacheInvalidation.InvalidateQuiz(quiz.Id);
+        cacheInvalidation.InvalidateQuiz(quiz);
 
         return new QuizDto
         {

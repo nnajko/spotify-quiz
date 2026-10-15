@@ -70,7 +70,8 @@ internal sealed class UnpublishQuizCommandHandler(
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         // Invalidate cache (quiz is no longer public)
-        cacheInvalidation.InvalidateQuiz(quiz.Id);
+        // It was approved until now, so its public pages must go.
+        cacheInvalidation.InvalidateQuiz(quiz, wasPublic: true);
 
         return new QuizUnpublishDto
         {

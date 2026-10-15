@@ -102,7 +102,7 @@ internal sealed class SetSeasonQuizzesCommandHandler(
         }
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        cacheInvalidation.InvalidateSeasons();
+        cacheInvalidation.InvalidateSeason(season.Slug);
 
         return Result.Success(await SeasonQuizList.LoadAsync(context, season.Slug, cancellationToken).ConfigureAwait(false));
     }

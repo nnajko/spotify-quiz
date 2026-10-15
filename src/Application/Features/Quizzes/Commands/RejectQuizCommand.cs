@@ -72,7 +72,7 @@ internal sealed class RejectQuizCommandHandler(
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         // Invalidate cache (in case quiz was previously approved)
-        cacheInvalidation.InvalidateQuiz(quiz.Id);
+        cacheInvalidation.InvalidateQuiz(quiz);
 
         return new QuizRejectionDto
         {

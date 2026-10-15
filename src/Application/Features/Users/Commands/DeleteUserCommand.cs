@@ -42,12 +42,17 @@ internal sealed class DeleteUserCommandHandler(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        // Their public quizzes stay (without an owner); load them before the user is gone.
+        List<Guid> publicQuizIds = await UserPublicContent
+            .LoadPublicQuizIdsAsync(context, user.Id, cancellationToken)
+            .ConfigureAwait(false);
+        string? username = user.Username;
+
         context.RefreshTokens.RemoveRange(refreshTokens);
         context.Users.Remove(user);
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        cacheInvalidation.InvalidateProfiles();
-        cacheInvalidation.InvalidateProfiles();
+        cacheInvalidation.InvalidateUserPublicContent(publicQuizIds, username);
 
         return Result.Success();
     }

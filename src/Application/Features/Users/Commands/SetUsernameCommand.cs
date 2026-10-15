@@ -59,9 +59,18 @@ internal sealed partial class SetUsernameCommandHandler(
             }
         }
 
+        string? previous = user.Username;
         user.Username = normalized;
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        cacheInvalidation.InvalidateProfiles();
+
+        if (previous != normalized)
+        {
+            // Both profile URLs change, and the user's quiz pages link to the profile.
+            List<Guid> publicQuizIds = await UserPublicContent
+                .LoadPublicQuizIdsAsync(context, userId, cancellationToken)
+                .ConfigureAwait(false);
+            cacheInvalidation.InvalidateUserPublicContent(publicQuizIds, previous, normalized);
+        }
 
         return new UsernameDto { Username = normalized };
     }

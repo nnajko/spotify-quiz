@@ -75,7 +75,7 @@ internal sealed class RegenerateCoverImageCommandHandler(
 
         if (quiz.IsPublic)
         {
-            cacheInvalidation.InvalidateQuiz(quiz.Id);
+            cacheInvalidation.InvalidateQuiz(quiz);
         }
 
         return new CoverImageDto

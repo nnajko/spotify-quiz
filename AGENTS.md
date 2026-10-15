@@ -371,7 +371,7 @@ SignalR is part of ASP.NET Core (no extra package).
 
 ## Configuration Sections
 
-See `.env.example` for every variable. Sections: `Db`, `Jwt`, `Cors`, `Spotify`, `Gemini`, `Quiz` (RegenerationCap), `Moderation` (Mode Off/Shadow/Auto), `Smtp`, `Stripe`, `Google` (optional ClientId), `Legal` (seller details for order emails), `Retention` (days), `Reengagement` (optional pacing), `DefaultUser`, `Unsplash`, `Serilog`, `Seq`. Options are validated with FluentValidation at startup (`AddOptionsWithFluentValidation`).
+See `.env.example` for every variable. Sections: `Db`, `Jwt`, `Cors`, `Spotify`, `Gemini`, `Quiz` (RegenerationCap), `Moderation` (Mode Off/Shadow/Auto), `Smtp`, `Stripe`, `Google` (optional ClientId), `Legal` (seller details for order emails), `Retention` (days), `Reengagement` (optional pacing), `DefaultUser`, `Unsplash`, `Cloudflare` (optional cache purging), `Serilog`, `Seq`. Options are validated with FluentValidation at startup (`AddOptionsWithFluentValidation`).
 
 ## Architecture Rules
 
@@ -434,6 +434,7 @@ Non-approved quizzes are only visible to their owner and admins (`GetQuizQuery`)
 - **Atomic updates for anything counted or single-use**: credits, verification/reset tokens, regeneration slots, webhook processing. Use `ExecuteUpdateAsync` with a condition and check the affected row count, unique indexes, or the advisory lock in `CreditService`. Note: `ExecuteUpdate` is not supported by the in-memory test provider, so verify those paths against Postgres.
 - **Content edits** to a quiz must call `QuizModeration` (owner edits of approved quizzes go back to PendingApproval and trigger review) and invalidate the quiz cache via `ICacheInvalidationService`.
 - **Caching**: `ICacheService` is a bounded in-process cache (20 000 entries, LRU). Cached: published quizzes, public list pages 1–5 in the sizes the site uses, season lists (10 min), public profiles (5 min, found ones only), the active banner (10 min), admin stats (60 s). `InvalidateQuiz` also drops season lists and profiles; ratings/favorites call `InvalidateQuizEngagement` (quiz + top-rated lists only); banner, user and season commands invalidate their own entries. Never cache free-form input (search text) or user-specific data.
+- **CDN purging**: `ICacheInvalidationService` also queues Cloudflare purges through `ICdnCacheInvalidator` (no-op without `Cloudflare:ZoneId`/`ApiToken`). Call `InvalidateQuiz(quiz, wasPublic)` with the saved entity – it purges only quizzes that are (or were) public; pass `wasPublic: true` when a change takes a quiz off the site. `InvalidateBanner` purges the whole zone, `InvalidateSeason(slug)` the season page, `InvalidateUserPublicContent` a user's quizzes and profile URLs. Call these after `SaveChanges`; they never block or throw.
 - **Emails**: compare with `EmailNormalizer` (trim + lowercase) and `Email.ToLower()` in queries.
 - **AI prompts** live in `Infrastructure/Services/QuizPrompts.cs` (Swedish). Keep the accuracy rules; compare old vs new output on a fixed song list before changing them.
 - **Seasons** are a fixed list in `Domain/Common/SeasonCatalog.cs` (slug, name, prompt theme), mirrored by the frontend's `src/lib/seasons.ts`. Curated lists live in `SeasonQuizzes`; only approved quizzes are shown publicly.

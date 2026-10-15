@@ -1,19 +1,25 @@
 using Application.Common.Constants;
 using Application.Common.Interfaces;
 
+using Domain.Entities;
+using Domain.Enums;
+
 namespace Infrastructure.Services;
 
 /// <summary>
 /// Implementation of ICacheInvalidationService.
-/// Centralizes cache invalidation logic for maintainability.
+/// Centralizes cache invalidation logic for maintainability: drops entries from the in-process
+/// cache and, for changes visible on public pages, queues a CDN purge.
 /// </summary>
 public sealed class CacheInvalidationService : ICacheInvalidationService
 {
     private readonly ICacheService _cache;
+    private readonly ICdnCacheInvalidator _cdn;
 
-    public CacheInvalidationService(ICacheService cache)
+    public CacheInvalidationService(ICacheService cache, ICdnCacheInvalidator cdn)
     {
         _cache = cache;
+        _cdn = cdn;
     }
 
     /// <inheritdoc />
@@ -36,12 +42,28 @@ public sealed class CacheInvalidationService : ICacheInvalidationService
     }
 
     /// <inheritdoc />
+    public void InvalidateQuiz(Quiz quiz, bool wasPublic = false)
+    {
+        ArgumentNullException.ThrowIfNull(quiz);
+
+        InvalidateQuiz(quiz.Id);
+
+        // PendingApproval covers an owner edit that just sent a public quiz back to review. It also
+        // purges for a first submission, which costs one extra purge and nothing else.
+        if (wasPublic || quiz.PublicationStatus is PublicationStatus.Approved or PublicationStatus.PendingApproval)
+        {
+            _cdn.PurgeQuiz(quiz.Id, quiz.OwnerId);
+        }
+    }
+
+    /// <inheritdoc />
     public void InvalidateAllQuizzes()
     {
         _cache.RemoveByPrefix(CacheKeys.QuizPrefix);
         InvalidatePublicQuizzes();
         InvalidateSeasons();
         InvalidateProfiles();
+        _cdn.PurgeEverything();
     }
 
     /// <inheritdoc />
@@ -61,10 +83,43 @@ public sealed class CacheInvalidationService : ICacheInvalidationService
     public void InvalidateSeasons() => _cache.RemoveByPrefix(CacheKeys.SeasonQuizzesPrefix);
 
     /// <inheritdoc />
+    public void InvalidateSeason(string slug)
+    {
+        InvalidateSeasons();
+        _cdn.PurgeSeason(slug);
+    }
+
+    /// <inheritdoc />
     public void InvalidateProfiles() => _cache.RemoveByPrefix(CacheKeys.PublicProfilePrefix);
 
     /// <inheritdoc />
-    public void InvalidateBanner() => _cache.Remove(CacheKeys.ActiveBanner);
+    public void InvalidateUserPublicContent(IReadOnlyCollection<Guid> publicQuizIds, params string?[] usernames)
+    {
+        ArgumentNullException.ThrowIfNull(publicQuizIds);
+
+        InvalidateProfiles();
+        if (publicQuizIds.Count > 0)
+        {
+            // Quiz pages and list cards show the creator's name.
+            foreach (Guid quizId in publicQuizIds)
+            {
+                _cache.Remove(CacheKeys.Quiz(quizId));
+                _cdn.PurgeQuiz(quizId, ownerId: null);
+            }
+
+            InvalidatePublicQuizzes();
+            InvalidateSeasons();
+        }
+
+        _cdn.PurgeProfiles(usernames);
+    }
+
+    /// <inheritdoc />
+    public void InvalidateBanner()
+    {
+        _cache.Remove(CacheKeys.ActiveBanner);
+        _cdn.PurgeEverything();
+    }
 
     /// <inheritdoc />
     public void InvalidateDailyChallenges() => _cache.RemoveByPrefix(CacheKeys.DailyChallengePrefix);
