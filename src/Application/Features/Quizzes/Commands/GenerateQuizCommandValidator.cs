@@ -1,3 +1,6 @@
+using Domain.Common;
+using Domain.Entities;
+
 using FluentValidation;
 
 using SharedKernel;
@@ -53,6 +56,19 @@ internal sealed class GenerateQuizCommandValidator : AbstractValidator<GenerateQ
 
         RuleFor(x => x.Length)
             .IsInEnum().When(x => x.Length is not null).WithMessage("Length must be Short, Medium or Long.");
+
+        RuleFor(x => x.Theme)
+            .Must(SeasonCatalog.IsKnown).When(x => !string.IsNullOrWhiteSpace(x.Theme))
+            .WithMessage("Unknown theme.");
+
+        RuleFor(x => x.AddToSeason)
+            .Must(SeasonCatalog.IsKnown).When(x => !string.IsNullOrWhiteSpace(x.AddToSeason))
+            .WithMessage("Unknown season.");
+
+        RuleFor(x => x.PromptGuidance)
+            .Must(g => g!.Trim().Length <= Quiz.GenerationGuidanceMaxLength)
+            .When(x => !string.IsNullOrWhiteSpace(x.PromptGuidance))
+            .WithMessage($"Prompt guidance must not exceed {Quiz.GenerationGuidanceMaxLength} characters.");
 
         When(x => !string.IsNullOrWhiteSpace(x.PlaylistUrl), () =>
         {

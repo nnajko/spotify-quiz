@@ -77,6 +77,45 @@ public sealed class CreateLiveGameCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_PassesRoundsYearsAndExtras()
+    {
+        var quiz = Quiz(("Empty", []), ("One", ["q1", "q2"]), ("Two", ["q3"]));
+        var one = quiz.Sections[1];
+        var first = one.Questions[0];
+        quiz = quiz with
+        {
+            Sections =
+            [
+                quiz.Sections[0],
+                one with { Questions = [first with { Song = first.Song! with { Year = 1985, YearVerified = true } }, one.Questions[1]] },
+                quiz.Sections[2]
+            ]
+        };
+        QuizReturns(quiz);
+        var extras = new LiveGameExtras { GuessYear = true, SpeedBonus = false, DoubleFinal = true };
+
+        var result = await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid(), Extras = extras });
+
+        var game = _store.Find(result.Value.Code)!;
+        game.Questions.Select(q => q.SectionIndex).Should().Equal(0, 0, 1);
+        game.Questions.Select(q => q.Year).Should().Equal(1985, null, null);
+        game.Extras.Should().Be(extras);
+        game.FinalRoundStartIndex.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handle_RecordsWhetherQuizIsPublic(bool isPublic)
+    {
+        QuizReturns(Quiz(("One", ["q1"])) with { IsPublic = isPublic });
+
+        var result = await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() });
+
+        _store.Find(result.Value.Code)!.IsPublicQuiz.Should().Be(isPublic);
+    }
+
+    [Fact]
     public async Task Handle_Unauthenticated_Fails()
     {
         _currentUser.UserId.Returns((Guid?)null);

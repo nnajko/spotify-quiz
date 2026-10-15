@@ -10,6 +10,17 @@ public sealed record LiveGameHostView
     public required int TotalQuestions { get; init; }
     public required bool HasDecisiveQuestion { get; init; }
     public required bool TeamMode { get; init; }
+    public required LiveGameExtras Extras { get; init; }
+
+    /// <summary>First question of the double-points final round (for the "Final" intro), or null.</summary>
+    public int? FinalRoundStartIndex { get; init; }
+    public required bool IsFinalRound { get; init; }
+
+    /// <summary>Whether the current question has a year step.</summary>
+    public required bool HasYearStep { get; init; }
+
+    /// <summary>The current song's year once the question is revealed.</summary>
+    public int? CorrectYear { get; init; }
     public required IReadOnlyList<LiveGameTeamScore> Teams { get; init; }
     public required IReadOnlyList<LiveGamePlayerSummary> Players { get; init; }
     public required int AnsweredCount { get; init; }
@@ -24,6 +35,10 @@ public sealed record LiveGamePlayerView
 {
     public required string Code { get; init; }
     public required string QuizTitle { get; init; }
+
+    /// <summary>The quiz id when the quiz is published (for share links), otherwise null.</summary>
+    public Guid? PublicQuizId { get; init; }
+
     public required Guid PlayerId { get; init; }
     public required string Nickname { get; init; }
     public string? Team { get; init; }
@@ -32,6 +47,13 @@ public sealed record LiveGamePlayerView
     public required int TotalQuestions { get; init; }
     public string? SectionTitle { get; init; }
     public string? QuestionText { get; init; }
+    public required LiveGameExtras Extras { get; init; }
+
+    /// <summary>Whether the current question asks for the song's year.</summary>
+    public required bool HasYearStep { get; init; }
+
+    /// <summary>Whether the current question is in the double-points final round.</summary>
+    public required bool IsFinalRound { get; init; }
     public required bool HasAnswered { get; init; }
     public LiveGamePlayerResult? Result { get; init; }
     public required int Score { get; init; }
@@ -52,7 +74,10 @@ public sealed record LiveGamePlayerResult
     public string? YourAnswer { get; init; }
     public required bool ArtistCorrect { get; init; }
     public required bool AnswerCorrect { get; init; }
+    public int? CorrectYear { get; init; }
+    public int? YourYear { get; init; }
     public required int Points { get; init; }
+    public required LiveGamePointsBreakdown Breakdown { get; init; }
 }
 
 public sealed record LiveGamePlayerSummary
@@ -87,7 +112,9 @@ public sealed record LiveGameAnswerResult
     public required string Answer { get; init; }
     public required bool ArtistCorrect { get; init; }
     public required bool AnswerCorrect { get; init; }
+    public int? Year { get; init; }
     public required int Points { get; init; }
+    public required LiveGamePointsBreakdown Breakdown { get; init; }
 }
 
 public sealed record LiveGameDecisiveAnswer
@@ -104,6 +131,7 @@ public sealed record LiveGameInfoDto
     public required bool AcceptingPlayers { get; init; }
     public required int PlayerCount { get; init; }
     public required IReadOnlyList<string> Teams { get; init; }
+    public required LiveGameExtras Extras { get; init; }
 }
 
 public sealed record CreatedLiveGameDto

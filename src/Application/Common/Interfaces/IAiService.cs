@@ -11,7 +11,8 @@ public interface IAiService
 {
     Task<Result<IReadOnlyList<BatchSongInformationItem>>> GetBatchSongInformationAsync(Song[] songs);
 
-    Task<Result<QuizInformation>> GetQuizInformationAsync(Song[] songs, QuizStyle style = QuizStyle.Classic);
+    /// <param name="extras">Optional seasonal theme and admin guidance added to the prompt.</param>
+    Task<Result<QuizInformation>> GetQuizInformationAsync(Song[] songs, QuizStyle style = QuizStyle.Classic, QuizPromptExtras? extras = null);
 
     /// <summary>
     /// Generates a single question + answer for one song, given the surrounding section context

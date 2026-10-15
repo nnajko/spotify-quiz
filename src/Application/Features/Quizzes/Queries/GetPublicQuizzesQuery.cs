@@ -77,8 +77,7 @@ internal sealed class GetPublicQuizzesQueryHandler(
     ICacheService cacheService
 ) : IQueryHandler<GetPublicQuizzesQuery, PublicQuizzesResponse>
 {
-    private const string SystemQuizCreatorName = "Quizlas";
-    private const int MinRatingsForAverage = 3;
+    private const int MinRatingsForAverage = PublicQuizSummaryProjection.MinRatingsForAverage;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
     private const int MaxSearchLength = 100;
     private const int MaxSearchTerms = 5;
@@ -159,27 +158,7 @@ internal sealed class GetPublicQuizzesQueryHandler(
         var quizzes = await orderedQuery
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(q => new PublicQuizSummaryDto
-            {
-                Id = q.Id,
-                Title = q.Title,
-                Description = q.Description,
-                SectionCount = q.Sections.Count,
-                QuestionCount = q.Sections.Sum(s => s.Questions.Count),
-                CreatedAt = q.Created,
-                PublishedAt = q.ReviewedAt,
-                CreatorName = q.Owner != null
-                    ? $"{q.Owner.FirstName} {q.Owner.LastName}"
-                    : SystemQuizCreatorName,
-                CreatorUsername = q.Owner != null ? q.Owner.Username : null,
-                CoverImageUrl = q.CoverImageUrl,
-                CoverImageThumbUrl = q.CoverImageThumbUrl,
-                CoverImageAuthor = q.CoverImageAuthor,
-                CoverImageAuthorUrl = q.CoverImageAuthorUrl,
-                RatingCount = q.RatingCount,
-                RatingAverage = q.RatingCount >= MinRatingsForAverage ? q.RatingAverage : null,
-                FavoriteCount = q.Favorites.Count
-            })
+            .Select(PublicQuizSummaryProjection.ToSummary)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 

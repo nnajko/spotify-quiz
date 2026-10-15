@@ -8,6 +8,10 @@ public sealed record QuizScoreResultDto
     public required int CorrectAnswers { get; init; }
     public required int CorrectArtists { get; init; }
 
+    /// <summary>"Gissa året" points (not part of <see cref="Points"/> or the leaderboard).</summary>
+    public int YearPoints { get; init; }
+    public int MaxYearPoints { get; init; }
+
     /// <summary>True when this play beat (or set) the user's stored best score.</summary>
     public required bool IsPersonalBest { get; init; }
 

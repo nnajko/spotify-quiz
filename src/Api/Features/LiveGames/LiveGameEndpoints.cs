@@ -15,6 +15,11 @@ public sealed class CreateLiveGameRequest
 {
     public required Guid QuizId { get; init; }
     public IReadOnlyList<string>? Teams { get; init; }
+
+    /// <summary>Game extras; each one defaults to on when left out.</summary>
+    public bool? GuessYear { get; init; }
+    public bool? SpeedBonus { get; init; }
+    public bool? DoubleFinal { get; init; }
 }
 
 public sealed class LiveGameEndpoints : ICarterModule
@@ -30,7 +35,13 @@ public sealed class LiveGameEndpoints : ICarterModule
                     var result = await handler.Handle(new CreateLiveGameCommand
                     {
                         QuizId = request.QuizId,
-                        Teams = request.Teams
+                        Teams = request.Teams,
+                        Extras = new LiveGameExtras
+                        {
+                            GuessYear = request.GuessYear ?? true,
+                            SpeedBonus = request.SpeedBonus ?? true,
+                            DoubleFinal = request.DoubleFinal ?? true
+                        }
                     }).ConfigureAwait(false);
 
                     return result.IsFailure

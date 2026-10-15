@@ -19,13 +19,19 @@ public sealed record QuizScoreAnswer
 {
     public string? Answer { get; init; }
     public string? Artist { get; init; }
+
+    /// <summary>"Gissa året" guess, when the song has a year step and the player made one.</summary>
+    public int? Year { get; init; }
 }
 
 /// <summary>
 /// Scores a finished solo play of an approved quiz on the server, from the raw answers. Uses
 /// the same rules as the results page: 1 point for the exact question answer, 1 point for a
-/// fuzzy-matched artist. Logged-in players keep their best score on the quiz leaderboard;
-/// anonymous players get their score and the rank it would have.
+/// fuzzy-matched artist, doubled in the final round when the quiz has two or more rounds.
+/// "Gissa året" points (3/2/1, also doubled in the final) are returned separately and don't
+/// count on the leaderboard, since the year step can be turned off.
+/// Logged-in players keep their best score on the quiz leaderboard; anonymous players get their
+/// score and the rank it would have.
 /// </summary>
 public sealed record SubmitQuizScoreCommand : ICommand<QuizScoreResultDto>
 {
@@ -69,36 +75,84 @@ internal sealed class SubmitQuizScoreCommandHandler(
             return Result.Failure<QuizScoreResultDto>(QuizErrors.NotFound);
         }
 
-        var questions = await context.Quizzes
+        var sections = await context.Quizzes
             .AsNoTracking()
             .Where(q => q.Id == command.QuizId)
             .SelectMany(q => q.Sections)
-            .SelectMany(s => s.Questions)
-            .Select(question => new
+            .Select(section => new
             {
-                question.Id,
-                question.SongAnswer,
-                Artist = context.Songs.Where(song => song.Id == question.SongId).Select(song => song.Artist).FirstOrDefault()
+                section.Id,
+                section.Order,
+                section.Created,
+                Questions = section.Questions.Select(question => new { question.Id, question.SongId, question.SongAnswer }).ToList()
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        var byId = questions.GroupBy(q => q.Id).ToDictionary(g => g.Key, g => g.First());
+        var songIds = sections.SelectMany(s => s.Questions).Select(q => q.SongId).Distinct().ToList();
+        var songs = await context.Songs
+            .AsNoTracking()
+            .Where(song => songIds.Contains(song.Id))
+            .Select(song => new { song.Id, song.Artist, song.Year, song.IsOriginalReleaseVerified })
+            .ToDictionaryAsync(song => song.Id, cancellationToken)
+            .ConfigureAwait(false);
+
+        // Rounds in play order (same order as the quiz page); empty sections aren't rounds.
+        var orderedSections = sections
+            .Where(s => s.Questions.Count > 0)
+            .OrderBy(s => s.Order)
+            .ThenBy(s => s.Created)
+            .ToList();
+        var rows = orderedSections
+            .SelectMany(section => section.Questions.Select(question => new
+            {
+                SectionId = section.Id,
+                question.Id,
+                question.SongAnswer,
+                Song = songs.GetValueOrDefault(question.SongId)
+            }))
+            .ToList();
+
+        var byId = rows.GroupBy(q => q.Id).ToDictionary(g => g.Key, g => g.First());
         if (command.Answers.Keys.Any(id => !byId.ContainsKey(id)))
         {
             return Result.Failure<QuizScoreResultDto>(QuizScoreErrors.UnknownQuestion);
         }
 
+        var now = timeProvider.GetUtcNow();
+
+        // The last round counts double when there are at least two.
+        Guid? finalRound = orderedSections.Count >= 2 ? orderedSections[^1].Id : null;
+
         // Count every question occurrence, like the results page (a question can't appear twice
         // in practice, but this keeps both sides identical).
-        var correctAnswers = questions.Count(q =>
-            command.Answers.TryGetValue(q.Id, out var a) && FuzzyMatcher.IsExactMatch(a.Answer, q.SongAnswer));
-        var correctArtists = questions.Count(q =>
-            command.Answers.TryGetValue(q.Id, out var a) && FuzzyMatcher.IsArtistMatch(a.Artist, q.Artist));
-        var points = correctAnswers + correctArtists;
-        var maxPoints = questions.Count * 2;
+        var correctAnswers = 0;
+        var correctArtists = 0;
+        var points = 0;
+        var maxPoints = 0;
+        var yearPoints = 0;
+        var maxYearPoints = 0;
+        foreach (var row in rows)
+        {
+            var multiplier = row.SectionId == finalRound ? 2 : 1;
+            command.Answers.TryGetValue(row.Id, out var answer);
+            var answerCorrect = answer is not null && FuzzyMatcher.IsExactMatch(answer.Answer, row.SongAnswer);
+            var artistCorrect = answer is not null && FuzzyMatcher.IsArtistMatch(answer.Artist, row.Song?.Artist);
+            correctAnswers += answerCorrect ? 1 : 0;
+            correctArtists += artistCorrect ? 1 : 0;
+            points += ((answerCorrect ? 1 : 0) + (artistCorrect ? 1 : 0)) * multiplier;
+            maxPoints += 2 * multiplier;
 
-        var now = timeProvider.GetUtcNow();
+            var year = row.Song is null
+                ? null
+                : YearGuessScoring.EligibleYear(row.Song.Year, row.Song.IsOriginalReleaseVerified, now.Year);
+            if (year is not null)
+            {
+                maxYearPoints += YearGuessScoring.ExactPoints * multiplier;
+                yearPoints += YearGuessScoring.Points(YearGuessScoring.Normalize(answer?.Year, now.Year), year) * multiplier;
+            }
+        }
+
         var isPersonalBest = false;
         var listed = false;
 
@@ -161,6 +215,8 @@ internal sealed class SubmitQuizScoreCommandHandler(
             MaxPoints = maxPoints,
             CorrectAnswers = correctAnswers,
             CorrectArtists = correctArtists,
+            YearPoints = yearPoints,
+            MaxYearPoints = maxYearPoints,
             IsPersonalBest = isPersonalBest,
             Listed = listed,
             Rank = better + 1

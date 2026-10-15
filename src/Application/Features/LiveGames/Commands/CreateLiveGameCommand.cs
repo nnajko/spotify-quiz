@@ -20,6 +20,9 @@ public sealed record CreateLiveGameCommand : ICommand<CreatedLiveGameDto>
 
     /// <summary>Optional team names. Empty or null means individual play.</summary>
     public IReadOnlyList<string>? Teams { get; init; }
+
+    /// <summary>Game extras. Null means all extras on.</summary>
+    public LiveGameExtras? Extras { get; init; }
 }
 
 internal sealed partial class CreateLiveGameCommandHandler(
@@ -58,14 +61,18 @@ internal sealed partial class CreateLiveGameCommandHandler(
         var quiz = quizResult.Value;
 
         // Flatten in the same order the host page renders (QuizDto sections/questions are pre-sorted).
+        // Empty sections don't count as rounds, so the double-points final is always a real round.
         var questions = quiz.Sections
-            .SelectMany(section => section.Questions.Select(q => new LiveGameQuestion(
+            .Where(section => section.Questions.Count > 0)
+            .SelectMany((section, sectionIndex) => section.Questions.Select(q => new LiveGameQuestion(
                 q.Id,
                 section.Title,
                 q.Question,
                 q.Answer,
                 q.Song?.Artist,
-                q.Song?.Title)))
+                q.Song?.Title,
+                sectionIndex,
+                q.Song?.YearVerified == true ? q.Song.Year : null)))
             .ToList();
 
         if (questions.Count == 0)
@@ -83,7 +90,9 @@ internal sealed partial class CreateLiveGameCommandHandler(
             quiz.DecisiveQuestion,
             quiz.DecisiveAnswer,
             teams,
-            now));
+            now,
+            quiz.IsPublic,
+            command.Extras));
 
         LogGameCreated(game.Code, quiz.Id, hostUserId, questions.Count, teams.Count);
 

@@ -111,4 +111,10 @@ public sealed record QuizDto
 
     /// <summary>Whether songs can be swapped for others from the quiz's source playlists.</summary>
     public bool CanReplaceSongs { get; init; }
+
+    /// <summary>Season slug the quiz was generated for, if any.</summary>
+    public string? Theme { get; init; }
+
+    /// <summary>Extra prompt instructions from the backoffice. Only returned to admins.</summary>
+    public string? GenerationGuidance { get; init; }
 }

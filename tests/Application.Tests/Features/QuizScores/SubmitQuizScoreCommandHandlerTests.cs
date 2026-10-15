@@ -83,6 +83,37 @@ public sealed class SubmitQuizScoreCommandHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Handle_DoublesTheFinalRoundAndScoresYearsSeparately()
+    {
+        var verified = new Song { Identifier = "v1", Artist = "Robyn", Title = "Dancing On My Own", Year = 2010, IsOriginalReleaseVerified = true };
+        var unverified = new Song { Identifier = "u1", Artist = "Kent", Title = "Musik non stop", Year = 2002 };
+        var round1 = new Question { SongId = unverified.Id, SongQuestion = "Q1", SongAnswer = "a1" };
+        var final = new Question { SongId = verified.Id, SongQuestion = "Q2", SongAnswer = "a2" };
+        var quiz = NewQuiz(
+            PublicationStatus.Approved,
+            new Section { Title = "Round 1", Description = "D", Order = 0, Questions = [round1] },
+            new Section { Title = "Final", Description = "D", Order = 1, Questions = [final] });
+        _context.Songs.AddRange(verified, unverified);
+        _context.Quizzes.Add(quiz);
+        await _context.SaveChangesAsync();
+
+        var result = await Handler(null).Handle(new SubmitQuizScoreCommand
+        {
+            QuizId = quiz.Id,
+            Answers = new Dictionary<Guid, QuizScoreAnswer>
+            {
+                [round1.Id] = new() { Answer = "a1", Artist = "Kent", Year = 2002 },
+                [final.Id] = new() { Answer = "wrong", Artist = "Robyn", Year = 2011 }
+            }
+        });
+
+        result.Value.Points.Should().Be(2 + (1 * 2), "the final round counts double");
+        result.Value.MaxPoints.Should().Be(2 + (2 * 2));
+        result.Value.YearPoints.Should().Be(2 * 2, "within two years in the doubled final; the unchecked year has no step");
+        result.Value.MaxYearPoints.Should().Be(3 * 2);
+    }
+
+    [Fact]
     public async Task Handle_RejectsAnswersForQuestionsOutsideTheQuiz()
     {
         var result = await Handler(null).Handle(Command((Guid.NewGuid(), "x", "y")));

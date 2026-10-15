@@ -21,6 +21,8 @@ public interface IApplicationDbContext
     public DbSet<Banner> Banners { get; }
     public DbSet<QuizRating> QuizRatings { get; }
     public DbSet<QuizFavorite> QuizFavorites { get; }
+
+    public DbSet<SeasonQuiz> SeasonQuizzes { get; }
     public DbSet<QuizPlaySession> QuizPlaySessions { get; }
     public DbSet<DailyChallenge> DailyChallenges { get; }
     public DbSet<DailyChallengeSong> DailyChallengeSongs { get; }

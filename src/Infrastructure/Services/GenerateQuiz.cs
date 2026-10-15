@@ -19,9 +19,13 @@ internal sealed partial class GenerateQuiz(
     ILogger<GenerateQuiz> logger
 )
 {
-    public async Task<Result<Quiz>> GenerateQuizWithIdAsync(Guid id, Song[] songs, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic, string? sourcePlaylistIds = null)
+    public async Task<Result<Quiz>> GenerateQuizWithIdAsync(Guid id, Song[] songs, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic, string? sourcePlaylistIds = null, QuizGenerationExtras? extras = null)
     {
-        var quizInformationResult = await aiService.GetQuizInformationAsync(songs, style).ConfigureAwait(false);
+        var theme = SeasonCatalog.Find(extras?.Theme)?.Slug;
+        var guidance = QuizPrompts.SanitizeGuidance(extras?.PromptGuidance);
+        var promptExtras = theme is null && guidance is null ? null : new QuizPromptExtras(theme, guidance);
+
+        var quizInformationResult = await aiService.GetQuizInformationAsync(songs, style, promptExtras).ConfigureAwait(false);
         if (quizInformationResult.IsFailure)
         {
             return Result.Failure<Quiz>(new ApplicationError("GenerateQuizWithId.Null", "Null result from generation."));
@@ -94,6 +98,8 @@ internal sealed partial class GenerateQuiz(
             OwnerId = ownerId,
             Style = style,
             SourcePlaylistIds = sourcePlaylistIds,
+            Theme = theme,
+            GenerationGuidance = guidance,
             CoverImageUrl = coverImageUrl,
             CoverImageThumbUrl = coverImageThumbUrl,
             CoverImageAuthor = coverImageAuthor,

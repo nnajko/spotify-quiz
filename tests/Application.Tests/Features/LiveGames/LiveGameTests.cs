@@ -219,7 +219,7 @@ public sealed class LiveGameTests
         game.Reveal(T0.AddMinutes(1));
 
         var results = game.BuildHostView().Results.ToDictionary(r => r.Nickname);
-        results["Fast"].Points.Should().Be(25, "two correct parts plus the full speed bonus");
+        results["Fast"].Points.Should().Be(24, "two correct parts plus the top speed bonus");
         results["Slow"].Points.Should().Be(20, "no speed bonus after the bonus window");
         results["Wrong"].Points.Should().Be(0, "no speed bonus without a correct part");
         results["Fast"].ArtistCorrect.Should().BeTrue("artist matching is fuzzy and ignores a leading 'the'");
@@ -263,14 +263,150 @@ public sealed class LiveGameTests
     }
 
     [Theory]
-    [InlineData(true, true, 0, 25)]
-    [InlineData(true, false, 0, 15)]
-    [InlineData(false, true, 15, 13)]
-    [InlineData(true, true, 30, 20)]
+    [InlineData(true, true, 0, 24)]
+    [InlineData(true, false, 10, 14)]
+    [InlineData(false, true, 15, 12)]
+    [InlineData(true, true, 20, 22)]
+    [InlineData(true, true, 21, 20)]
     [InlineData(false, false, 0, 0)]
-    public void CalculatePoints_MatchesRules(bool artist, bool answer, int seconds, int expected)
+    public void CalculatePoints_SpeedBonusTiers(bool artist, bool answer, int seconds, int expected)
     {
-        LiveGame.CalculatePoints(artist, answer, TimeSpan.FromSeconds(seconds)).Should().Be(expected);
+        LiveGame.CalculatePoints(artist, answer, 0, TimeSpan.FromSeconds(seconds), speedBonus: true, finalRound: false)
+            .Total.Should().Be(expected);
+    }
+
+    [Fact]
+    public void CalculatePoints_NoSpeedBonusWhenTurnedOff()
+    {
+        LiveGame.CalculatePoints(true, true, 0, TimeSpan.Zero, speedBonus: false, finalRound: false)
+            .Total.Should().Be(20);
+    }
+
+    [Fact]
+    public void CalculatePoints_YearPointsAreScaledAndDoNotEarnSpeedBonus()
+    {
+        var points = LiveGame.CalculatePoints(false, false, 3, TimeSpan.Zero, speedBonus: true, finalRound: false);
+
+        points.Year.Should().Be(9);
+        points.Speed.Should().Be(0, "the speed bonus needs a correct artist or answer");
+        points.Total.Should().Be(9);
+    }
+
+    [Fact]
+    public void CalculatePoints_FinalRoundDoublesEverything()
+    {
+        var points = LiveGame.CalculatePoints(true, true, 2, TimeSpan.Zero, speedBonus: true, finalRound: true);
+
+        points.Multiplier.Should().Be(2);
+        points.Total.Should().Be((10 + 10 + 6 + 4) * 2);
+    }
+
+    // ──────────────────────────────────────────────
+    // Extras: year guess and double-points final
+    // ──────────────────────────────────────────────
+
+    private static readonly LiveGameQuestion[] TwoRounds =
+    [
+        new(Guid.NewGuid(), "Round 1", "Q1", "a1", "The Cure", "Close to Me", 0, 1985),
+        new(Guid.NewGuid(), "Round 1", "Q2", "a2", "ABBA", "Waterloo", 0, null),
+        new(Guid.NewGuid(), "Final", "Q3", "a3", "Robyn", "Dancing On My Own", 1, 2010)
+    ];
+
+    private static LiveGame CreateGameWithExtras(LiveGameExtras extras, IReadOnlyList<LiveGameQuestion>? questions = null) =>
+        new("ABC234", Guid.NewGuid(), "Quiz", Guid.NewGuid(), questions ?? TwoRounds, null, null, [], T0, extras: extras);
+
+    [Fact]
+    public void YearStep_OnlyForSongsWithACheckedYear()
+    {
+        var game = CreateGameWithExtras(LiveGameExtras.All);
+        var player = Join(game, "Anna");
+        game.Start(T0);
+
+        game.BuildPlayerView(player.Id)!.HasYearStep.Should().BeTrue();
+        game.Reveal(T0);
+        game.Next(T0);
+        game.BuildPlayerView(player.Id)!.HasYearStep.Should().BeFalse("the second song has no checked year");
+    }
+
+    [Theory]
+    [InlineData(1985, 9)]
+    [InlineData(1987, 6)]
+    [InlineData(1980, 3)]
+    [InlineData(1979, 0)]
+    [InlineData(1500, 0)]
+    public void SubmitAnswer_YearGuessScoresByDistance(int guess, int expectedYearPoints)
+    {
+        var game = CreateGameWithExtras(LiveGameExtras.All with { SpeedBonus = false });
+        var player = Join(game, "Anna");
+        game.Start(T0);
+
+        game.SubmitAnswer(player.Id, "nope", "nope", guess, T0).IsSuccess.Should().BeTrue();
+        game.Reveal(T0);
+
+        var result = game.BuildPlayerView(player.Id)!.Result!;
+        result.Breakdown.Year.Should().Be(expectedYearPoints);
+        result.CorrectYear.Should().Be(1985);
+        game.BuildHostView().CorrectYear.Should().Be(1985);
+    }
+
+    [Fact]
+    public void SubmitAnswer_YearIgnoredWhenGuessYearIsOff()
+    {
+        var game = CreateGameWithExtras(LiveGameExtras.None);
+        var player = Join(game, "Anna");
+        game.Start(T0);
+
+        game.BuildPlayerView(player.Id)!.HasYearStep.Should().BeFalse();
+        game.SubmitAnswer(player.Id, "The Cure", "a1", 1985, T0);
+        game.Reveal(T0);
+
+        var result = game.BuildPlayerView(player.Id)!.Result!;
+        result.Points.Should().Be(20, "no year points, no speed bonus");
+        result.CorrectYear.Should().BeNull();
+        result.YourYear.Should().BeNull();
+    }
+
+    [Fact]
+    public void FinalRound_DoublesPointsOnlyInTheLastRound()
+    {
+        var game = CreateGameWithExtras(LiveGameExtras.All with { SpeedBonus = false, GuessYear = false });
+        var player = Join(game, "Anna");
+
+        game.FinalRoundStartIndex.Should().Be(2);
+        game.Start(T0);
+        game.BuildPlayerView(player.Id)!.IsFinalRound.Should().BeFalse();
+        game.SubmitAnswer(player.Id, "The Cure", "a1", T0);
+        game.Reveal(T0);
+        game.Next(T0);
+        game.Reveal(T0);
+        game.Next(T0);
+
+        game.BuildPlayerView(player.Id)!.IsFinalRound.Should().BeTrue();
+        game.BuildHostView().IsFinalRound.Should().BeTrue();
+        game.SubmitAnswer(player.Id, "Robyn", "a3", T0);
+        game.Reveal(T0);
+
+        game.BuildPlayerView(player.Id)!.Result!.Points.Should().Be(40);
+        game.BuildPlayerView(player.Id)!.Score.Should().Be(60);
+    }
+
+    [Fact]
+    public void FinalRound_NoneWithOneRoundOrWhenTurnedOff()
+    {
+        CreateGameWithExtras(LiveGameExtras.All, TwoQuestions).FinalRoundStartIndex.Should().BeNull();
+        CreateGameWithExtras(LiveGameExtras.All with { DoubleFinal = false }).FinalRoundStartIndex.Should().BeNull();
+    }
+
+    [Fact]
+    public void PlayerView_DoesNotRevealTheYearBeforeTheReveal()
+    {
+        var game = CreateGameWithExtras(LiveGameExtras.All);
+        var player = Join(game, "Anna");
+        game.Start(T0);
+
+        var json = JsonSerializer.Serialize(game.BuildPlayerView(player.Id));
+        json.Should().NotContain("1985");
+        game.BuildHostView().CorrectYear.Should().BeNull();
     }
 
     // ──────────────────────────────────────────────
@@ -310,7 +446,9 @@ public sealed class LiveGameTests
         result.CorrectAnswer.Should().Be("1985");
         result.ArtistCorrect.Should().BeTrue();
         result.AnswerCorrect.Should().BeFalse();
-        result.Points.Should().Be(15);
+        result.Points.Should().Be(14);
+        result.Breakdown.Artist.Should().Be(10);
+        result.Breakdown.Speed.Should().Be(4);
     }
 
     [Fact]
@@ -413,5 +551,28 @@ public sealed class LiveGameTests
         game.Start(T0.AddHours(1));
 
         game.LastActivityAt.Should().Be(T0.AddHours(1));
+    }
+
+    // ──────────────────────────────────────────────
+    // Share links
+    // ──────────────────────────────────────────────
+
+    [Fact]
+    public void BuildPlayerView_PublicQuiz_IncludesQuizId()
+    {
+        var quizId = Guid.NewGuid();
+        var game = new LiveGame("ABC234", quizId, "Quiz", Guid.NewGuid(), TwoQuestions, null, null, [], T0, isPublicQuiz: true);
+        var player = Join(game, "Anna");
+
+        game.BuildPlayerView(player.Id)!.PublicQuizId.Should().Be(quizId);
+    }
+
+    [Fact]
+    public void BuildPlayerView_PrivateQuiz_HidesQuizId()
+    {
+        var game = CreateGame();
+        var player = Join(game, "Anna");
+
+        game.BuildPlayerView(player.Id)!.PublicQuizId.Should().BeNull();
     }
 }

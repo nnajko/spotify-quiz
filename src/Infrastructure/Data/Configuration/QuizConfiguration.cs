@@ -1,3 +1,4 @@
+using Domain.Common;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -25,6 +26,8 @@ internal sealed class QuizConfiguration : IEntityTypeConfiguration<Quiz>
 
         builder.Property(x => x.ModerationFeedback).HasMaxLength(1000);
         builder.Property(x => x.SourcePlaylistIds).HasMaxLength(Quiz.SourcePlaylistIdsMaxLength);
+        builder.Property(x => x.Theme).HasMaxLength(SeasonCatalog.SlugMaxLength);
+        builder.Property(x => x.GenerationGuidance).HasMaxLength(Quiz.GenerationGuidanceMaxLength);
 
         builder.Property(x => x.RejectionReason).HasMaxLength(500);
 

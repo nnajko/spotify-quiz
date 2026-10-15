@@ -82,6 +82,7 @@ public static class InfrastructureServiceRegistration
         builder.Services.AddSingleton<IQuizSettings, QuizSettings>();
         builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
         builder.Services.AddScoped<IAiService, GeminiService>();
+        builder.Services.AddSingleton<IQuizPromptPreview, QuizPromptPreview>();
         builder.Services.AddScoped<ICreditService, CreditService>();
         builder.Services.AddScoped<IPaymentService, StripePaymentService>();
         builder.Services.AddScoped<IEmailService, EmailService>();

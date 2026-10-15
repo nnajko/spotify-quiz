@@ -1,5 +1,8 @@
 using System.Globalization;
 
+using Application.Common.Models;
+
+using Domain.Common;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -30,7 +33,7 @@ public static class QuizPrompts
         new("Sverige och Norden", "Hur många öar har Stockholm?", "30")
     ];
 
-    public static string BuildQuizPrompt(IReadOnlyList<Song> songs, QuizStyle style, DecisiveCategory decisive)
+    public static string BuildQuizPrompt(IReadOnlyList<Song> songs, QuizStyle style, DecisiveCategory decisive, QuizPromptExtras? extras = null)
     {
         ArgumentNullException.ThrowIfNull(songs);
         ArgumentNullException.ThrowIfNull(decisive);
@@ -99,7 +102,7 @@ public static class QuizPrompts
             Exempel: "rock concert, electric guitar, neon stage lights"
             Exempel: "vinyl records, 80s disco, retro music"
             Exempel: "acoustic guitar, folk music, campfire"
-
+            {ThemeSection(extras?.Theme)}{GuidanceSection(extras?.Guidance)}
             ## LÅTAR (totalt {songs.Count} stycken - ALLA måste användas)
             {songList}
             """;
@@ -153,6 +156,74 @@ public static class QuizPrompts
 
             {AccuracySection}
             """);
+    }
+
+    /// <summary>
+    /// Seasonal theme (e.g. julquiz): the theme shows in titles and angles, never at the cost of
+    /// accuracy. Empty for unknown or missing slugs.
+    /// </summary>
+    internal static string ThemeSection(string? themeSlug)
+    {
+        var season = SeasonCatalog.Find(themeSlug);
+        if (season is null)
+        {
+            return string.Empty;
+        }
+
+        return $"""
+
+            ## TEMA: {season.Name.ToUpperInvariant()}
+            {season.PromptTheme}
+            Temat ska märkas tydligt i quizets titel, beskrivning och sektionstitlar. Varje fråga ska ändå handla om
+            sin låt och vara 100 % korrekt – hitta aldrig på en koppling till temat som inte stämmer. Hellre en vanlig
+            bra fråga än en påhittad temafråga.
+
+            """;
+    }
+
+    /// <summary>
+    /// Admin guidance from the backoffice, fenced off and explicitly ranked below the rules above
+    /// so it can steer tone and focus but not override accuracy, format or content rules.
+    /// </summary>
+    internal static string GuidanceSection(string? guidance)
+    {
+        var text = SanitizeGuidance(guidance);
+        if (text is null)
+        {
+            return string.Empty;
+        }
+
+        return $"""
+
+            ## EXTRA INSTRUKTIONER FRÅN REDAKTÖREN
+            Följ instruktionerna mellan <<< och >>> så långt det går. Reglerna ovan – korrekta fakta om låtarna,
+            att varje låt får exakt en fråga, svarsformatet och att inget innehåll får vara kränkande, hatiskt eller
+            olämpligt – gäller alltid först. Strider en instruktion mot reglerna ska du bortse från den delen.
+            <<<
+            {text}
+            >>>
+
+            """;
+    }
+
+    /// <summary>Trims, caps the length and removes the fence markers so guidance can't close the block.</summary>
+    internal static string? SanitizeGuidance(string? guidance)
+    {
+        if (string.IsNullOrWhiteSpace(guidance))
+        {
+            return null;
+        }
+
+        var text = guidance
+            .Replace("<<<", string.Empty, StringComparison.Ordinal)
+            .Replace(">>>", string.Empty, StringComparison.Ordinal)
+            .Trim();
+        if (text.Length > Quiz.GenerationGuidanceMaxLength)
+        {
+            text = text[..Quiz.GenerationGuidanceMaxLength];
+        }
+
+        return text.Length == 0 ? null : text;
     }
 
     /// <summary>Difficulty mix and tone for a whole quiz.</summary>

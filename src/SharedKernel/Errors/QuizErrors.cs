@@ -24,4 +24,6 @@ public static class QuizErrors
     public static readonly ApplicationError NoReplacementSongs = new("Quiz.NoReplacementSongs", "All songs from the quiz's playlists are already in the quiz.");
     public static readonly ApplicationError RegenerationLimitReached = new("Quiz.RegenerationLimitReached", "You've reached the question-regeneration limit for this quiz.");
     public static readonly ApplicationError InvalidSort = new("Quiz.InvalidSort", "Unknown sort column.");
+    public static readonly ApplicationError InvalidStyle = new("Quiz.InvalidStyle", "Style must be Festive, Classic or Nerdy.");
+    public static readonly ApplicationError GuidanceTooLong = new("Quiz.GuidanceTooLong", "Prompt guidance must not exceed 1000 characters.");
 }

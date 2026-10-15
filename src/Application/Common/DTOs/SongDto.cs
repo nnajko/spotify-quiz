@@ -8,5 +8,11 @@ public sealed record SongDto
     public required string Artist { get; init; }
     public required string Album { get; init; }
     public required int Year { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="Year"/> is the song's checked original release year, so it can be used
+    /// for the "Gissa året" step. False for songs that haven't been checked yet.
+    /// </summary>
+    public bool YearVerified { get; init; }
     public string? PreviewUrl { get; init; }
 }

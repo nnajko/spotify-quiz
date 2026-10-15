@@ -142,10 +142,13 @@ public sealed partial class GameHub(
         return game.BuildPlayerView(player.Id) ?? throw Error(LiveGameErrors.PlayerNotFound);
     }
 
-    public async Task SubmitAnswer(string? artist, string? answer)
+    /// <summary>Kept for clients loaded before the year step existed.</summary>
+    public Task SubmitAnswer(string? artist, string? answer) => SubmitAnswerWithYear(artist, answer, null);
+
+    public async Task SubmitAnswerWithYear(string? artist, string? answer, int? year)
     {
         var (game, playerId) = RequirePlayer();
-        ThrowIfFailure(game.SubmitAnswer(playerId, artist, answer, Now));
+        ThrowIfFailure(game.SubmitAnswer(playerId, artist, answer, year, Now));
         await SendHostStateAsync(game).ConfigureAwait(false);
         await SendPlayerStateAsync(game, playerId, Context.ConnectionId).ConfigureAwait(false);
     }

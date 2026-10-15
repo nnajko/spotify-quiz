@@ -248,7 +248,7 @@ public partial class GeminiService(
         }
     }
 
-    public async Task<Result<QuizInformation>> GetQuizInformationAsync(Song[] songs, QuizStyle style = QuizStyle.Classic)
+    public async Task<Result<QuizInformation>> GetQuizInformationAsync(Song[] songs, QuizStyle style = QuizStyle.Classic, QuizPromptExtras? extras = null)
     {
         var timeoutSeconds = options.Value.TimeoutSeconds;
 
@@ -279,7 +279,7 @@ public partial class GeminiService(
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
-                return await ProcessQuizGenerationAsync(songs, style, cts.Token).ConfigureAwait(false);
+                return await ProcessQuizGenerationAsync(songs, style, extras, cts.Token).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
         catch (ServerError ex)
@@ -303,6 +303,7 @@ public partial class GeminiService(
     private async Task<Result<QuizInformation>> ProcessQuizGenerationAsync(
         Song[] songs,
         QuizStyle style,
+        QuizPromptExtras? extras,
         CancellationToken cancellationToken)
     {
         var client = new Client(apiKey: options.Value.ApiKey);
@@ -357,7 +358,7 @@ public partial class GeminiService(
             // Random decisive-question category so tie-breakers vary between quizzes
             var categories = QuizPrompts.DecisiveCategories;
             var decisive = categories[RandomNumberGenerator.GetInt32(categories.Count)];
-            var prompt = QuizPrompts.BuildQuizPrompt(songs, style, decisive);
+            var prompt = QuizPrompts.BuildQuizPrompt(songs, style, decisive, extras);
 
             var response = await client.Models.GenerateContentAsync(
                     model: options.Value.ModelName,

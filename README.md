@@ -171,7 +171,7 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| POST | `/api/quizzes/generate` | Yes | Generate a quiz from playlist URL(s) or songs, with a style (Festive/Classic/Nerdy) and length (Short 10/Medium 15/Long 25); costs 1 credit |
+| POST | `/api/quizzes/generate` | Yes | Generate a quiz from playlist URL(s) or songs, with a style (Festive/Classic/Nerdy), length (Short 10/Medium 15/Long 25) and optional season `theme` (e.g. `julquiz`); costs 1 credit |
 | GET | `/api/quizzes/pending` | Yes | Own quiz generations in progress |
 | GET | `/api/quizzes` | Yes | Own quizzes |
 | GET / PUT / DELETE | `/api/quizzes/{id}` | Yes | Get, update or delete own quiz |
@@ -208,7 +208,7 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | POST | `/api/quizzes/{id}/plays/start`, `/api/quizzes/plays/{sessionId}/complete` | No ⏱ | Record a play for analytics |
-| POST | `/api/quizzes/{id}/scores` | No ⏱ | Submit answers; scored on the server, best score saved for logged-in users |
+| POST | `/api/quizzes/{id}/scores` | No ⏱ | Submit answers (with optional `year`); scored on the server (final round ×2), best score saved for logged-in users. Year points are returned separately and aren't on the leaderboard |
 | GET | `/api/quizzes/{id}/leaderboard` | No ⏱ | Top 10 plus own rank |
 | GET | `/api/daily/today` | No ⏱ | Today's daily challenge (Stockholm date) |
 | POST | `/api/daily/today/guesses` | No ⏱ | Guess one song; first answer counts |
@@ -224,6 +224,7 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | POST | `/api/quizzes/{id}/reports` | No ⏱ | Report a quiz or question |
 | GET | `/api/quizzes/{id}/reports` | Yes | Open reports on own quiz |
 | POST | `/api/quizzes/{id}/reports/resolve` | Yes | Mark reports on own quiz as handled |
+| GET | `/api/seasons/{slug}/quizzes` | No | Published quizzes curated for a season page (`julquiz`, `nyarsquiz`, `melodifestivalen-quiz`, `midsommarquiz`, `studentquiz`), in order |
 | GET | `/api/banners/active` | No | Active site banner |
 | POST | `/api/contact` | No | Contact form (3 per hour per IP) |
 | GET | `/api/credits` | Yes | Own credits |
@@ -239,7 +240,8 @@ All under `/api/admin`, Admin role required.
 |------|-----------|
 | Overview | `stats?days=7\|30\|90` (totals, period vs. previous period, daily series in Swedish time, newest users and quizzes), `badges` (pending review, open reports, unread messages, AI-flagged quizzes) |
 | Users and credits | `users` (paged; `search`, `role`, `verified`, `sort`, `dir`), `users/{id}` (detail with latest quizzes and credit history), `users/{id}/role`, `users/{userId}/credits`, `credits/grant`, `credits/adjust` |
-| Quizzes | `quizzes` (paged; `search`, `status`, `sort` = createdOnUtc/title/plays/rating, `dir`), `quizzes/pending`, `quizzes/pending-approval`, `quizzes/{id}/approve`, `reject`, `unpublish`, `regenerate-cover-image` |
+| Quizzes | `quizzes` (paged; `search`, `status`, `sort` = createdOnUtc/title/plays/rating, `dir`), `quizzes/pending`, `quizzes/pending-approval`, `quizzes/{id}/approve`, `reject`, `unpublish`, `regenerate-cover-image`, `quizzes/generate` (no credits, Quizlas-owned; `promptGuidance` ≤ 1000 chars, `theme`, `addToSeason`, `publishImmediately`), `quizzes/generate/prompt-preview` (assembled prompt, no AI call) |
+| Seasons | `seasons` (counts per season), `seasons/{slug}/quizzes` (GET list, PUT ordered `quizIds`; new entries must be published) |
 | Moderation | `moderation/overview`, `moderation/reviews/latest`, `moderation/quizzes/{quizId}/review`, `moderation/check-text`, `moderation/terms` |
 | Reports | `reports` (paged; `status`, `reason`, `search`), `reports/open-count`, `reports/{id}/resolve`, `reports/{id}/dismiss` |
 | Content | `banners`, `daily`, `songs/backfill-previews` |
@@ -254,7 +256,8 @@ All under `/api/admin`, Admin role required.
 The hub at **`/hubs/game`** powers live games and the host's phone remote. Game and remote state is kept in memory, so a restart ends running games (a Redis store and SignalR backplane would be needed for more than one API instance).
 
 - **Host**: `HostConnect(code, hostKey)`, then `Start`, `Next`, `Previous`, `Reveal`, `ShowScoreboard`, `Finish`, `AdjustPlayerScore`, `AdjustTeamScore`, `Kick`. Receives `HostState`.
-- **Players**: `Join(code, nickname, team)`, `Rejoin`, `SubmitAnswer`, `SubmitDecisiveAnswer`. Receive `PlayerState` and `Kicked`. Correct answers are never sent before the reveal; scoring happens on the server (up to 50 players, 2–8 teams).
+- **Players**: `Join(code, nickname, team)`, `Rejoin`, `SubmitAnswerWithYear(artist, answer, year)` (`SubmitAnswer(artist, answer)` is kept for older clients), `SubmitDecisiveAnswer`. Receive `PlayerState` and `Kicked`. Correct answers (and the song year) are never sent before the reveal; scoring happens on the server (up to 50 players, 2–8 teams).
+- **Extras** (`POST /api/live-games` takes `guessYear`, `speedBonus`, `doubleFinal`, each default true): 10 points per correct artist/answer, year guesses 9/6/3 for exact/±2/±5 years (only songs whose original year is checked, `Song.IsOriginalReleaseVerified`), a speed bonus of +4/+2 for a correct part in the first/second third of 30 seconds, and everything ×2 in the last round when there are two or more. Views carry a per-part `breakdown`.
 - **Phone remote**: the screen calls `ScreenOpenRemote()` to get a single-use, 5-minute pairing token; the phone calls `RemotePair(token)` and then `RemoteCommand(next|previous|reveal|togglePlay|scoreboard|start)`. The screen relays a `RemoteStatus` back.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -301,7 +304,8 @@ This project follows **Clean Architecture**: Domain has no dependencies, Applica
 ### Quiz generation
 
 1. `POST /api/quizzes/generate` validates the request, reserves a credit and picks songs (preferring songs with previews).
-2. `UpdateSongsJob` enriches song metadata and `GenerateQuizJob` asks Gemini for the quiz using the prompts in `Infrastructure/Services/QuizPrompts.cs`.
+2. `UpdateSongsJob` enriches song metadata and `GenerateQuizJob` asks Gemini for the quiz using the prompts in `Infrastructure/Services/QuizPrompts.cs`. A season `theme` and admin `promptGuidance` are added as their own sections after the rules (guidance is fenced and ranked below the accuracy and content rules) and stored on the quiz (`Theme`, `GenerationGuidance`).
+   Backoffice generations can publish immediately or, when meant for a season, go to review (the AI moderation runs as usual); either way they are appended to the season's list (`AdminGenerationOutcome`).
 3. Failures refund the credit exactly once; `SweepStuckQuizGenerationsJob` handles generations that stall.
 
 ### Credits

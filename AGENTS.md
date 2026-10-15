@@ -435,9 +435,11 @@ Non-approved quizzes are only visible to their owner and admins (`GetQuizQuery`)
 - **Content edits** to a quiz must call `QuizModeration` (owner edits of approved quizzes go back to PendingApproval and trigger review) and invalidate the quiz cache via `ICacheInvalidationService`.
 - **Emails**: compare with `EmailNormalizer` (trim + lowercase) and `Email.ToLower()` in queries.
 - **AI prompts** live in `Infrastructure/Services/QuizPrompts.cs` (Swedish). Keep the accuracy rules; compare old vs new output on a fixed song list before changing them.
+- **Seasons** are a fixed list in `Domain/Common/SeasonCatalog.cs` (slug, name, prompt theme), mirrored by the frontend's `src/lib/seasons.ts`. Curated lists live in `SeasonQuizzes`; only approved quizzes are shown publicly.
 - **Migrations are tracked in git**; add exactly one migration per schema change and check it only contains the intended changes. Data backfills go in the migration (`migrationBuilder.Sql`).
 - **Rate limits**: anonymous endpoints need a limiter; per-key limits use `IRateLimitService.TryAcquire`.
 - **Spotify**: playlists owned by Spotify (ids starting with `37i9dQZF`) return 404 to this app; map errors through `SpotifyErrors`, which log Spotify's status.
 - **Admin statistics** (`GetAdminStatsQuery`) bucket days in Swedish time with `DailyChallengeCalendar.StockholmDate`: fetch only the timestamps inside the window and group in memory (date truncation in a non-UTC zone doesn't translate the same way on every provider). Revenue comes from `ProcessedStripeEvents.AmountTotal` (öre, SEK only).
-- **Live games and remote sessions** are in-memory (single instance); never send answers to players before the reveal.
+- **Live games and remote sessions** are in-memory (single instance); never send answers (or the song year) to players before the reveal.
+- **Scoring extras**: `YearGuessScoring` (3/2/1, eligibility needs `IsOriginalReleaseVerified`) is shared by solo (`SubmitQuizScoreCommand`, year points separate from the leaderboard) and live (`LiveGame.CalculatePoints`, year ×3, speed tiers, final ×2). The frontend mirrors solo scoring in `solo-scoring.ts` – change both together.
 - **Commits**: no `Co-Authored-By` lines.

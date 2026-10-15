@@ -15,4 +15,5 @@ internal abstract class Tags
     public const string Playlists = nameof(Playlists);
     public const string Daily = nameof(Daily);
     public const string LiveGames = nameof(LiveGames);
+    public const string Seasons = nameof(Seasons);
 }

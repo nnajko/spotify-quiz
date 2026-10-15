@@ -24,6 +24,9 @@ public sealed class GenerateQuizRequest
 
     /// <summary>"Short" (10), "Medium" (15) or "Long" (25). Omitted means the default for the user's tier.</summary>
     public string? Length { get; init; }
+
+    /// <summary>Optional season slug, e.g. "julquiz".</summary>
+    public string? Theme { get; init; }
 }
 
 public sealed class JobResponse
@@ -48,7 +51,8 @@ public sealed class GenerateQuizEndpoint : ICarterModule
                     PlaylistUrl = request.PlaylistUrl,
                     PlaylistUrls = request.PlaylistUrls,
                     Style = ParseStyle(request.Style),
-                    Length = ParseLength(request.Length)
+                    Length = ParseLength(request.Length),
+                    Theme = request.Theme
                 };
 
                 var result = await commandHandler.Handle(command, CancellationToken.None).ConfigureAwait(false);
@@ -69,14 +73,14 @@ public sealed class GenerateQuizEndpoint : ICarterModule
 
     // Missing means Classic. Unknown names (and numbers) map to an undefined enum value so the
     // validator rejects them with the usual 400 + validation error.
-    private static QuizStyle ParseStyle(string? style) =>
+    internal static QuizStyle ParseStyle(string? style) =>
         string.IsNullOrWhiteSpace(style)
             ? QuizStyle.Classic
             : Enum.TryParse<QuizStyle>(style, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) && !int.TryParse(style, out _)
                 ? parsed
                 : (QuizStyle)(-1);
 
-    private static QuizLength? ParseLength(string? length) =>
+    internal static QuizLength? ParseLength(string? length) =>
         string.IsNullOrWhiteSpace(length)
             ? null
             : Enum.TryParse<QuizLength>(length, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) && !int.TryParse(length, out _)

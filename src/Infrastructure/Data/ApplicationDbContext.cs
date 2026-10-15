@@ -23,6 +23,7 @@ internal sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext
     public DbSet<Banner> Banners => Set<Banner>();
     public DbSet<QuizRating> QuizRatings => Set<QuizRating>();
     public DbSet<QuizFavorite> QuizFavorites => Set<QuizFavorite>();
+    public DbSet<SeasonQuiz> SeasonQuizzes => Set<SeasonQuiz>();
     public DbSet<QuizPlaySession> QuizPlaySessions => Set<QuizPlaySession>();
     public DbSet<DailyChallenge> DailyChallenges => Set<DailyChallenge>();
     public DbSet<DailyChallengeSong> DailyChallengeSongs => Set<DailyChallengeSong>();

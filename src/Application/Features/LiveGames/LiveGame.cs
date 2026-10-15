@@ -19,13 +19,49 @@ public enum LiveGamePhase
 }
 
 /// <summary>One quiz question flattened out of its section, in play order.</summary>
+/// <param name="SectionIndex">Zero-based position of the question's section (round).</param>
+/// <param name="Year">The song's checked original release year, or null when the song has no year step.</param>
 public sealed record LiveGameQuestion(
     Guid Id,
     string SectionTitle,
     string Question,
     string Answer,
     string? Artist,
-    string? SongTitle);
+    string? SongTitle,
+    int SectionIndex = 0,
+    int? Year = null);
+
+/// <summary>Optional game extras the host picks when creating the game. All are on by default.</summary>
+public sealed record LiveGameExtras
+{
+    public static readonly LiveGameExtras All = new();
+    public static readonly LiveGameExtras None = new() { GuessYear = false, SpeedBonus = false, DoubleFinal = false };
+
+    /// <summary>Players also guess the release year of songs whose year is checked.</summary>
+    public bool GuessYear { get; init; } = true;
+
+    /// <summary>Correct answers that arrive quickly earn bonus points.</summary>
+    public bool SpeedBonus { get; init; } = true;
+
+    /// <summary>Everything scored in the last round counts double (only with two or more rounds).</summary>
+    public bool DoubleFinal { get; init; } = true;
+}
+
+/// <summary>Points for one answer, split by part so the reveal can show where they came from.</summary>
+public sealed record LiveGamePointsBreakdown
+{
+    public static readonly LiveGamePointsBreakdown Zero = new();
+
+    public int Artist { get; init; }
+    public int Answer { get; init; }
+    public int Year { get; init; }
+    public int Speed { get; init; }
+
+    /// <summary>2 in the double-points final round, otherwise 1. Applies to every part.</summary>
+    public int Multiplier { get; init; } = 1;
+
+    public int Total => (Artist + Answer + Year + Speed) * Multiplier;
+}
 
 /// <summary>
 /// In-memory state of one phone-multiplayer game. Every public member takes the instance lock,
@@ -42,7 +78,13 @@ public sealed class LiveGame
     public const int MaxScoreAdjustment = 100;
 
     internal const int PointsPerCorrectPart = 10;
-    internal const int MaxSpeedBonus = 5;
+
+    /// <summary>Year points are <see cref="YearGuessScoring"/>'s 3/2/1 times this (9/6/3), next to 10 per correct part.</summary>
+    internal const int YearPointsScale = 3;
+
+    /// <summary>Speed bonus for a correct artist or answer received in the first third / two thirds of the window.</summary>
+    internal const int FastBonus = 4;
+    internal const int QuickBonus = 2;
     internal static readonly TimeSpan SpeedBonusWindow = TimeSpan.FromSeconds(30);
 
     private const int LeaderboardSize = 5;
@@ -69,7 +111,9 @@ public sealed class LiveGame
         string? decisiveQuestion,
         string? decisiveAnswer,
         IReadOnlyList<string> teams,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        bool isPublicQuiz = false,
+        LiveGameExtras? extras = null)
     {
         Code = code;
         QuizId = quizId;
@@ -80,6 +124,12 @@ public sealed class LiveGame
         DecisiveQuestion = string.IsNullOrWhiteSpace(decisiveQuestion) ? null : decisiveQuestion.Trim();
         DecisiveAnswer = decisiveAnswer;
         Teams = teams;
+        IsPublicQuiz = isPublicQuiz;
+        Extras = extras ?? LiveGameExtras.All;
+        var roundCount = questions.Count == 0 ? 0 : questions.Max(q => q.SectionIndex) + 1;
+        FinalRoundStartIndex = Extras.DoubleFinal && roundCount >= 2
+            ? IndexOfFirst(questions, roundCount - 1)
+            : null;
         CreatedAt = now;
         _lastActivityAt = now;
     }
@@ -97,6 +147,20 @@ public sealed class LiveGame
     public string? DecisiveAnswer { get; }
     public IReadOnlyList<string> Teams { get; }
     public bool TeamMode => Teams.Count > 0;
+
+    /// <summary>Whether the quiz is published, so players may be linked to its public page.</summary>
+    public bool IsPublicQuiz { get; }
+
+    public LiveGameExtras Extras { get; }
+
+    /// <summary>Index of the first question of the double-points final round, or null when there is none.</summary>
+    public int? FinalRoundStartIndex { get; }
+
+    public bool IsFinalRound(int index) => FinalRoundStartIndex is { } start && index >= start;
+
+    /// <summary>Whether players are asked for the year of this question's song.</summary>
+    public bool HasYearStep(int index) =>
+        Extras.GuessYear && index >= 0 && index < Questions.Count && Questions[index].Year is not null;
     public DateTimeOffset CreatedAt { get; }
 
     public DateTimeOffset LastActivityAt
@@ -440,10 +504,14 @@ public sealed class LiveGame
     // Player actions
     // ──────────────────────────────────────────────
 
-    public Result SubmitAnswer(Guid playerId, string? artist, string? answer, DateTimeOffset now)
+    public Result SubmitAnswer(Guid playerId, string? artist, string? answer, DateTimeOffset now) =>
+        SubmitAnswer(playerId, artist, answer, year: null, now);
+
+    public Result SubmitAnswer(Guid playerId, string? artist, string? answer, int? year, DateTimeOffset now)
     {
         var artistText = Truncate(artist);
         var answerText = Truncate(answer);
+        var yearGuess = YearGuessScoring.Normalize(year, now.Year);
 
         lock (_lock)
         {
@@ -467,13 +535,25 @@ public sealed class LiveGame
             var artistCorrect = FuzzyMatcher.IsArtistMatch(artistText, question.Artist);
             var answerCorrect = FuzzyMatcher.IsExactMatch(answerText, question.Answer);
             var elapsed = now - _questionOpenedAt;
+            var hasYearStep = HasYearStep(_currentIndex);
+            if (!hasYearStep)
+            {
+                yearGuess = null;
+            }
 
             answers[playerId] = new LiveGameAnswer(
                 artistText,
                 answerText,
                 artistCorrect,
                 answerCorrect,
-                CalculatePoints(artistCorrect, answerCorrect, elapsed));
+                yearGuess,
+                CalculatePoints(
+                    artistCorrect,
+                    answerCorrect,
+                    hasYearStep ? YearGuessScoring.Points(yearGuess, question.Year) : 0,
+                    elapsed,
+                    Extras.SpeedBonus,
+                    IsFinalRound(_currentIndex)));
             _lastActivityAt = now;
             return Result.Success();
         }
@@ -525,6 +605,13 @@ public sealed class LiveGame
                 TotalQuestions = Questions.Count,
                 HasDecisiveQuestion = DecisiveQuestion is not null,
                 TeamMode = TeamMode,
+                Extras = Extras,
+                FinalRoundStartIndex = FinalRoundStartIndex,
+                IsFinalRound = _currentIndex >= 0 && IsFinalRound(_currentIndex),
+                HasYearStep = HasYearStep(_currentIndex),
+                CorrectYear = _phase is LiveGamePhase.Reveal or LiveGamePhase.Scoreboard && HasYearStep(_currentIndex)
+                    ? Questions[_currentIndex].Year
+                    : null,
                 Teams = BuildTeamScores(scores),
                 Players = _players.Values
                     .OrderByDescending(p => scores[p.Id])
@@ -553,7 +640,9 @@ public sealed class LiveGame
                             Answer = kv.Value.Answer,
                             ArtistCorrect = kv.Value.ArtistCorrect,
                             AnswerCorrect = kv.Value.AnswerCorrect,
-                            Points = kv.Value.Points
+                            Year = kv.Value.Year,
+                            Points = kv.Value.Points.Total,
+                            Breakdown = kv.Value.Points
                         })
                         .OrderByDescending(r => r.Points)
                         .ToList()
@@ -598,6 +687,7 @@ public sealed class LiveGame
             {
                 Code = Code,
                 QuizTitle = QuizTitle,
+                PublicQuizId = IsPublicQuiz ? QuizId : null,
                 PlayerId = playerId,
                 Nickname = player.Nickname,
                 Team = player.Team,
@@ -606,6 +696,9 @@ public sealed class LiveGame
                 TotalQuestions = Questions.Count,
                 SectionTitle = question?.SectionTitle,
                 QuestionText = question?.Question,
+                Extras = Extras,
+                HasYearStep = question is not null && HasYearStep(_currentIndex),
+                IsFinalRound = question is not null && IsFinalRound(_currentIndex),
                 HasAnswered = _phase == LiveGamePhase.Decisive || _phase == LiveGamePhase.DecisiveReveal
                     ? _decisiveAnswers.ContainsKey(playerId)
                     : myAnswer is not null,
@@ -620,7 +713,10 @@ public sealed class LiveGame
                         YourAnswer = myAnswer?.Answer,
                         ArtistCorrect = myAnswer?.ArtistCorrect ?? false,
                         AnswerCorrect = myAnswer?.AnswerCorrect ?? false,
-                        Points = myAnswer?.Points ?? 0
+                        CorrectYear = HasYearStep(_currentIndex) ? question.Year : null,
+                        YourYear = myAnswer?.Year,
+                        Points = myAnswer?.Points.Total ?? 0,
+                        Breakdown = myAnswer?.Points ?? LiveGamePointsBreakdown.Zero
                     }
                     : null,
                 Score = myScore,
@@ -643,16 +739,47 @@ public sealed class LiveGame
     // Internals (callers hold the lock)
     // ──────────────────────────────────────────────
 
-    internal static int CalculatePoints(bool artistCorrect, bool answerCorrect, TimeSpan elapsed)
+    /// <summary>
+    /// 10 per correct part, year points ×3 (9/6/3), a speed bonus for a correct artist or answer
+    /// (+4 in the first third of the window, +2 in the second), and everything doubled in the final round.
+    /// </summary>
+    internal static LiveGamePointsBreakdown CalculatePoints(
+        bool artistCorrect,
+        bool answerCorrect,
+        int yearPoints,
+        TimeSpan elapsed,
+        bool speedBonus,
+        bool finalRound)
     {
-        var points = (artistCorrect ? PointsPerCorrectPart : 0) + (answerCorrect ? PointsPerCorrectPart : 0);
-        if (points == 0)
+        var anyCorrect = artistCorrect || answerCorrect;
+        var speed = 0;
+        if (speedBonus && anyCorrect)
         {
-            return 0;
+            var third = SpeedBonusWindow / 3;
+            speed = elapsed <= third ? FastBonus : elapsed <= third * 2 ? QuickBonus : 0;
         }
 
-        var remaining = Math.Max(0, 1 - (elapsed.TotalSeconds / SpeedBonusWindow.TotalSeconds));
-        return points + (int)Math.Round(MaxSpeedBonus * remaining, MidpointRounding.AwayFromZero);
+        return new LiveGamePointsBreakdown
+        {
+            Artist = artistCorrect ? PointsPerCorrectPart : 0,
+            Answer = answerCorrect ? PointsPerCorrectPart : 0,
+            Year = yearPoints * YearPointsScale,
+            Speed = speed,
+            Multiplier = finalRound ? 2 : 1
+        };
+    }
+
+    private static int? IndexOfFirst(IReadOnlyList<LiveGameQuestion> questions, int sectionIndex)
+    {
+        for (var i = 0; i < questions.Count; i++)
+        {
+            if (questions[i].SectionIndex == sectionIndex)
+            {
+                return i;
+            }
+        }
+
+        return null;
     }
 
     private void GoForwardFrom(int index, DateTimeOffset now)
@@ -712,7 +839,7 @@ public sealed class LiveGame
             {
                 if (scores.ContainsKey(playerId))
                 {
-                    scores[playerId] += answer.Points;
+                    scores[playerId] += answer.Points.Total;
                 }
             }
         }
@@ -752,4 +879,10 @@ public sealed class LiveGamePlayer(Guid id, string key, string nickname, string?
     public int ScoreAdjustment { get; internal set; }
 }
 
-internal sealed record LiveGameAnswer(string Artist, string Answer, bool ArtistCorrect, bool AnswerCorrect, int Points);
+internal sealed record LiveGameAnswer(
+    string Artist,
+    string Answer,
+    bool ArtistCorrect,
+    bool AnswerCorrect,
+    int? Year,
+    LiveGamePointsBreakdown Points);

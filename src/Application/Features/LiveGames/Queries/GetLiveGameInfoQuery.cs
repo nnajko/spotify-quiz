@@ -28,7 +28,8 @@ internal sealed class GetLiveGameInfoQueryHandler(ILiveGameStore store) : IQuery
             QuizTitle = game.QuizTitle,
             AcceptingPlayers = game.Phase != LiveGamePhase.Finished && playerCount < LiveGame.MaxPlayers,
             PlayerCount = playerCount,
-            Teams = game.Teams
+            Teams = game.Teams,
+            Extras = game.Extras
         };
         return Task.FromResult(result);
     }

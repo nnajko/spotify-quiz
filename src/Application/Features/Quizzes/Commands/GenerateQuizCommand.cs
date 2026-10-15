@@ -5,6 +5,7 @@ using Application.Abstractions.Messaging;
 using Application.Common.Interfaces;
 using Application.Common.Models;
 
+using Domain.Common;
 using Domain.Entities;
 using Domain.Enums;
 
@@ -35,6 +36,28 @@ public sealed record GenerateQuizCommand : ICommand<JobInstance>
     /// free users. Always capped by the user's tier.
     /// </summary>
     public QuizLength? Length { get; init; }
+
+    /// <summary>Optional season slug (e.g. "julquiz") that themes the questions and titles.</summary>
+    public string? Theme { get; init; }
+
+    /// <summary>Admin only: extra instructions added to the prompt.</summary>
+    public string? PromptGuidance { get; init; }
+
+    /// <summary>Admin only: season slug whose curated list the finished quiz is appended to.</summary>
+    public string? AddToSeason { get; init; }
+
+    /// <summary>Admin only: publish the quiz as soon as it's generated.</summary>
+    public bool PublishImmediately { get; init; }
+
+    /// <summary>
+    /// Admin only: the quiz gets no owner and shows as made by Quizlas (like other system
+    /// quizzes). Set by the backoffice generate endpoint.
+    /// </summary>
+    public bool SystemOwned { get; init; }
+
+    /// <summary>Whether any of the admin-only options are set.</summary>
+    public bool UsesAdminOptions =>
+        !string.IsNullOrWhiteSpace(PromptGuidance) || !string.IsNullOrWhiteSpace(AddToSeason) || PublishImmediately || SystemOwned;
 
     public const int MaxPlaylists = 3;
 
@@ -78,6 +101,11 @@ internal sealed class GenerateQuizCommandHandler(
 
         // Admins bypass rate limiting and credit checks
         var isAdmin = currentUser.IsAdmin;
+
+        if (command.UsesAdminOptions && !isAdmin)
+        {
+            return Result.Failure<JobInstance>(UserErrors.NotAuthorized);
+        }
 
         if (!isAdmin)
         {
@@ -216,18 +244,22 @@ internal sealed class GenerateQuizCommandHandler(
                 .ConfigureAwait(false);
 
             var needsVerification = songs.Any(s => !s.IsOriginalReleaseVerified);
+            var extras = BuildExtras(command, userId);
+            // System quizzes have no owner; the generation status still belongs to the admin so
+            // their progress shows up in the UI.
+            Guid? quizOwnerId = command.SystemOwned ? null : userId;
 
             if (needsVerification)
             {
                 var songIds = songs.Select(s => s.Id).ToArray();
                 jobKey = await jobTrigger
-                    .TriggerUpdateSongsAndGenerateQuizJob(quizId, songIds, userId, rounds, command.Style, sourcePlaylistIds)
+                    .TriggerUpdateSongsAndGenerateQuizJob(quizId, songIds, quizOwnerId, rounds, command.Style, sourcePlaylistIds, extras)
                     .ConfigureAwait(false);
             }
             else
             {
                 jobKey = await jobTrigger
-                    .TriggerGenerateQuizJob(quizId, songs, userId, rounds, command.Style, sourcePlaylistIds)
+                    .TriggerGenerateQuizJob(quizId, songs, quizOwnerId, rounds, command.Style, sourcePlaylistIds, extras)
                     .ConfigureAwait(false);
             }
         }
@@ -245,7 +277,29 @@ internal sealed class GenerateQuizCommandHandler(
 
         return new JobInstance
         {
-            Identifier = jobKey
+            Identifier = jobKey,
+            QuizId = quizId
+        };
+    }
+
+    private static QuizGenerationExtras? BuildExtras(GenerateQuizCommand command, Guid userId)
+    {
+        var theme = SeasonCatalog.Find(command.Theme)?.Slug;
+        var guidance = string.IsNullOrWhiteSpace(command.PromptGuidance) ? null : command.PromptGuidance.Trim();
+        var season = SeasonCatalog.Find(command.AddToSeason)?.Slug;
+
+        if (theme is null && guidance is null && season is null && !command.PublishImmediately)
+        {
+            return null;
+        }
+
+        return new QuizGenerationExtras
+        {
+            Theme = theme,
+            PromptGuidance = guidance,
+            AddToSeason = season,
+            PublishImmediately = command.PublishImmediately,
+            ReviewerId = command.PublishImmediately ? userId : null
         };
     }
 

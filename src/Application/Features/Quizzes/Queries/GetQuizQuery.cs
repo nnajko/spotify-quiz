@@ -2,6 +2,7 @@ using Application.Abstractions.Messaging;
 using Application.Common.Constants;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
+using Application.Common.Scoring;
 
 using Domain.Enums;
 
@@ -116,6 +117,8 @@ internal sealed class GetQuizQueryHandler(
             PublicationStatus = quiz.PublicationStatus.ToString(),
             Style = quiz.Style.ToString(),
             CanReplaceSongs = quiz.SourcePlaylistIds != null,
+            Theme = quiz.Theme,
+            GenerationGuidance = currentUser.IsAdmin ? quiz.GenerationGuidance : null,
             RejectionReason = quiz.RejectionReason,
             ModerationFeedback = quiz.ModerationFeedback,
             OwnerId = quiz.OwnerId,
@@ -161,6 +164,7 @@ internal sealed class GetQuizQueryHandler(
                                     Artist = song.Artist,
                                     Album = song.Album,
                                     Year = song.Year,
+                                    YearVerified = YearGuessScoring.EligibleYear(song.Year, song.IsOriginalReleaseVerified, DateTime.UtcNow.Year) is not null,
                                     PreviewUrl = song.PreviewUrl
                                 }
                                 : null
@@ -168,10 +172,11 @@ internal sealed class GetQuizQueryHandler(
                 }).ToList()
         };
 
-        // Cache only approved (public) quizzes
+        // Cache only approved (public) quizzes. The cached copy is shared with everyone, so it
+        // never carries the admin-only generation guidance.
         if (quiz.PublicationStatus == PublicationStatus.Approved)
         {
-            cacheService.SetValue(cacheKey, quizDto, PublicQuizCacheDuration);
+            cacheService.SetValue(cacheKey, quizDto with { GenerationGuidance = null }, PublicQuizCacheDuration);
         }
 
         return quizDto;

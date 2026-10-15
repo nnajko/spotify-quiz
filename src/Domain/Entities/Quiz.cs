@@ -132,6 +132,18 @@ public class Quiz : BaseAuditableEntity
     /// <summary>Max length of <see cref="SourcePlaylistIds"/> (three 22-character ids plus separators).</summary>
     public const int SourcePlaylistIdsMaxLength = 100;
 
+    /// <summary>Season slug the quiz was generated for (see <see cref="Common.SeasonCatalog"/>), if any.</summary>
+    public string? Theme { get; init; }
+
+    /// <summary>
+    /// Extra prompt instructions an admin gave when generating the quiz from the backoffice. Kept
+    /// so it's visible which prompt produced which quiz.
+    /// </summary>
+    public string? GenerationGuidance { get; init; }
+
+    /// <summary>Max length of <see cref="GenerationGuidance"/>.</summary>
+    public const int GenerationGuidanceMaxLength = 1000;
+
     /// <summary>
     /// Whether this quiz is publicly visible (derived from PublicationStatus).
     /// </summary>
