@@ -68,13 +68,15 @@
     <!-- Add more analyzers here if needed -->
   </ItemGroup>
 
-  <!-- 
-    Custom target: Clean additional artifacts 
-    Runs when 'dotnet clean' is executed
+  <!--
+    Custom target: Clean additional artifacts
+    Runs when 'dotnet clean' is executed, and as part of a rebuild (restore, Clean, Build). Only the
+    per-configuration folders are removed: deleting all of obj/ would also delete the NuGet restore
+    output (project.assets.json) and make a rebuild fail with NETSDK1004.
   -->
   <Target Name="CleanAdditionalArtifacts" AfterTargets="Clean">
-    <RemoveDir Directories="$(BaseOutputPath)" Condition="Exists('$(BaseOutputPath)')" />
-    <RemoveDir Directories="$(BaseIntermediateOutputPath)" Condition="Exists('$(BaseIntermediateOutputPath)')" />
+    <RemoveDir Directories="$(BaseOutputPath)$(Configuration)" Condition="Exists('$(BaseOutputPath)$(Configuration)')" />
+    <RemoveDir Directories="$(BaseIntermediateOutputPath)$(Configuration)" Condition="Exists('$(BaseIntermediateOutputPath)$(Configuration)')" />
   </Target>
 
   <!--
