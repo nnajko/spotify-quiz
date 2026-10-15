@@ -15,7 +15,8 @@ public sealed record DeleteUserCommand : ICommand
 
 internal sealed class DeleteUserCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<DeleteUserCommand>
 {
     public async Task<Result> Handle(DeleteUserCommand command, CancellationToken cancellationToken = default)
@@ -45,6 +46,8 @@ internal sealed class DeleteUserCommandHandler(
         context.Users.Remove(user);
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        cacheInvalidation.InvalidateProfiles();
+        cacheInvalidation.InvalidateProfiles();
 
         return Result.Success();
     }

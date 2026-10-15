@@ -24,7 +24,9 @@ internal static class DailyChallengeStore
         IApplicationDbContext context,
         DateOnly date,
         CancellationToken cancellationToken) =>
+        // Read-only for callers (they only add result rows that reference the challenge id).
         context.DailyChallenges
+            .AsNoTracking()
             .Include(c => c.Songs)
             .ThenInclude(s => s.Song)
             .FirstOrDefaultAsync(c => c.Date == date, cancellationToken);

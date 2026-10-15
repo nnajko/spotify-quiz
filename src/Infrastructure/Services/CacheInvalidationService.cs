@@ -28,8 +28,11 @@ public sealed class CacheInvalidationService : ICacheInvalidationService
         // Remove the specific quiz cache
         _cache.Remove(CacheKeys.Quiz(quizId));
 
-        // Also invalidate public quiz listings since they may contain this quiz
+        // Also invalidate listings that may contain this quiz: public lists, season lists and
+        // creator profiles (approve/unpublish/edit/delete all change what they show).
         InvalidatePublicQuizzes();
+        InvalidateSeasons();
+        InvalidateProfiles();
     }
 
     /// <inheritdoc />
@@ -37,6 +40,8 @@ public sealed class CacheInvalidationService : ICacheInvalidationService
     {
         _cache.RemoveByPrefix(CacheKeys.QuizPrefix);
         InvalidatePublicQuizzes();
+        InvalidateSeasons();
+        InvalidateProfiles();
     }
 
     /// <inheritdoc />
@@ -44,4 +49,23 @@ public sealed class CacheInvalidationService : ICacheInvalidationService
     {
         _cache.RemoveByPrefix(CacheKeys.UserQuizzesPrefix(userId));
     }
+
+    /// <inheritdoc />
+    public void InvalidateQuizEngagement(Guid quizId)
+    {
+        _cache.Remove(CacheKeys.Quiz(quizId));
+        _cache.RemoveByPrefix(CacheKeys.PublicQuizzesTopRatedPrefix);
+    }
+
+    /// <inheritdoc />
+    public void InvalidateSeasons() => _cache.RemoveByPrefix(CacheKeys.SeasonQuizzesPrefix);
+
+    /// <inheritdoc />
+    public void InvalidateProfiles() => _cache.RemoveByPrefix(CacheKeys.PublicProfilePrefix);
+
+    /// <inheritdoc />
+    public void InvalidateBanner() => _cache.Remove(CacheKeys.ActiveBanner);
+
+    /// <inheritdoc />
+    public void InvalidateDailyChallenges() => _cache.RemoveByPrefix(CacheKeys.DailyChallengePrefix);
 }

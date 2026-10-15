@@ -79,6 +79,7 @@ public static class InfrastructureServiceRegistration
         builder.Services.AddScoped<IJobTrigger, JobTrigger>();
         builder.Services.AddScoped<IJobStatusService, JobStatusService>();
         builder.Services.AddSingleton<IBackfillStatusService, BackfillStatusService>();
+        builder.Services.AddSingleton<ISongYearRecheckStatusService, SongYearRecheckStatusService>();
         builder.Services.AddSingleton<IQuizSettings, QuizSettings>();
         builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
         builder.Services.AddScoped<IAiService, GeminiService>();

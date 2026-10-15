@@ -1051,6 +1051,8 @@ namespace Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ExpiresOnUtc");
+
                     b.HasIndex("Token")
                         .IsUnique();
 
@@ -1160,6 +1162,11 @@ namespace Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<bool>("IsYearReliable")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Isrc")
                         .HasMaxLength(15)
                         .HasColumnType("character varying(15)");
@@ -1182,10 +1189,15 @@ namespace Infrastructure.Migrations
                     b.Property<int>("Year")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("YearCheckedOnUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Identifier")
                         .IsUnique();
+
+                    b.HasIndex("YearCheckedOnUtc");
 
                     b.ToTable("Songs");
                 });

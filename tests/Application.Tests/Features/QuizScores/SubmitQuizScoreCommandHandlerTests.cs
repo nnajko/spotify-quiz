@@ -85,7 +85,7 @@ public sealed class SubmitQuizScoreCommandHandlerTests : IDisposable
     [Fact]
     public async Task Handle_DoublesTheFinalRoundAndScoresYearsSeparately()
     {
-        var verified = new Song { Identifier = "v1", Artist = "Robyn", Title = "Dancing On My Own", Year = 2010, IsOriginalReleaseVerified = true };
+        var verified = new Song { Identifier = "v1", Artist = "Robyn", Title = "Dancing On My Own", Year = 2010, IsOriginalReleaseVerified = true, IsYearReliable = true };
         var unverified = new Song { Identifier = "u1", Artist = "Kent", Title = "Musik non stop", Year = 2002 };
         var round1 = new Question { SongId = unverified.Id, SongQuestion = "Q1", SongAnswer = "a1" };
         var final = new Question { SongId = verified.Id, SongQuestion = "Q2", SongAnswer = "a2" };

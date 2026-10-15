@@ -26,20 +26,31 @@ internal sealed class GetQuizRatingQueryHandler(
 
     public async Task<Result<QuizRatingDto>> Handle(GetQuizRatingQuery query, CancellationToken cancellationToken = default)
     {
-        var ratings = await context.QuizRatings
-            .Where(r => r.QuizId == query.QuizId)
-            .Select(r => new { r.UserId, r.Stars })
-            .ToListAsync(cancellationToken)
+        // The aggregate is denormalized on the quiz (kept up to date by the rate/unrate commands),
+        // so only the caller's own rating needs a lookup.
+        var aggregate = await context.Quizzes
+            .AsNoTracking()
+            .Where(q => q.Id == query.QuizId)
+            .Select(q => new { q.RatingCount, q.RatingAverage })
+            .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        var myStars = currentUser.UserId is { } uid
-            ? ratings.FirstOrDefault(r => r.UserId == uid)?.Stars
-            : null;
+        int? myStars = null;
+        if (currentUser.UserId is { } uid)
+        {
+            myStars = await context.QuizRatings
+                .AsNoTracking()
+                .Where(r => r.QuizId == query.QuizId && r.UserId == uid)
+                .Select(r => (int?)r.Stars)
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
 
+        var count = aggregate?.RatingCount ?? 0;
         return new QuizRatingDto
         {
-            Average = ratings.Count >= MinRatingsForAverage ? ratings.Average(r => r.Stars) : null,
-            Count = ratings.Count,
+            Average = count >= MinRatingsForAverage ? aggregate!.RatingAverage : null,
+            Count = count,
             MyStars = myStars
         };
     }

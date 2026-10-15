@@ -21,7 +21,8 @@ public sealed record CreateBannerCommand : ICommand<BannerDto>
 
 internal sealed class CreateBannerCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<CreateBannerCommand, BannerDto>
 {
     public async Task<Result<BannerDto>> Handle(CreateBannerCommand command, CancellationToken cancellationToken = default)
@@ -60,6 +61,7 @@ internal sealed class CreateBannerCommandHandler(
 
         context.Banners.Add(banner);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        cacheInvalidation.InvalidateBanner();
 
         return new BannerDto
         {

@@ -62,8 +62,7 @@ internal sealed class FavoriteQuizCommandHandler(
             });
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-            cacheInvalidation.InvalidateQuiz(command.QuizId);
-            cacheInvalidation.InvalidatePublicQuizzes();
+            cacheInvalidation.InvalidateQuizEngagement(command.QuizId);
         }
 
         var count = await context.QuizFavorites

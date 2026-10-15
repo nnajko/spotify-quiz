@@ -41,11 +41,11 @@ internal static partial class LoggingDecorator
             return result;
         }
 
-        [LoggerMessage(LogLevel.Information, "Processing command {command}")]
+        [LoggerMessage(LogLevel.Debug, "Processing command {command}")]
         static partial void LogProcessingCommandCommand(ILogger<ICommandHandler<TCommand, TResponse>> logger,
             string command);
 
-        [LoggerMessage(LogLevel.Information, "Completed command {command}")]
+        [LoggerMessage(LogLevel.Debug, "Completed command {command}")]
         static partial void LogCompletedCommandCommand(ILogger<ICommandHandler<TCommand, TResponse>> logger,
             string command);
 
@@ -83,10 +83,10 @@ internal static partial class LoggingDecorator
             return result;
         }
 
-        [LoggerMessage(LogLevel.Information, "Processing command {command}")]
+        [LoggerMessage(LogLevel.Debug, "Processing command {command}")]
         static partial void LogProcessingCommandCommand(ILogger<ICommandHandler<TCommand>> logger, string command);
 
-        [LoggerMessage(LogLevel.Information, "Completed command {command}")]
+        [LoggerMessage(LogLevel.Debug, "Completed command {command}")]
         static partial void LogCompletedCommandCommand(ILogger<ICommandHandler<TCommand>> logger, string command);
 
         [LoggerMessage(LogLevel.Error, "Completed command {command} with error")]
@@ -123,10 +123,10 @@ internal static partial class LoggingDecorator
             return result;
         }
 
-        [LoggerMessage(LogLevel.Information, "Processing query {query}")]
+        [LoggerMessage(LogLevel.Debug, "Processing query {query}")]
         static partial void LogProcessingQueryQuery(ILogger<IQueryHandler<TQuery, TResponse>> logger, string query);
 
-        [LoggerMessage(LogLevel.Information, "Completed query {query}")]
+        [LoggerMessage(LogLevel.Debug, "Completed query {query}")]
         static partial void LogCompletedQueryQuery(ILogger<IQueryHandler<TQuery, TResponse>> logger, string query);
 
         [LoggerMessage(LogLevel.Error, "Completed query {query} with error")]

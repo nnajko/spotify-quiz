@@ -244,7 +244,7 @@ All under `/api/admin`, Admin role required.
 | Seasons | `seasons` (counts per season), `seasons/{slug}/quizzes` (GET list, PUT ordered `quizIds`; new entries must be published) |
 | Moderation | `moderation/overview`, `moderation/reviews/latest`, `moderation/quizzes/{quizId}/review`, `moderation/check-text`, `moderation/terms` |
 | Reports | `reports` (paged; `status`, `reason`, `search`), `reports/open-count`, `reports/{id}/resolve`, `reports/{id}/dismiss` |
-| Content | `banners`, `daily`, `songs/backfill-previews` |
+| Content | `banners`, `daily`, `songs/backfill-previews`, `songs/recheck-years` (re-checks original years for "Gissa året") |
 | Contact | `contact-messages` (paged; `status` = all/unread/read, `search`), `contact-messages/unread-count`, `contact-messages/{id}/read`, delete |
 | Re-engagement | `reengagement/preview`, `reengagement/queue`, `reengagement/status`, `reengagement/test-email` |
 
@@ -257,7 +257,7 @@ The hub at **`/hubs/game`** powers live games and the host's phone remote. Game 
 
 - **Host**: `HostConnect(code, hostKey)`, then `Start`, `Next`, `Previous`, `Reveal`, `ShowScoreboard`, `Finish`, `AdjustPlayerScore`, `AdjustTeamScore`, `Kick`. Receives `HostState`.
 - **Players**: `Join(code, nickname, team)`, `Rejoin`, `SubmitAnswerWithYear(artist, answer, year)` (`SubmitAnswer(artist, answer)` is kept for older clients), `SubmitDecisiveAnswer`. Receive `PlayerState` and `Kicked`. Correct answers (and the song year) are never sent before the reveal; scoring happens on the server (up to 50 players, 2–8 teams).
-- **Extras** (`POST /api/live-games` takes `guessYear`, `speedBonus`, `doubleFinal`, each default true): 10 points per correct artist/answer, year guesses 9/6/3 for exact/±2/±5 years (only songs whose original year is checked, `Song.IsOriginalReleaseVerified`), a speed bonus of +4/+2 for a correct part in the first/second third of 30 seconds, and everything ×2 in the last round when there are two or more. Views carry a per-part `breakdown`.
+- **Extras** (`POST /api/live-games` takes `guessYear`, `speedBonus`, `doubleFinal`, each default true): 10 points per correct artist/answer, year guesses 9/6/3 for exact/±2/±5 years (only songs whose year is reliable, `Song.IsYearReliable`: the AI was highly confident and its year isn't later than Spotify's; older songs get this via System → Verktyg → "Kontrollera låtår"), a speed bonus of +4/+2 for a correct part in the first/second third of 30 seconds, and everything ×2 in the last round when there are two or more. Views carry a per-part `breakdown`.
 - **Phone remote**: the screen calls `ScreenOpenRemote()` to get a single-use, 5-minute pairing token; the phone calls `RemotePair(token)` and then `RemoteCommand(next|previous|reveal|togglePlay|scoreboard|start)`. The screen relays a `RemoteStatus` back.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

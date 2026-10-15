@@ -1,4 +1,5 @@
 using Application.Abstractions.Messaging;
+using Application.Common.Constants;
 using Application.Common.Interfaces;
 using Application.Features.DailyChallenges;
 
@@ -95,9 +96,13 @@ public sealed record GetAdminStatsQuery : IQuery<AdminStatsDto>
 
 internal sealed class GetAdminStatsQueryHandler(
     IApplicationDbContext context,
-    TimeProvider timeProvider
+    TimeProvider timeProvider,
+    ICacheService cacheService
 ) : IQueryHandler<GetAdminStatsQuery, AdminStatsDto>
 {
+    // The dashboard runs about 18 queries; a short cache keeps reloads and tab switches cheap.
+    // The sidebar badges come from their own uncached endpoint, so to-do counts stay live there.
+    private static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(60);
     private const int RecentCount = 5;
     private const string SekCurrency = "sek";
 
@@ -107,6 +112,12 @@ internal sealed class GetAdminStatsQueryHandler(
         {
             return Result.Failure<AdminStatsDto>(new ApplicationError(
                 "AdminStats.InvalidDays", "Days must be 7, 30 or 90."));
+        }
+
+        var cacheKey = CacheKeys.AdminStats(query.Days);
+        if (cacheService.GetValue<AdminStatsDto>(cacheKey) is { } cached)
+        {
+            return cached;
         }
 
         var now = timeProvider.GetUtcNow();
@@ -227,7 +238,7 @@ internal sealed class GetAdminStatsQueryHandler(
             })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
-        return new AdminStatsDto
+        var stats = new AdminStatsDto
         {
             Totals = totals,
             Period = period,
@@ -235,6 +246,9 @@ internal sealed class GetAdminStatsQueryHandler(
             RecentUsers = recentUsers,
             RecentQuizzes = recentQuizzes
         };
+
+        cacheService.SetValue(cacheKey, stats, CacheDuration);
+        return stats;
     }
 
     private static Dictionary<DateOnly, int> CountByDate(IEnumerable<DateTimeOffset> instants) =>

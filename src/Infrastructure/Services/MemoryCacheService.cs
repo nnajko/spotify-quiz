@@ -7,19 +7,20 @@ using Microsoft.Extensions.Caching.Memory;
 namespace Infrastructure.Services;
 
 /// <summary>
-/// Implementation of ICacheService using IMemoryCache.
+/// Implementation of ICacheService on its own bounded MemoryCache (not the shared IMemoryCache, so a
+/// size limit here can't break framework code that sets entries without a size).
 /// Tracks cache keys to support prefix-based invalidation.
 /// </summary>
-public sealed class MemoryCacheService : ICacheService
+public sealed class MemoryCacheService : ICacheService, IDisposable
 {
-    private readonly IMemoryCache _cache;
+    /// <summary>Max number of entries; each entry counts as 1. Least recently used entries go first.</summary>
+    internal const long EntryLimit = 20_000;
+
+    private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = EntryLimit, CompactionPercentage = 0.2 });
     private readonly ConcurrentDictionary<string, byte> _keys = new();
     private static readonly TimeSpan DefaultExpiration = TimeSpan.FromMinutes(10);
 
-    public MemoryCacheService(IMemoryCache cache)
-    {
-        _cache = cache;
-    }
+    public void Dispose() => _cache.Dispose();
 
     /// <inheritdoc />
     public T? GetValue<T>(string key)
@@ -32,7 +33,8 @@ public sealed class MemoryCacheService : ICacheService
     {
         var options = new MemoryCacheEntryOptions
         {
-            AbsoluteExpirationRelativeToNow = expiration ?? DefaultExpiration
+            AbsoluteExpirationRelativeToNow = expiration ?? DefaultExpiration,
+            Size = 1
         };
 
         // Register a callback to remove the key from tracking when it expires. Skip Replaced: the

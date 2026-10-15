@@ -164,7 +164,7 @@ internal sealed class GetQuizQueryHandler(
                                     Artist = song.Artist,
                                     Album = song.Album,
                                     Year = song.Year,
-                                    YearVerified = YearGuessScoring.EligibleYear(song.Year, song.IsOriginalReleaseVerified, DateTime.UtcNow.Year) is not null,
+                                    YearVerified = YearGuessScoring.EligibleYear(song.Year, song.IsYearReliable, DateTime.UtcNow.Year) is not null,
                                     PreviewUrl = song.PreviewUrl
                                 }
                                 : null

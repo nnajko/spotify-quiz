@@ -19,7 +19,8 @@ public sealed record ActivateBannerCommand : ICommand<BannerDto?>
 
 internal sealed class ActivateBannerCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<ActivateBannerCommand, BannerDto?>
 {
     public async Task<Result<BannerDto?>> Handle(ActivateBannerCommand command, CancellationToken cancellationToken = default)
@@ -42,6 +43,7 @@ internal sealed class ActivateBannerCommandHandler(
         if (command.Id is null)
         {
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            cacheInvalidation.InvalidateBanner();
             return Result.Success<BannerDto?>(null);
         }
 
@@ -56,6 +58,7 @@ internal sealed class ActivateBannerCommandHandler(
 
         target.IsActive = true;
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        cacheInvalidation.InvalidateBanner();
 
         return Result.Success<BannerDto?>(new BannerDto
         {

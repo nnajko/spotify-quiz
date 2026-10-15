@@ -1,3 +1,4 @@
+using Application.Common.Interfaces;
 using Application.Features.AdminStats.Queries;
 using Application.Tests.Features.DailyChallenges;
 
@@ -7,6 +8,8 @@ using Domain.Entities;
 using Domain.Enums;
 
 using FluentAssertions;
+
+using NSubstitute;
 
 using Xunit;
 
@@ -46,7 +49,7 @@ public sealed class AdminStatsTests : IDisposable
     };
 
     private Task<SharedKernel.Result<AdminStatsDto>> Stats(int days) =>
-        new GetAdminStatsQueryHandler(_context, _time).Handle(new GetAdminStatsQuery { Days = days });
+        new GetAdminStatsQueryHandler(_context, _time, Substitute.For<ICacheService>()).Handle(new GetAdminStatsQuery { Days = days });
 
     [Fact]
     public async Task Rejects_unsupported_period()

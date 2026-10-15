@@ -1,4 +1,5 @@
 using Application.Abstractions.Messaging;
+using Application.Common.Constants;
 using Application.Common.Interfaces;
 using Application.Features.Quizzes.Queries;
 
@@ -15,9 +16,12 @@ namespace Application.Features.Seasons.Queries;
 /// <summary>Published quizzes curated for a season page, in the admin's order.</summary>
 public sealed record GetSeasonQuizzesQuery(string Slug) : IQuery<IReadOnlyList<PublicQuizSummaryDto>>;
 
-internal sealed class GetSeasonQuizzesQueryHandler(IApplicationDbContext context)
+internal sealed class GetSeasonQuizzesQueryHandler(IApplicationDbContext context, ICacheService cacheService)
     : IQueryHandler<GetSeasonQuizzesQuery, IReadOnlyList<PublicQuizSummaryDto>>
 {
+    // Invalidated when the list is saved and when a quiz is approved, unpublished, edited or deleted.
+    private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
+
     public async Task<Result<IReadOnlyList<PublicQuizSummaryDto>>> Handle(
         GetSeasonQuizzesQuery query,
         CancellationToken cancellationToken = default)
@@ -26,6 +30,13 @@ internal sealed class GetSeasonQuizzesQueryHandler(IApplicationDbContext context
         if (season is null)
         {
             return Result.Failure<IReadOnlyList<PublicQuizSummaryDto>>(SeasonErrors.NotFound);
+        }
+
+        var cacheKey = CacheKeys.SeasonQuizzes(season.Slug);
+        var cached = cacheService.GetValue<List<PublicQuizSummaryDto>>(cacheKey);
+        if (cached is not null)
+        {
+            return cached;
         }
 
         var quizzes = await context.SeasonQuizzes
@@ -38,6 +49,7 @@ internal sealed class GetSeasonQuizzesQueryHandler(IApplicationDbContext context
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        cacheService.SetValue(cacheKey, quizzes, CacheDuration);
         return quizzes;
     }
 }

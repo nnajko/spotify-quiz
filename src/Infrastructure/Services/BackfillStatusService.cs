@@ -3,7 +3,7 @@ using Application.Common.DTOs;
 
 namespace Infrastructure.Services;
 
-internal sealed class BackfillStatusService : IBackfillStatusService
+internal class BackfillStatusService : IBackfillStatusService
 {
     // Single mutex protects all state mutations. Status reads are cheap because we always
     // produce a fresh immutable DTO under the lock.

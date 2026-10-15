@@ -28,8 +28,32 @@ public static class CacheKeys
     /// <param name="pageSize">The page size.</param>
     /// <param name="searchTerm">Optional search term.</param>
     /// <returns>The cache key.</returns>
-    public static string PublicQuizzes(int page, int pageSize, string? searchTerm)
-        => $"{PublicQuizzesPrefix}{page}_{pageSize}_{searchTerm ?? "all"}";
+    public static string PublicQuizzes(int page, int pageSize, string? searchTerm, string sort = "Latest")
+        => $"{PublicQuizzesPrefix}{sort}_{page}_{pageSize}_{searchTerm ?? "all"}";
+
+    /// <summary>Prefix of the top-rated public listings, which change when a rating changes.</summary>
+    public const string PublicQuizzesTopRatedPrefix = PublicQuizzesPrefix + "TopRated_";
+
+    /// <summary>Active site banner.</summary>
+    public const string ActiveBanner = "active_banner";
+
+    /// <summary>Prefix for season quiz lists.</summary>
+    public const string SeasonQuizzesPrefix = "season_quizzes_";
+
+    public static string SeasonQuizzes(string slug) => $"{SeasonQuizzesPrefix}{slug}";
+
+    /// <summary>Prefix for public profile pages.</summary>
+    public const string PublicProfilePrefix = "public_profile_";
+
+    public static string PublicProfile(string username) => $"{PublicProfilePrefix}{username}";
+
+    /// <summary>Prefix for daily challenges, keyed by date.</summary>
+    public const string DailyChallengePrefix = "daily_challenge_";
+
+    public static string DailyChallenge(DateOnly date) => $"{DailyChallengePrefix}{date:yyyy-MM-dd}";
+
+    /// <summary>Admin dashboard stats, keyed by period length.</summary>
+    public static string AdminStats(int days) => $"admin_stats_{days}";
 
     /// <summary>
     /// Generates a cache key for an individual quiz.

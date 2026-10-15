@@ -93,7 +93,7 @@ internal sealed class SubmitQuizScoreCommandHandler(
         var songs = await context.Songs
             .AsNoTracking()
             .Where(song => songIds.Contains(song.Id))
-            .Select(song => new { song.Id, song.Artist, song.Year, song.IsOriginalReleaseVerified })
+            .Select(song => new { song.Id, song.Artist, song.Year, song.IsYearReliable })
             .ToDictionaryAsync(song => song.Id, cancellationToken)
             .ConfigureAwait(false);
 
@@ -145,7 +145,7 @@ internal sealed class SubmitQuizScoreCommandHandler(
 
             var year = row.Song is null
                 ? null
-                : YearGuessScoring.EligibleYear(row.Song.Year, row.Song.IsOriginalReleaseVerified, now.Year);
+                : YearGuessScoring.EligibleYear(row.Song.Year, row.Song.IsYearReliable, now.Year);
             if (year is not null)
             {
                 maxYearPoints += YearGuessScoring.ExactPoints * multiplier;

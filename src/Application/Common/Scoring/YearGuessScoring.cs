@@ -1,9 +1,9 @@
 namespace Application.Common.Scoring;
 
 /// <summary>
-/// Rules for the "Gissa året" step. A song only gets a year step when its original release year
-/// has been checked (see <c>UpdateSongsJob</c>): Spotify's album year is often a remaster or a
-/// compilation, which would make the "correct" answer wrong.
+/// Rules for the "Gissa året" step. A song only gets a year step when its year is reliable (see
+/// <c>SongYearVerification</c>): Spotify's album year is often a remaster or a compilation, which
+/// would make the "correct" answer wrong.
 /// </summary>
 public static class YearGuessScoring
 {
@@ -19,8 +19,8 @@ public static class YearGuessScoring
     public const int NearRange = 5;
 
     /// <summary>The year to ask about, or null when the song shouldn't get a year step.</summary>
-    public static int? EligibleYear(int year, bool originalReleaseVerified, int currentYear) =>
-        originalReleaseVerified && year >= MinYear && year <= currentYear ? year : null;
+    public static int? EligibleYear(int year, bool yearReliable, int currentYear) =>
+        yearReliable && year >= MinYear && year <= currentYear ? year : null;
 
     /// <summary>3 for the exact year, 2 within ±2 years, 1 within ±5 years, otherwise 0.</summary>
     public static int Points(int? guess, int? correctYear)

@@ -120,4 +120,30 @@ public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
 
         await scheduler.ScheduleJob(trigger).ConfigureAwait(false);
     }
+
+    public async Task TriggerRecheckSongYearsJob()
+    {
+        var scheduler = await schedulerFactory.GetScheduler().ConfigureAwait(false);
+
+        var jobKey = new JobKey(RecheckSongYearsJob.Name);
+
+        if (!await scheduler.CheckExists(jobKey).ConfigureAwait(false))
+        {
+            var jobDetail = JobBuilder.Create<RecheckSongYearsJob>()
+                .WithIdentity(jobKey)
+                .StoreDurably()
+                .Build();
+
+            await scheduler.AddJob(jobDetail, true).ConfigureAwait(false);
+        }
+
+        var trigger = TriggerBuilder
+            .Create()
+            .ForJob(jobKey)
+            .WithIdentity($"trigger-recheck-years-{Guid.NewGuid()}")
+            .StartNow()
+            .Build();
+
+        await scheduler.ScheduleJob(trigger).ConfigureAwait(false);
+    }
 }

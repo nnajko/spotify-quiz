@@ -30,4 +30,22 @@ public interface ICacheInvalidationService
     /// </summary>
     /// <param name="userId">The ID of the user whose quizzes should be invalidated.</param>
     void InvalidateUserQuizzes(Guid userId);
+
+    /// <summary>
+    /// A rating or favorite changed: drops the quiz itself and the top-rated listings, whose order
+    /// depends on ratings. Other listings show counts that may lag until their short TTL expires.
+    /// </summary>
+    void InvalidateQuizEngagement(Guid quizId);
+
+    /// <summary>Drops every cached season quiz list.</summary>
+    void InvalidateSeasons();
+
+    /// <summary>Drops every cached public profile.</summary>
+    void InvalidateProfiles();
+
+    /// <summary>Drops the cached active site banner.</summary>
+    void InvalidateBanner();
+
+    /// <summary>Drops cached daily challenges.</summary>
+    void InvalidateDailyChallenges();
 }

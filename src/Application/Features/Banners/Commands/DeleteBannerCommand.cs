@@ -15,7 +15,8 @@ public sealed record DeleteBannerCommand : ICommand
 
 internal sealed class DeleteBannerCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<DeleteBannerCommand>
 {
     public async Task<Result> Handle(DeleteBannerCommand command, CancellationToken cancellationToken = default)
@@ -36,6 +37,7 @@ internal sealed class DeleteBannerCommandHandler(
 
         context.Banners.Remove(banner);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        cacheInvalidation.InvalidateBanner();
 
         return Result.Success();
     }

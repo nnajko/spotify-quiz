@@ -57,7 +57,7 @@ public sealed class SeasonTests : IDisposable
 
     private Task<SharedKernel.Result<IReadOnlyList<Application.Features.Seasons.AdminSeasonQuizDto>>> Set(
         string slug, ICurrentUser user, params Guid[] ids) =>
-        new SetSeasonQuizzesCommandHandler(_context, user, _time).Handle(new SetSeasonQuizzesCommand { Slug = slug, QuizIds = ids });
+        new SetSeasonQuizzesCommandHandler(_context, user, _time, Substitute.For<ICacheInvalidationService>()).Handle(new SetSeasonQuizzesCommand { Slug = slug, QuizIds = ids });
 
     [Fact]
     public async Task Public_list_shows_only_published_quizzes_in_order()
@@ -71,7 +71,7 @@ public sealed class SeasonTests : IDisposable
         AddToSeason("midsommarquiz", AddQuiz("Annan säsong", PublicationStatus.Approved), 0);
         await _context.SaveChangesAsync();
 
-        var result = await new GetSeasonQuizzesQueryHandler(_context).Handle(new GetSeasonQuizzesQuery("julquiz"));
+        var result = await new GetSeasonQuizzesQueryHandler(_context, Substitute.For<ICacheService>()).Handle(new GetSeasonQuizzesQuery("julquiz"));
 
         result.IsSuccess.Should().BeTrue();
         result.Value.Select(q => q.Title).Should().Equal("Första", "Andra");
@@ -81,7 +81,7 @@ public sealed class SeasonTests : IDisposable
     [Fact]
     public async Task Public_list_rejects_unknown_season()
     {
-        var result = await new GetSeasonQuizzesQueryHandler(_context).Handle(new GetSeasonQuizzesQuery("paskquiz"));
+        var result = await new GetSeasonQuizzesQueryHandler(_context, Substitute.For<ICacheService>()).Handle(new GetSeasonQuizzesQuery("paskquiz"));
 
         result.IsFailure.Should().BeTrue();
         result.ApplicationError.Code.Should().Be("Season.NotFound");

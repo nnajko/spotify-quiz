@@ -1,6 +1,7 @@
 using Application.Abstractions.Interfaces;
 using Application.Common.Interfaces;
 using Application.Common.Models;
+using Application.Features.Songs.YearVerification;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -65,28 +66,15 @@ internal sealed partial class UpdateSongsJob(
 
                 if (batchResult.IsSuccess)
                 {
-                    // Build a lookup by song ID. The ids come from the AI response, so skip any that
-                    // aren't valid GUIDs and keep the first entry for duplicates.
-                    var resultLookup = new Dictionary<Guid, BatchSongInformationItem>();
-                    foreach (var r in batchResult.Value)
-                    {
-                        if (Guid.TryParse(r.Id, out var id))
-                        {
-                            resultLookup.TryAdd(id, r);
-                        }
-                    }
+                    var resultLookup = SongYearVerification.ToLookup(batchResult.Value);
+                    var now = DateTime.UtcNow;
 
                     foreach (var song in unverifiedSongs)
                     {
-                        if (resultLookup.TryGetValue(song.Id, out var info) &&
-                            info.ReleaseDate >= 1900 &&
-                            info.ReleaseDate <= DateTime.UtcNow.Year)
+                        resultLookup.TryGetValue(song.Id, out var info);
+                        if (info is not null)
                         {
                             LogSongOriginalRelease(logger, song.Artist, song.Title, info.Album, info.ReleaseDate, info.Confidence);
-
-                            // Use Gemini's original release data
-                            song.Album = info.Album;
-                            song.Year = info.ReleaseDate;
                         }
                         else
                         {
@@ -94,17 +82,17 @@ internal sealed partial class UpdateSongsJob(
                             LogFallbackToSpotifyForSong(logger, song.Id, song.Artist, song.Title);
                         }
 
-                        song.IsOriginalReleaseVerified = true;
+                        SongYearVerification.Apply(song, info, now);
                     }
                 }
                 else
                 {
-                    // Gemini failed entirely - mark all as verified with Spotify data
+                    // Gemini failed entirely - keep Spotify data, but leave the songs for a year re-check
                     LogBatchUpdateFailed(logger, quizId, batchResult.ApplicationError.Message);
 
                     foreach (var song in unverifiedSongs)
                     {
-                        song.IsOriginalReleaseVerified = true;
+                        SongYearVerification.MarkLookupFailed(song);
                     }
                 }
 

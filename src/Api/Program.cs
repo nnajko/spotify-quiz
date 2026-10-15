@@ -138,7 +138,8 @@ builder.Services.Configure<BrotliCompressionProviderOptions>(options =>
 });
 builder.Services.Configure<GzipCompressionProviderOptions>(options =>
 {
-    options.Level = CompressionLevel.SmallestSize;
+    // Optimal: SmallestSize costs a lot of CPU per response for a few percent smaller JSON.
+    options.Level = CompressionLevel.Optimal;
 });
 
 var app = builder.Build();

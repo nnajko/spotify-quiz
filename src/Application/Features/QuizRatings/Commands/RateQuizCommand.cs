@@ -91,8 +91,7 @@ internal sealed class RateQuizCommandHandler(
 
         // Invalidate the per-quiz cache and the public quizzes list (TopRated sort would
         // otherwise return stale order).
-        cacheInvalidation.InvalidateQuiz(command.QuizId);
-        cacheInvalidation.InvalidatePublicQuizzes();
+        cacheInvalidation.InvalidateQuizEngagement(command.QuizId);
 
         return new QuizRatingDto
         {
@@ -104,11 +103,15 @@ internal sealed class RateQuizCommandHandler(
 
     private async Task<(int Count, double? Average)> RecomputeAggregateAsync(Guid quizId, CancellationToken cancellationToken)
     {
-        var rows = await context.QuizRatings
-            .Where(r => r.QuizId == quizId)
-            .Select(r => r.Stars)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
-        return (rows.Count, rows.Count > 0 ? rows.Average() : (double?)null);
+        // Aggregate in the database instead of loading every rating row.
+        var ratings = context.QuizRatings.Where(r => r.QuizId == quizId);
+        var count = await ratings.CountAsync(cancellationToken).ConfigureAwait(false);
+        if (count == 0)
+        {
+            return (0, null);
+        }
+
+        var average = await ratings.AverageAsync(r => (double)r.Stars, cancellationToken).ConfigureAwait(false);
+        return (count, average);
     }
 }

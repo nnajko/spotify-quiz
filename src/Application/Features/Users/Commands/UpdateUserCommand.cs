@@ -19,7 +19,8 @@ public sealed record UpdateUserCommand : ICommand<UserDto>
 
 internal sealed class UpdateUserCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<UpdateUserCommand, UserDto>
 {
     public async Task<Result<UserDto>> Handle(UpdateUserCommand command, CancellationToken cancellationToken = default)
@@ -51,6 +52,8 @@ internal sealed class UpdateUserCommandHandler(
         }
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        cacheInvalidation.InvalidateProfiles();
+        cacheInvalidation.InvalidateProfiles();
 
         return new UserDto
         {

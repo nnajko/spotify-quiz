@@ -26,7 +26,8 @@ public sealed record SetSeasonQuizzesCommand : ICommand<IReadOnlyList<AdminSeaso
 internal sealed class SetSeasonQuizzesCommandHandler(
     IApplicationDbContext context,
     ICurrentUser currentUser,
-    TimeProvider timeProvider
+    TimeProvider timeProvider,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<SetSeasonQuizzesCommand, IReadOnlyList<AdminSeasonQuizDto>>
 {
     public async Task<Result<IReadOnlyList<AdminSeasonQuizDto>>> Handle(
@@ -101,6 +102,7 @@ internal sealed class SetSeasonQuizzesCommandHandler(
         }
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        cacheInvalidation.InvalidateSeasons();
 
         return Result.Success(await SeasonQuizList.LoadAsync(context, season.Slug, cancellationToken).ConfigureAwait(false));
     }

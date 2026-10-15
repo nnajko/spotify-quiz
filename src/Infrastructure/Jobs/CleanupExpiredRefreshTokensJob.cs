@@ -22,22 +22,19 @@ internal sealed partial class CleanupExpiredRefreshTokensJob(
 
         var cutoffTime = DateTimeOffset.UtcNow;
 
-        var expiredTokens = await dbContext.RefreshTokens
+        // One DELETE statement instead of loading every expired token (indexed on ExpiresOnUtc).
+        var removed = await dbContext.RefreshTokens
             .Where(x => x.ExpiresOnUtc < cutoffTime)
-            .ToListAsync(context.CancellationToken)
+            .ExecuteDeleteAsync(context.CancellationToken)
             .ConfigureAwait(false);
 
-        if (expiredTokens.Count == 0)
+        if (removed == 0)
         {
             LogNoExpiredTokensFound(logger);
             return;
         }
 
-        dbContext.RefreshTokens.RemoveRange(expiredTokens);
-
-        await dbContext.SaveChangesAsync(context.CancellationToken).ConfigureAwait(false);
-
-        LogSuccessfullyRemovedTokens(logger, expiredTokens.Count);
+        LogSuccessfullyRemovedTokens(logger, removed);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Starting cleanup of expired refresh tokens")]

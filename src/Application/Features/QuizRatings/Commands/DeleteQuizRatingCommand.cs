@@ -34,42 +34,37 @@ internal sealed class DeleteQuizRatingCommandHandler(
             .FirstOrDefaultAsync(r => r.QuizId == command.QuizId && r.UserId == currentUser.UserId.Value, cancellationToken)
             .ConfigureAwait(false);
 
+        var count = 0;
+        double? average = null;
+
         if (existing is not null)
         {
             context.QuizRatings.Remove(existing);
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
 
-            // Recompute denormalized aggregate on the parent Quiz.
+        // Aggregate in the database (no rating rows loaded) and keep the denormalized columns in sync.
+        var ratings = context.QuizRatings.Where(r => r.QuizId == command.QuizId);
+        count = await ratings.CountAsync(cancellationToken).ConfigureAwait(false);
+        if (count > 0)
+        {
+            average = await ratings.AverageAsync(r => (double)r.Stars, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (existing is not null)
+        {
             var quiz = await context.Quizzes
                 .FirstOrDefaultAsync(q => q.Id == command.QuizId, cancellationToken)
                 .ConfigureAwait(false);
 
             if (quiz is not null)
             {
-                var rows = await context.QuizRatings
-                    .Where(r => r.QuizId == command.QuizId)
-                    .Select(r => r.Stars)
-                    .ToListAsync(cancellationToken)
-                    .ConfigureAwait(false);
-                quiz.RatingCount = rows.Count;
-                quiz.RatingAverage = rows.Count > 0 ? rows.Average() : (double?)null;
+                quiz.RatingCount = count;
+                quiz.RatingAverage = average;
                 await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            cacheInvalidation.InvalidateQuiz(command.QuizId);
-            cacheInvalidation.InvalidatePublicQuizzes();
-        }
-
-        var count = await context.QuizRatings
-            .CountAsync(r => r.QuizId == command.QuizId, cancellationToken)
-            .ConfigureAwait(false);
-        double? average = null;
-        if (count > 0)
-        {
-            average = await context.QuizRatings
-                .Where(r => r.QuizId == command.QuizId)
-                .AverageAsync(r => (double)r.Stars, cancellationToken)
-                .ConfigureAwait(false);
+            cacheInvalidation.InvalidateQuizEngagement(command.QuizId);
         }
 
         return new QuizRatingDto

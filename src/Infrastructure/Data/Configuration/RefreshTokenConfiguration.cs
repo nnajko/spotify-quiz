@@ -14,6 +14,8 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
         builder.Property(x => x.Token).HasMaxLength(200);
 
         builder.HasIndex(x => x.Token).IsUnique();
+        // The cleanup job deletes by expiry.
+        builder.HasIndex(x => x.ExpiresOnUtc);
 
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId);
     }

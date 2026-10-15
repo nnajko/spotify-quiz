@@ -18,4 +18,6 @@ public interface IJobTrigger
     Task<string> TriggerUpdateSongsAndGenerateQuizJob(Guid quizId, Guid[] songIds, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic, string? sourcePlaylistIds = null, QuizGenerationExtras? extras = null);
 
     Task TriggerBackfillSongPreviewsJob();
+
+    Task TriggerRecheckSongYearsJob();
 }

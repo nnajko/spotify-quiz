@@ -37,8 +37,7 @@ internal sealed class UnfavoriteQuizCommandHandler(
             context.QuizFavorites.Remove(existing);
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-            cacheInvalidation.InvalidateQuiz(command.QuizId);
-            cacheInvalidation.InvalidatePublicQuizzes();
+            cacheInvalidation.InvalidateQuizEngagement(command.QuizId);
         }
 
         var count = await context.QuizFavorites

@@ -81,22 +81,27 @@ internal sealed class GetPublicQuizzesQueryHandler(
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
     private const int MaxSearchLength = 100;
     private const int MaxSearchTerms = 5;
+    private const int MaxPage = 500;
+
+    // Only the first pages in the sizes the site actually asks for are cached (landing 3/4,
+    // explore 12/24, sitemap 50), so arbitrary page/pageSize combinations can't grow the cache.
+    private const int MaxCachedPage = 5;
+    private static readonly int[] CachedPageSizes = [3, 4, 12, 24, 50];
 
     public async Task<Result<PublicQuizzesResponse>> Handle(
         GetPublicQuizzesQuery query,
         CancellationToken cancellationToken = default)
     {
-        var page = Math.Max(1, query.Page);
+        var page = Math.Clamp(query.Page, 1, MaxPage);
         var pageSize = Math.Clamp(query.PageSize, 1, 50);
 
         var terms = ParseSearchTerms(query.Search);
 
         // Only unsearched listings are cached: search text is free-form, so caching it would let
         // callers grow the cache without bound. Sort is part of the key so different sort orders
-        // get different cache entries.
-        var sortSuffix = "|sort=" + query.Sort;
-        var cacheKey = terms is null
-            ? CacheKeys.PublicQuizzes(page, pageSize, searchTerm: null) + sortSuffix
+        // get different cache entries (and rating changes can drop just the top-rated ones).
+        var cacheKey = terms is null && page <= MaxCachedPage && CachedPageSizes.Contains(pageSize)
+            ? CacheKeys.PublicQuizzes(page, pageSize, searchTerm: null, query.Sort.ToString())
             : null;
         if (cacheKey is not null)
         {

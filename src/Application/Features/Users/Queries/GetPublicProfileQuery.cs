@@ -1,4 +1,5 @@
 using Application.Abstractions.Messaging;
+using Application.Common.Constants;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
 
@@ -16,17 +17,28 @@ public sealed record GetPublicProfileQuery : IQuery<PublicProfileDto>
     public required string Username { get; init; }
 }
 
-internal sealed class GetPublicProfileQueryHandler(IApplicationDbContext context)
+internal sealed class GetPublicProfileQueryHandler(IApplicationDbContext context, ICacheService cacheService)
     : IQueryHandler<GetPublicProfileQuery, PublicProfileDto>
 {
+    // Invalidated on username/name changes, account deletion and quiz approve/unpublish/edit.
+    private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "Lowercase normalization for slug/username canonicalization")]
     public async Task<Result<PublicProfileDto>> Handle(GetPublicProfileQuery query, CancellationToken cancellationToken = default)
     {
         var normalized = query.Username.Trim().ToLowerInvariant();
 
+        var cacheKey = CacheKeys.PublicProfile(normalized);
+        if (cacheService.GetValue<PublicProfileDto>(cacheKey) is { } cached)
+        {
+            return cached;
+        }
+
         var user = await context.Users
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Username == normalized, cancellationToken)
+            .Where(u => u.Username == normalized)
+            .Select(u => new { u.Id, u.Username, u.FirstName, u.LastName })
+            .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
         if (user is null)
@@ -54,12 +66,16 @@ internal sealed class GetPublicProfileQueryHandler(IApplicationDbContext context
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return new PublicProfileDto
+        var profile = new PublicProfileDto
         {
             Username = user.Username!,
             DisplayName = $"{user.FirstName} {user.LastName}".Trim(),
             QuizCount = quizzes.Count,
             Quizzes = quizzes
         };
+
+        // Only found profiles are cached, so unknown usernames can't grow the cache.
+        cacheService.SetValue(cacheKey, profile, CacheDuration);
+        return profile;
     }
 }

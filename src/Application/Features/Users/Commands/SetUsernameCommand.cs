@@ -19,7 +19,8 @@ public sealed record SetUsernameCommand : ICommand<UsernameDto>
 
 internal sealed partial class SetUsernameCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<SetUsernameCommand, UsernameDto>
 {
     [GeneratedRegex(@"^[a-z0-9-]{3,30}$")]
@@ -60,6 +61,7 @@ internal sealed partial class SetUsernameCommandHandler(
 
         user.Username = normalized;
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        cacheInvalidation.InvalidateProfiles();
 
         return new UsernameDto { Username = normalized };
     }
