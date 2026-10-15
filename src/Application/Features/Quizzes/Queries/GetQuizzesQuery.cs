@@ -18,10 +18,6 @@ internal sealed class GetQuizzesQueryHandler(
     ICurrentUser currentUser
 ) : IQueryHandler<GetQuizzesQuery, IReadOnlyList<QuizDto>>
 {
-    // Admins see every user's quizzes here, including all sections and questions. Bound it so the
-    // response doesn't grow with the whole database; the paginated /api/admin/quizzes list covers the rest.
-    private const int MaxAdminResults = 200;
-
     public async Task<Result<IReadOnlyList<QuizDto>>> Handle(GetQuizzesQuery query, CancellationToken cancellationToken = default)
     {
         if (currentUser.UserId is null)
@@ -29,22 +25,12 @@ internal sealed class GetQuizzesQueryHandler(
             return Result.Failure<IReadOnlyList<QuizDto>>(UserErrors.NotAuthorized);
         }
 
-        // Owners see only their own quizzes (any status). Admins see everything — they need
-        // the cross-user view for moderation. The dedicated /admin endpoints have the same
-        // shape but go through their own authorization paths.
-        var baseQuery = context.Quizzes.AsNoTracking();
-        if (!currentUser.IsAdmin)
-        {
-            baseQuery = baseQuery.Where(x => x.OwnerId == currentUser.UserId);
-        }
-
-        IQueryable<Quiz> orderedQuery = baseQuery.OrderByDescending(x => x.Created);
-        if (currentUser.IsAdmin)
-        {
-            orderedQuery = orderedQuery.Take(MaxAdminResults);
-        }
-
-        var quizzes = await orderedQuery
+        // "My quizzes": only the caller's own quizzes (any status), for admins too. Admins find
+        // other users' quizzes in the paginated /api/admin/quizzes list.
+        var quizzes = await context.Quizzes
+            .AsNoTracking()
+            .Where(x => x.OwnerId == currentUser.UserId)
+            .OrderByDescending(x => x.Created)
             .Select(x => new QuizDto
             {
                 Id = x.Id,
