@@ -164,7 +164,7 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | GET / PUT | `/api/users/me/username` | Yes | Get or set public username |
 | DELETE | `/api/users/me` | Yes | Delete own account |
 | GET | `/api/users/{username}/profile` | No | Public profile with published quizzes |
-| GET | `/api/users`, `/api/users/{id}` | Admin | List or get users |
+| GET | `/api/users`, `/api/users/{id}` | Admin | List or get users (the admin panel uses the paged `/api/admin/users`) |
 | PUT / DELETE | `/api/users/{id}` | Admin | Update or delete user |
 
 ### Quizzes
@@ -237,12 +237,13 @@ All under `/api/admin`, Admin role required.
 
 | Area | Endpoints |
 |------|-----------|
-| Users and credits | `users/{id}/role`, `users/{userId}/credits`, `credits/grant`, `credits/adjust` |
-| Quizzes | `quizzes` (paged, search, status), `quizzes/pending`, `quizzes/pending-approval`, `quizzes/{id}/approve`, `reject`, `unpublish`, `regenerate-cover-image` |
+| Overview | `stats?days=7\|30\|90` (totals, period vs. previous period, daily series in Swedish time, newest users and quizzes), `badges` (pending review, open reports, unread messages, AI-flagged quizzes) |
+| Users and credits | `users` (paged; `search`, `role`, `verified`, `sort`, `dir`), `users/{id}` (detail with latest quizzes and credit history), `users/{id}/role`, `users/{userId}/credits`, `credits/grant`, `credits/adjust` |
+| Quizzes | `quizzes` (paged; `search`, `status`, `sort` = createdOnUtc/title/plays/rating, `dir`), `quizzes/pending`, `quizzes/pending-approval`, `quizzes/{id}/approve`, `reject`, `unpublish`, `regenerate-cover-image` |
 | Moderation | `moderation/overview`, `moderation/reviews/latest`, `moderation/quizzes/{quizId}/review`, `moderation/check-text`, `moderation/terms` |
-| Reports | `reports`, `reports/open-count`, `reports/{id}/resolve`, `reports/{id}/dismiss` |
+| Reports | `reports` (paged; `status`, `reason`, `search`), `reports/open-count`, `reports/{id}/resolve`, `reports/{id}/dismiss` |
 | Content | `banners`, `daily`, `songs/backfill-previews` |
-| Contact | `contact-messages`, `contact-messages/unread-count`, `contact-messages/{id}/read`, delete |
+| Contact | `contact-messages` (paged; `status` = all/unread/read, `search`), `contact-messages/unread-count`, `contact-messages/{id}/read`, delete |
 | Re-engagement | `reengagement/preview`, `reengagement/queue`, `reengagement/status`, `reengagement/test-email` |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

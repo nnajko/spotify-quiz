@@ -8,6 +8,7 @@ using Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 using SharedKernel;
+using SharedKernel.Errors;
 
 namespace Application.Features.Quizzes.Queries;
 
@@ -27,6 +28,17 @@ public sealed record AdminQuizSummaryDto
     public required int QuestionCount { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
     public string? CoverImageThumbUrl { get; init; }
+    public string? CoverImageUrl { get; init; }
+
+    /// <summary>Owner's name, or null for system quizzes (unlike <see cref="OwnerName"/>).</summary>
+    public string? OwnerDisplayName { get; init; }
+
+    public required int SongCount { get; init; }
+    public required int Plays { get; init; }
+    public double? AverageRating { get; init; }
+    public required int RatingCount { get; init; }
+    public required int OpenReports { get; init; }
+    public required QuizStyle QuizStyle { get; init; }
 }
 
 /// <summary>
@@ -51,8 +63,13 @@ public sealed record GetAllQuizzesQuery(
     int Page = 1,
     int PageSize = 20,
     string? Search = null,
-    PublicationStatus? Status = null
-) : IQuery<AllQuizzesResponse>;
+    PublicationStatus? Status = null,
+    string Sort = "createdOnUtc",
+    bool Descending = true
+) : IQuery<AllQuizzesResponse>
+{
+    public static readonly IReadOnlyList<string> SortKeys = ["createdOnUtc", "title", "plays", "rating"];
+}
 
 internal sealed class GetAllQuizzesQueryHandler(
     IApplicationDbContext context
@@ -65,6 +82,11 @@ internal sealed class GetAllQuizzesQueryHandler(
         GetAllQuizzesQuery query,
         CancellationToken cancellationToken = default)
     {
+        if (!GetAllQuizzesQuery.SortKeys.Contains(query.Sort))
+        {
+            return Result.Failure<AllQuizzesResponse>(QuizErrors.InvalidSort);
+        }
+
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, 50);
 
@@ -102,28 +124,54 @@ internal sealed class GetAllQuizzesQueryHandler(
             .CountAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        // Get paginated results ordered by creation date (newest first)
-        var quizzes = await baseQuery
-            .OrderByDescending(q => q.Created)
+        var rows = baseQuery.Select(q => new
+        {
+            Quiz = q,
+            Plays = context.QuizPlaySessions.Count(p => p.QuizId == q.Id)
+        });
+
+        rows = (query.Sort, query.Descending) switch
+        {
+            ("title", false) => rows.OrderBy(r => r.Quiz.Title),
+            ("title", true) => rows.OrderByDescending(r => r.Quiz.Title),
+            ("plays", false) => rows.OrderBy(r => r.Plays),
+            ("plays", true) => rows.OrderByDescending(r => r.Plays),
+            ("rating", false) => rows.OrderBy(r => r.Quiz.RatingAverage == null).ThenBy(r => r.Quiz.RatingAverage),
+            ("rating", true) => rows.OrderBy(r => r.Quiz.RatingAverage == null).ThenByDescending(r => r.Quiz.RatingAverage),
+            (_, false) => rows.OrderBy(r => r.Quiz.Created),
+            _ => rows.OrderByDescending(r => r.Quiz.Created)
+        };
+
+        var quizzes = await rows
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(q => new AdminQuizSummaryDto
+            .Select(x => new AdminQuizSummaryDto
             {
-                Id = q.Id,
-                Title = q.Title,
-                Description = q.Description,
-                PublicationStatus = q.PublicationStatus,
-                OwnerId = q.OwnerId,
-                OwnerName = q.Owner != null
-                    ? $"{q.Owner.FirstName} {q.Owner.LastName}"
+                Id = x.Quiz.Id,
+                Title = x.Quiz.Title,
+                Description = x.Quiz.Description,
+                PublicationStatus = x.Quiz.PublicationStatus,
+                OwnerId = x.Quiz.OwnerId,
+                OwnerName = x.Quiz.Owner != null
+                    ? $"{x.Quiz.Owner.FirstName} {x.Quiz.Owner.LastName}"
                     : SystemQuizCreatorName,
-                OwnerEmail = q.Owner != null
-                    ? q.Owner.Email
+                OwnerEmail = x.Quiz.Owner != null
+                    ? x.Quiz.Owner.Email
                     : "",
-                SectionCount = q.Sections.Count,
-                QuestionCount = q.Sections.Sum(s => s.Questions.Count),
-                CreatedAt = q.Created,
-                CoverImageThumbUrl = q.CoverImageThumbUrl
+                SectionCount = x.Quiz.Sections.Count,
+                QuestionCount = x.Quiz.Sections.Sum(s => s.Questions.Count),
+                CreatedAt = x.Quiz.Created,
+                CoverImageThumbUrl = x.Quiz.CoverImageThumbUrl,
+                CoverImageUrl = x.Quiz.CoverImageUrl,
+                OwnerDisplayName = x.Quiz.Owner != null
+                    ? (x.Quiz.Owner.FirstName + " " + x.Quiz.Owner.LastName).Trim()
+                    : null,
+                SongCount = x.Quiz.Sections.Sum(s => s.Questions.Count),
+                Plays = x.Plays,
+                AverageRating = x.Quiz.RatingAverage,
+                RatingCount = x.Quiz.RatingCount,
+                OpenReports = context.QuizReports.Count(rep => rep.QuizId == x.Quiz.Id && rep.Status == QuizReportStatus.Open),
+                QuizStyle = x.Quiz.Style
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

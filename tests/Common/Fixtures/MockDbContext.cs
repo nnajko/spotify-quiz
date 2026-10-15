@@ -26,6 +26,8 @@ public sealed class MockDbContext : DbContext, IApplicationDbContext
             builder.HasKey(x => x.QuizId);
             builder.Property(x => x.Phase).HasConversion<string>();
         });
+
+        modelBuilder.Entity<ProcessedStripeEvent>().HasKey(x => x.CheckoutSessionId);
     }
 
     public DbSet<Song> Songs => Set<Song>();
@@ -52,6 +54,7 @@ public sealed class MockDbContext : DbContext, IApplicationDbContext
     public DbSet<QuizModerationReview> QuizModerationReviews => Set<QuizModerationReview>();
     public DbSet<QuizReport> QuizReports => Set<QuizReport>();
     public DbSet<ModerationTerm> ModerationTerms => Set<ModerationTerm>();
+    public DbSet<ProcessedStripeEvent> ProcessedStripeEvents => Set<ProcessedStripeEvent>();
 
     /// <summary>
     /// Creates a new in-memory database context with a unique database name.

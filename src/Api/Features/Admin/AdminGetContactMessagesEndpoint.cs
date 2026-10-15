@@ -7,6 +7,7 @@ using Application.Features.Contact.Queries;
 using Carter;
 
 using SharedKernel;
+using SharedKernel.Errors;
 
 namespace Api.Features.Admin;
 
@@ -20,13 +21,35 @@ public sealed class AdminGetContactMessagesEndpoint : ICarterModule
                 async (
                     int? page,
                     int? pageSize,
+                    string? status,
+                    string? search,
                     IQueryHandler<GetContactMessagesQuery, ContactMessagesResponse> queryHandler,
                     CancellationToken cancellationToken) =>
                 {
+                    bool? unread;
+                    if (string.IsNullOrEmpty(status) || string.Equals(status, "all", StringComparison.OrdinalIgnoreCase))
+                    {
+                        unread = null;
+                    }
+                    else if (string.Equals(status, "unread", StringComparison.OrdinalIgnoreCase))
+                    {
+                        unread = true;
+                    }
+                    else if (string.Equals(status, "read", StringComparison.OrdinalIgnoreCase))
+                    {
+                        unread = false;
+                    }
+                    else
+                    {
+                        return Results.BadRequest(ContactErrors.InvalidStatus);
+                    }
+
                     var query = new GetContactMessagesQuery
                     {
                         Page = page ?? 1,
-                        PageSize = pageSize ?? 20
+                        PageSize = pageSize ?? 20,
+                        Unread = unread,
+                        Search = search
                     };
 
                     var result = await queryHandler.Handle(query, cancellationToken).ConfigureAwait(false);

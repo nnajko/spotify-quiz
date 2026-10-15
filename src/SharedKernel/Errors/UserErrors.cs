@@ -24,4 +24,5 @@ public static class UserErrors
     public static readonly ApplicationError GoogleEmailNotVerified = new("User.GoogleEmailNotVerified", "Your Google account's email address is not verified.");
     public static readonly ApplicationError GoogleAccountConflict = new("User.GoogleAccountConflict", "This account is already linked to a different Google account.");
     public static readonly ApplicationError UsernameTaken = new("User.UsernameTaken", "That username is already taken.");
+    public static readonly ApplicationError InvalidSort = new("User.InvalidSort", "Unknown sort column.");
 }

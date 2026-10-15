@@ -1,3 +1,4 @@
+using Api.Common;
 using Api.Common.Constants;
 
 using Application.Abstractions.Messaging;
@@ -6,6 +7,8 @@ using Application.Features.Quizzes.Queries;
 using Carter;
 
 using Domain.Enums;
+
+using SharedKernel;
 
 namespace Api.Features.Admin;
 
@@ -21,10 +24,17 @@ public sealed class AdminGetAllQuizzesEndpoint : ICarterModule
                     int pageSize,
                     string? search,
                     PublicationStatus? status,
+                    string? sort,
+                    string? dir,
                     IQueryHandler<GetAllQuizzesQuery, AllQuizzesResponse> queryHandler,
                     CancellationToken cancellationToken) =>
                 {
-                    var query = new GetAllQuizzesQuery(page, pageSize, search, status);
+                    if (!SortDirection.TryParse(dir, out var descending))
+                    {
+                        return Results.BadRequest(SortDirection.InvalidDirection);
+                    }
+
+                    var query = new GetAllQuizzesQuery(page, pageSize, search, status, sort ?? "createdOnUtc", descending);
 
                     var result = await queryHandler
                         .Handle(query, cancellationToken)
@@ -36,6 +46,7 @@ public sealed class AdminGetAllQuizzesEndpoint : ICarterModule
                 })
             .WithTags(Tags.Admin)
             .Produces<AllQuizzesResponse>()
+            .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status403Forbidden)
             .RequireAuthorization("Admin")
             .WithName(ModuleName);

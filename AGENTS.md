@@ -412,6 +412,7 @@ Non-approved quizzes are only visible to their owner and admins (`GetQuizQuery`)
 1. Create endpoint in `Api/Features/Admin/`
 2. Use `.RequireAuthorization("Admin")` on the route
 3. Use `.WithTags(Tags.Admin)` for Swagger grouping
+4. Lists the admin panel shows as tables are paged on the server and take `page`, `pageSize`, `search`, filters, `sort` (a whitelist of keys; unknown keys return an error) and `dir` (`asc`/`desc`, parsed with `Api.Common.SortDirection`)
 
 ### Adding a Background Job
 
@@ -437,5 +438,6 @@ Non-approved quizzes are only visible to their owner and admins (`GetQuizQuery`)
 - **Migrations are tracked in git**; add exactly one migration per schema change and check it only contains the intended changes. Data backfills go in the migration (`migrationBuilder.Sql`).
 - **Rate limits**: anonymous endpoints need a limiter; per-key limits use `IRateLimitService.TryAcquire`.
 - **Spotify**: playlists owned by Spotify (ids starting with `37i9dQZF`) return 404 to this app; map errors through `SpotifyErrors`, which log Spotify's status.
+- **Admin statistics** (`GetAdminStatsQuery`) bucket days in Swedish time with `DailyChallengeCalendar.StockholmDate`: fetch only the timestamps inside the window and group in memory (date truncation in a non-UTC zone doesn't translate the same way on every provider). Revenue comes from `ProcessedStripeEvents.AmountTotal` (öre, SEK only).
 - **Live games and remote sessions** are in-memory (single instance); never send answers to players before the reveal.
 - **Commits**: no `Co-Authored-By` lines.

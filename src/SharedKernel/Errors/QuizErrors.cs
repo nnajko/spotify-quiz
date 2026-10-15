@@ -23,4 +23,5 @@ public static class QuizErrors
     public static readonly ApplicationError NoSourcePlaylists = new("Quiz.NoSourcePlaylists", "This quiz was created before playlist information was saved, so its songs can't be swapped. Delete the question instead.");
     public static readonly ApplicationError NoReplacementSongs = new("Quiz.NoReplacementSongs", "All songs from the quiz's playlists are already in the quiz.");
     public static readonly ApplicationError RegenerationLimitReached = new("Quiz.RegenerationLimitReached", "You've reached the question-regeneration limit for this quiz.");
+    public static readonly ApplicationError InvalidSort = new("Quiz.InvalidSort", "Unknown sort column.");
 }

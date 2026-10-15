@@ -28,6 +28,7 @@ public sealed class AdminQuizReportsEndpoint : ICarterModule
         group.MapGet("", async (
                 string? status,
                 string? reason,
+                string? search,
                 int? page,
                 int? pageSize,
                 IQueryHandler<GetAdminQuizReportsQuery, AdminQuizReportsResponse> handler,
@@ -59,6 +60,7 @@ public sealed class AdminQuizReportsEndpoint : ICarterModule
                 {
                     Status = statusFilter,
                     Reason = reasonFilter,
+                    Search = search,
                     Page = page ?? 1,
                     PageSize = pageSize ?? 20
                 }, cancellationToken).ConfigureAwait(false);
