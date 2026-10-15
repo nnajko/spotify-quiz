@@ -36,7 +36,6 @@ internal sealed class GetPublicProfileQueryHandler(IApplicationDbContext context
 
         var quizzes = await context.Quizzes
             .AsNoTracking()
-            .Include(q => q.Tags)
             .Where(q => q.OwnerId == user.Id && q.PublicationStatus == PublicationStatus.Approved)
             .OrderByDescending(q => q.Created)
             .Select(q => new PublicQuizSummaryListItemDto
@@ -51,10 +50,6 @@ internal sealed class GetPublicProfileQueryHandler(IApplicationDbContext context
                 CoverImageThumbUrl = q.CoverImageThumbUrl,
                 CoverImageAuthor = q.CoverImageAuthor,
                 CoverImageAuthorUrl = q.CoverImageAuthorUrl,
-                Tags = q.Tags
-                    .OrderBy(t => t.Name)
-                    .Select(t => new TagDto { Id = t.Id, Slug = t.Slug, Name = t.Name, IsActive = t.IsActive })
-                    .ToList()
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

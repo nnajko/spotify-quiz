@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Quizlas API (ASP.NET Core, .NET 10) following Clean Architecture and CQRS. Users paste public Spotify playlist links and Google Gemini generates music quizzes in three styles (Festive/Classic/Nerdy) and three lengths (10/15/25 songs). Previews come from iTunes with Deezer as fallback. Quizzes are played solo (server-side scoring, leaderboards), as a daily challenge, or live over SignalR with teams and a phone remote. Also: credits with Stripe (idempotent webhook, order emails), email over SMTP (MailKit), Google sign-in, automated moderation (word list + Gemini, Shadow mode by default), error reports, collections, data retention and a re-engagement campaign. See README.md for the endpoint list and configuration.
+Quizlas API (ASP.NET Core, .NET 10) following Clean Architecture and CQRS. Users paste public Spotify playlist links and Google Gemini generates music quizzes in three styles (Festive/Classic/Nerdy) and three lengths (10/15/25 songs). Previews come from iTunes with Deezer as fallback. Quizzes are played solo (server-side scoring, leaderboards), as a daily challenge, or live over SignalR with teams and a phone remote. Also: credits with Stripe (idempotent webhook, order emails), email over SMTP (MailKit), Google sign-in, automated moderation (word list + Gemini, Shadow mode by default), error reports, data retention and a re-engagement campaign. See README.md for the endpoint list and configuration.
 
 **Live site**: https://www.quizlas.se
 **Repository**: https://github.com/nnajko/spotify-quiz
@@ -93,8 +93,8 @@ docker-compose up -d
 src/
 ├── Api/
 │   ├── Features/          # Carter modules per feature (inline request DTOs) + LiveGames/GameHub(.Remote).cs (SignalR)
-│   │                      # Admin, Collections, Contact, Credits, DailyChallenges, LiveGames, Payments, Playlists,
-│   │                      # Questions, QuizPlays, QuizReports, QuizScores, Quizzes, Sections, Songs, Tags, Users, …
+│   │                      # Admin, Contact, Credits, DailyChallenges, LiveGames, Payments, Playlists,
+│   │                      # Questions, QuizPlays, QuizReports, QuizScores, Quizzes, Sections, Songs, Users, …
 │   ├── Common/            # Tags constants, Extensions/HttpContextExtensions.GetClientIp()
 │   ├── Infrastructure/    # Middleware (RequestLogContext, LastSeen), service registration
 │   └── Program.cs         # Forwarded headers, rate limiters, SignalR, pipeline
@@ -389,7 +389,7 @@ See `.env.example` for every variable. Sections: `Db`, `Jwt`, `Cors`, `Spotify`,
 
 | Level | Usage | Method |
 |-------|-------|--------|
-| **Anonymous** | Login/register/verify/reset, refresh token, logout, public quizzes, daily challenge, leaderboards, scores, plays, reports, collections, contact, Stripe webhook | `.AllowAnonymous()` + a rate limiter (`anonymous-public` or `public-search`) |
+| **Anonymous** | Login/register/verify/reset, refresh token, logout, public quizzes, daily challenge, leaderboards, scores, plays, reports, contact, Stripe webhook | `.AllowAnonymous()` + a rate limiter (`anonymous-public` or `public-search`) |
 | **Authenticated** | Own quizzes/sections/questions, generation, remix, replace song, credits, checkout, favourites, ratings, live games | `.RequireAuthorization()` + ownership check in the handler |
 | **Admin** | `/api/admin/*`, users by id, songs, questions/sections CRUD, visibility | `.RequireAuthorization("Admin")` |
 

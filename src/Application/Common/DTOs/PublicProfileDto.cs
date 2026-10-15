@@ -20,5 +20,4 @@ public sealed record PublicQuizSummaryListItemDto
     public string? CoverImageThumbUrl { get; init; }
     public string? CoverImageAuthor { get; init; }
     public string? CoverImageAuthorUrl { get; init; }
-    public IReadOnlyList<TagDto> Tags { get; init; } = [];
 }

@@ -31,7 +31,6 @@ public sealed record PublicQuizSummaryDto
     public string? CoverImageThumbUrl { get; init; }
     public string? CoverImageAuthor { get; init; }
     public string? CoverImageAuthorUrl { get; init; }
-    public IReadOnlyList<TagDto> Tags { get; init; } = [];
 
     /// <summary>Average star rating across all votes. Null when fewer than 3 votes exist.</summary>
     public double? RatingAverage { get; init; }
@@ -64,13 +63,12 @@ public enum PublicQuizSort
 }
 
 /// <summary>
-/// Query to retrieve publicly visible quizzes with pagination, search, tag filter, and sort.
+/// Query to retrieve publicly visible quizzes with pagination, search and sort.
 /// </summary>
 public sealed record GetPublicQuizzesQuery(
     int Page = 1,
     int PageSize = 12,
     string? Search = null,
-    IReadOnlyList<Guid>? TagIds = null,
     PublicQuizSort Sort = PublicQuizSort.Latest
 ) : IQuery<PublicQuizzesResponse>;
 
@@ -95,13 +93,11 @@ internal sealed class GetPublicQuizzesQueryHandler(
         var terms = ParseSearchTerms(query.Search);
 
         // Only unsearched listings are cached: search text is free-form, so caching it would let
-        // callers grow the cache without bound. Tag IDs and sort are part of the key so different
-        // filters get different cache entries.
-        var tagIds = query.TagIds is { Count: > 0 } ? query.TagIds.OrderBy(g => g).ToArray() : null;
-        var tagSuffix = tagIds is null ? string.Empty : "|tags=" + string.Join(',', tagIds);
+        // callers grow the cache without bound. Sort is part of the key so different sort orders
+        // get different cache entries.
         var sortSuffix = "|sort=" + query.Sort;
         var cacheKey = terms is null
-            ? CacheKeys.PublicQuizzes(page, pageSize, searchTerm: null) + tagSuffix + sortSuffix
+            ? CacheKeys.PublicQuizzes(page, pageSize, searchTerm: null) + sortSuffix
             : null;
         if (cacheKey is not null)
         {
@@ -115,11 +111,6 @@ internal sealed class GetPublicQuizzesQueryHandler(
         var baseQuery = context.Quizzes
             .AsNoTracking()
             .Where(q => q.PublicationStatus == PublicationStatus.Approved);
-
-        if (tagIds is not null)
-        {
-            baseQuery = baseQuery.Where(q => q.Tags.Any(t => tagIds.Contains(t.Id)));
-        }
 
         // Apply search filter if provided. Split into terms so "rock johan" matches quizzes
         // where both words appear across any searchable field (title, description, creator
@@ -185,10 +176,6 @@ internal sealed class GetPublicQuizzesQueryHandler(
                 CoverImageThumbUrl = q.CoverImageThumbUrl,
                 CoverImageAuthor = q.CoverImageAuthor,
                 CoverImageAuthorUrl = q.CoverImageAuthorUrl,
-                Tags = q.Tags
-                    .OrderBy(t => t.Name)
-                    .Select(t => new TagDto { Id = t.Id, Slug = t.Slug, Name = t.Name, IsActive = t.IsActive })
-                    .ToList(),
                 RatingCount = q.RatingCount,
                 RatingAverage = q.RatingCount >= MinRatingsForAverage ? q.RatingAverage : null,
                 FavoriteCount = q.Favorites.Count

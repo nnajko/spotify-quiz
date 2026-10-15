@@ -40,7 +40,6 @@ internal sealed class GetQuizQueryHandler(
             .AsNoTracking()
             .Include(x => x.Sections)
             .ThenInclude(x => x.Questions)
-            .Include(x => x.Tags)
             .Where(x => x.Id == query.Id)
             .FirstOrDefaultAsync(cancellationToken: cancellationToken)
             .ConfigureAwait(false);
@@ -130,10 +129,6 @@ internal sealed class GetQuizQueryHandler(
             CoverImageAuthorUrl = quiz.CoverImageAuthorUrl,
             RegenerationsUsed = quiz.RegenerationsUsed,
             RegenerationCap = quizSettings.RegenerationCap,
-            Tags = quiz.Tags
-                .OrderBy(t => t.Name)
-                .Select(t => new TagDto { Id = t.Id, Slug = t.Slug, Name = t.Name, IsActive = t.IsActive })
-                .ToList(),
             RatingAverage = ratingAverage,
             RatingCount = ratingCount,
             FavoriteCount = favoriteCount,

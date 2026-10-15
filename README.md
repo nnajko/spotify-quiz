@@ -58,7 +58,7 @@ Main features:
 - **Publishing**: quizzes start as private drafts; published quizzes go through automated moderation (word list plus Gemini review, shadow mode by default) and admin approval. Players can report errors.
 - **Accounts**: email/password with verification, optional Google sign-in, JWT access tokens with rotating refresh tokens.
 - **Credits and payments**: one credit per quiz, Stripe Checkout with an idempotent webhook, order confirmation emails and a recorded withdrawal waiver.
-- **Operations**: email over SMTP (MailKit), data retention jobs, a re-engagement campaign for unverified users, and admin tools for moderation, collections, banners and reports.
+- **Operations**: email over SMTP (MailKit), data retention jobs, a re-engagement campaign for unverified users, and admin tools for moderation, banners and reports.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -176,7 +176,7 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | GET | `/api/quizzes` | Yes | Own quizzes |
 | GET / PUT / DELETE | `/api/quizzes/{id}` | Yes | Get, update or delete own quiz |
 | GET | `/api/quizzes/{id}/public` | No | Quiz for playing (approved, or own/admin when authenticated) |
-| GET | `/api/quizzes/public` | No ⏱ | Paginated published quizzes with search and tags |
+| GET | `/api/quizzes/public` | No ⏱ | Paginated published quizzes with search and sort |
 | POST | `/api/quizzes/{id}/submit` / `withdraw` | Yes | Submit for review or withdraw |
 | POST | `/api/quizzes/{id}/remix` | Yes | Copy a published quiz as an own draft |
 | POST | `/api/quizzes/{quizId}/sections` | Yes | Add a section |
@@ -224,8 +224,6 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | POST | `/api/quizzes/{id}/reports` | No ⏱ | Report a quiz or question |
 | GET | `/api/quizzes/{id}/reports` | Yes | Open reports on own quiz |
 | POST | `/api/quizzes/{id}/reports/resolve` | Yes | Mark reports on own quiz as handled |
-| GET | `/api/collections`, `/api/collections/{slug}` | No | Themed collections |
-| GET | `/api/tags` | No | Tags |
 | GET | `/api/banners/active` | No | Active site banner |
 | POST | `/api/contact` | No | Contact form (3 per hour per IP) |
 | GET | `/api/credits` | Yes | Own credits |
@@ -243,7 +241,7 @@ All under `/api/admin`, Admin role required.
 | Quizzes | `quizzes` (paged, search, status), `quizzes/pending`, `quizzes/pending-approval`, `quizzes/{id}/approve`, `reject`, `unpublish`, `regenerate-cover-image` |
 | Moderation | `moderation/overview`, `moderation/reviews/latest`, `moderation/quizzes/{quizId}/review`, `moderation/check-text`, `moderation/terms` |
 | Reports | `reports`, `reports/open-count`, `reports/{id}/resolve`, `reports/{id}/dismiss` |
-| Content | `collections`, `tags`, `banners`, `daily`, `songs/backfill-previews` |
+| Content | `banners`, `daily`, `songs/backfill-previews` |
 | Contact | `contact-messages`, `contact-messages/unread-count`, `contact-messages/{id}/read`, delete |
 | Re-engagement | `reengagement/preview`, `reengagement/queue`, `reengagement/status`, `reengagement/test-email` |
 

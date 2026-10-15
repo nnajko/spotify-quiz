@@ -21,7 +21,6 @@ internal sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
     public DbSet<Banner> Banners => Set<Banner>();
-    public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<QuizRating> QuizRatings => Set<QuizRating>();
     public DbSet<QuizFavorite> QuizFavorites => Set<QuizFavorite>();
     public DbSet<QuizPlaySession> QuizPlaySessions => Set<QuizPlaySession>();

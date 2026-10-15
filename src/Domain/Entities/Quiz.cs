@@ -54,9 +54,6 @@ public class Quiz : BaseAuditableEntity
 
     public Collection<Section> Sections { get; init; } = [];
 
-    /// <summary>Admin-curated tags assigned to this quiz (max 8).</summary>
-    public Collection<Tag> Tags { get; init; } = [];
-
     /// <summary>1–5 star ratings submitted by users. One row per (quiz, user).</summary>
     public Collection<QuizRating> Ratings { get; init; } = [];
 

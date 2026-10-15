@@ -65,10 +65,6 @@ internal sealed class GetMyFavoritesQueryHandler(
                 CoverImageThumbUrl = q.CoverImageThumbUrl,
                 CoverImageAuthor = q.CoverImageAuthor,
                 CoverImageAuthorUrl = q.CoverImageAuthorUrl,
-                Tags = q.Tags
-                    .OrderBy(t => t.Name)
-                    .Select(t => new TagDto { Id = t.Id, Slug = t.Slug, Name = t.Name, IsActive = t.IsActive })
-                    .ToList(),
                 RatingCount = q.RatingCount,
                 RatingAverage = q.RatingCount >= MinRatingsForAverage ? q.RatingAverage : null,
                 FavoriteCount = q.Favorites.Count
