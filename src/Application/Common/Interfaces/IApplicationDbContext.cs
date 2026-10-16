@@ -23,6 +23,7 @@ public interface IApplicationDbContext
     public DbSet<QuizFavorite> QuizFavorites { get; }
 
     public DbSet<SeasonQuiz> SeasonQuizzes { get; }
+    public DbSet<TriviaQuestion> TriviaQuestions { get; }
     public DbSet<QuizPlaySession> QuizPlaySessions { get; }
     public DbSet<DailyChallenge> DailyChallenges { get; }
     public DbSet<DailyChallengeSong> DailyChallengeSongs { get; }

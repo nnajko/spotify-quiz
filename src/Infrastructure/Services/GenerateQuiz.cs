@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 
 using Application.Common.Interfaces;
 using Application.Common.Models;
+using Application.Features.Trivia;
 
 using Domain.Common;
 using Domain.Entities;
@@ -10,6 +11,7 @@ using Domain.Enums;
 using Microsoft.Extensions.Logging;
 
 using SharedKernel;
+using SharedKernel.Errors;
 
 namespace Infrastructure.Services;
 
@@ -123,6 +125,101 @@ internal sealed partial class GenerateQuiz(
             })])
         };
     }
+
+    /// <summary>
+    /// Generates a trivia quiz on a topic. Questions that fail <see cref="TriviaQuestionRules"/>
+    /// (not exactly one correct and three distinct wrong answers) are dropped; empty sections too.
+    /// </summary>
+    public async Task<Result<Quiz>> GenerateTriviaQuizWithIdAsync(Guid id, string topic, int questionCount, Guid? ownerId, QuizStyle style = QuizStyle.Classic, QuizGenerationExtras? extras = null)
+    {
+        var theme = SeasonCatalog.Find(extras?.Theme)?.Slug;
+        var guidance = QuizPrompts.SanitizeGuidance(extras?.PromptGuidance);
+        var promptExtras = theme is null && guidance is null ? null : new QuizPromptExtras(theme, guidance);
+        var cleanTopic = QuizPrompts.SanitizeTopic(topic);
+
+        var generated = await aiService.GetTriviaQuizAsync(cleanTopic, questionCount, style, promptExtras).ConfigureAwait(false);
+        if (generated.IsFailure)
+        {
+            return Result.Failure<Quiz>(generated.ApplicationError);
+        }
+
+        var info = generated.Value;
+        var sections = (info.Sections ?? [])
+            .Select(section => new
+            {
+                section.Title,
+                section.Description,
+                Questions = (section.Questions ?? []).Select(TriviaQuestionRules.Validate).Where(q => q is not null).Select(q => q!).ToList()
+            })
+            .Where(section => section.Questions.Count > 0)
+            .ToList();
+
+        // The AI may write a few more than asked; never keep more than the chosen length.
+        var kept = 0;
+        var trimmed = sections
+            .Select(section =>
+            {
+                var take = Math.Max(0, Math.Min(section.Questions.Count, questionCount - kept));
+                kept += take;
+                return section with { Questions = section.Questions.Take(take).ToList() };
+            })
+            .Where(section => section.Questions.Count > 0)
+            .ToList();
+
+        var total = trimmed.Sum(s => s.Questions.Count);
+        if (total < TriviaQuestionRules.MinQuestions)
+        {
+            LogTooFewTriviaQuestions(logger, id, total);
+            return Result.Failure<Quiz>(TriviaErrors.TooFewValidQuestions);
+        }
+
+        var imageQuery = !string.IsNullOrWhiteSpace(info.ImageSearchKeywords) ? info.ImageSearchKeywords : info.Title;
+        var cover = await imageSearchService.SearchCoverImageAsync(imageQuery).ConfigureAwait(false);
+
+        return new Quiz
+        {
+            Id = id,
+            Title = Truncate(info.Title, 100),
+            Description = Truncate(info.Description, 400),
+            DecisiveQuestion = Truncate(info.DecisiveQuestion, 200),
+            DecisiveAnswer = Truncate(info.DecisiveAnswer, 100),
+            OwnerId = ownerId,
+            Style = style,
+            Kind = QuizKind.Trivia,
+            Topic = cleanTopic,
+            Theme = theme,
+            GenerationGuidance = guidance,
+            CoverImageUrl = cover?.Url,
+            CoverImageThumbUrl = cover?.ThumbUrl,
+            CoverImageAuthor = cover?.Author,
+            CoverImageAuthorUrl = cover?.AuthorUrl,
+            CoverImageSearchKeywords = info.ImageSearchKeywords,
+            Sections = new Collection<Section>([.. trimmed.Select((section, sectionIndex) => new Section
+            {
+                Title = Truncate(section.Title, 200),
+                Description = Truncate(section.Description, 400),
+                Order = sectionIndex,
+                TriviaQuestions = new Collection<TriviaQuestion>([.. section.Questions.Select((q, questionIndex) => new TriviaQuestion
+                {
+                    Text = q.Text,
+                    CorrectAnswer = q.CorrectAnswer,
+                    WrongAnswer1 = q.WrongAnswers[0],
+                    WrongAnswer2 = q.WrongAnswers[1],
+                    WrongAnswer3 = q.WrongAnswers[2],
+                    Order = questionIndex
+                })])
+            })])
+        };
+    }
+
+    private static string Truncate(string? value, int maxLength)
+    {
+        var text = value?.Trim() ?? string.Empty;
+        return text.Length <= maxLength ? text : text[..maxLength];
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Trivia quiz {quizId}: only {count} valid questions after validation")]
+    private static partial void LogTooFewTriviaQuestions(ILogger logger, Guid quizId, int count);
 
     /// <summary>
     /// Regroups generated questions into the given rounds (in round order, songs in round order),

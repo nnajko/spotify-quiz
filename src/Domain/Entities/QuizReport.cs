@@ -22,6 +22,11 @@ public class QuizReport : BaseEntity
 
     public Question? Question { get; init; }
 
+    /// <summary>The reported trivia question (trivia quizzes have no song questions).</summary>
+    public Guid? TriviaQuestionId { get; set; }
+
+    public TriviaQuestion? TriviaQuestion { get; init; }
+
     public required QuizReportReason Reason { get; init; }
 
     public string? Comment { get; init; }

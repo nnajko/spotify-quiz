@@ -401,6 +401,193 @@ public partial class GeminiService(
         }
     }
 
+    public Task<Result<TriviaQuizInformation>> GetTriviaQuizAsync(
+        string topic,
+        int questionCount,
+        QuizStyle style = QuizStyle.Classic,
+        QuizPromptExtras? extras = null)
+    {
+        var questionSchema = new Schema
+        {
+            Properties = new Dictionary<string, Schema>
+            {
+                { "question", new Schema { Type = Type.STRING, Description = "Frågan på svenska" } },
+                { "correctanswer", new Schema { Type = Type.STRING, Description = "Det enda rätta svaret (1-5 ord)" } },
+                {
+                    "wronganswers",
+                    new Schema
+                    {
+                        Type = Type.ARRAY,
+                        Items = new Schema { Type = Type.STRING },
+                        MinItems = 3,
+                        MaxItems = 3,
+                        Description = "Exakt tre rimliga men otvetydigt felaktiga svar"
+                    }
+                }
+            },
+            Required = ["question", "correctanswer", "wronganswers"],
+            Type = Type.OBJECT
+        };
+
+        var sectionSchema = new Schema
+        {
+            Properties = new Dictionary<string, Schema>
+            {
+                { "title", new Schema { Type = Type.STRING, Description = "Sektionens titel" } },
+                { "description", new Schema { Type = Type.STRING, Description = "Kort beskrivning av sektionen" } },
+                { "questions", new Schema { Type = Type.ARRAY, Items = questionSchema } }
+            },
+            Required = ["title", "description", "questions"],
+            Type = Type.OBJECT
+        };
+
+        var quizSchema = new Schema
+        {
+            Properties = new Dictionary<string, Schema>
+            {
+                { "title", new Schema { Type = Type.STRING, Description = "Quizets titel" } },
+                { "description", new Schema { Type = Type.STRING, Description = "Quizets beskrivning" } },
+                { "sections", new Schema { Type = Type.ARRAY, Items = sectionSchema } },
+                { "decisivequestion", new Schema { Type = Type.STRING, Description = "Avgörande fråga" } },
+                { "decisiveanswer", new Schema { Type = Type.STRING, Description = "Svar (ett tal)" } },
+                { "imagesearchkeywords", new Schema { Type = Type.STRING, Description = "3-5 English keywords for stock photo search, comma-separated" } }
+            },
+            Required = ["title", "description", "sections", "decisivequestion", "decisiveanswer", "imagesearchkeywords"],
+            Type = Type.OBJECT
+        };
+
+        var categories = QuizPrompts.DecisiveCategories;
+        var decisive = categories[RandomNumberGenerator.GetInt32(categories.Count)];
+        var prompt = QuizPrompts.BuildTriviaPrompt(topic, questionCount, style, decisive, extras);
+
+        // Lower temperature than music quizzes: trivia is all about getting the facts right.
+        return GenerateJsonWithRetryAsync<TriviaQuizInformation>(prompt, quizSchema, temperature: 0.6f);
+    }
+
+    public Task<Result<TriviaQuestionInformation>> GenerateSingleTriviaQuestionAsync(
+        string topic,
+        string sectionTitle,
+        string? previousQuestion,
+        IReadOnlyList<string> otherQuestions,
+        QuizStyle style = QuizStyle.Classic)
+    {
+        var schema = new Schema
+        {
+            Properties = new Dictionary<string, Schema>
+            {
+                { "question", new Schema { Type = Type.STRING, Description = "Frågan på svenska" } },
+                { "correctanswer", new Schema { Type = Type.STRING, Description = "Det enda rätta svaret (1-5 ord)" } },
+                {
+                    "wronganswers",
+                    new Schema
+                    {
+                        Type = Type.ARRAY,
+                        Items = new Schema { Type = Type.STRING },
+                        MinItems = 3,
+                        MaxItems = 3,
+                        Description = "Exakt tre rimliga men otvetydigt felaktiga svar"
+                    }
+                }
+            },
+            Required = ["question", "correctanswer", "wronganswers"],
+            Type = Type.OBJECT
+        };
+
+        var prompt = QuizPrompts.BuildSingleTriviaQuestionPrompt(topic, sectionTitle, previousQuestion, otherQuestions, style);
+        return GenerateJsonWithRetryAsync<TriviaQuestionInformation>(prompt, schema, temperature: 0.8f);
+    }
+
+    /// <summary>One JSON-schema generation with the same retry and timeout rules as quiz generation.</summary>
+    private async Task<Result<T>> GenerateJsonWithRetryAsync<T>(string prompt, Schema schema, float temperature)
+        where T : class
+    {
+        var timeoutSeconds = options.Value.TimeoutSeconds;
+        var retryPipeline = new ResiliencePipelineBuilder()
+            .AddRetry(new RetryStrategyOptions
+            {
+                MaxRetryAttempts = 3,
+                Delay = TimeSpan.FromSeconds(2),
+                BackoffType = DelayBackoffType.Exponential,
+                UseJitter = true,
+                ShouldHandle = new PredicateBuilder()
+                    .Handle<HttpRequestException>()
+                    .Handle<TaskCanceledException>()
+                    .Handle<OperationCanceledException>()
+                    .Handle<ServerError>(),
+                OnRetry = args =>
+                {
+                    LogRetryAttempt(logger, args.AttemptNumber, args.Outcome.Exception?.Message ?? "Unknown error");
+                    return ValueTask.CompletedTask;
+                }
+            })
+            .Build();
+
+        try
+        {
+            return await retryPipeline.ExecuteAsync(async ct =>
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+
+                var client = new Client(apiKey: options.Value.ApiKey);
+                try
+                {
+                    var response = await client.Models.GenerateContentAsync(
+                            model: options.Value.ModelName,
+                            contents: prompt,
+                            config: new GenerateContentConfig
+                            {
+                                ResponseSchema = schema,
+                                ResponseMimeType = "application/json",
+                                Temperature = temperature
+                            })
+                        .WaitAsync(cts.Token)
+                        .ConfigureAwait(false);
+
+                    var text = response.Candidates?.FirstOrDefault()?.Content?.Parts?.FirstOrDefault()?.Text;
+                    if (string.IsNullOrEmpty(text))
+                    {
+                        LogEmptyResponseForQuizGeneration(logger);
+                        return Result.Failure<T>(GeminiErrors.NoContent);
+                    }
+
+                    var value = JsonSerializer.Deserialize<T>(text, JsonSerializerOptions);
+                    if (value is null)
+                    {
+                        LogDeserializationFailedForQuiz(logger);
+                        return Result.Failure<T>(GeminiErrors.DeserializationFailed);
+                    }
+
+                    return Result.Success(value);
+                }
+                catch (JsonException e)
+                {
+                    LogQuizGenerationRequestFailed(logger, e);
+                    return Result.Failure<T>(GeminiErrors.DeserializationFailed);
+                }
+                finally
+                {
+                    await client.DisposeAsync().ConfigureAwait(false);
+                }
+            }).ConfigureAwait(false);
+        }
+        catch (ServerError ex)
+        {
+            LogQuizGenerationRequestFailed(logger, ex);
+            return Result.Failure<T>(GeminiErrors.ServiceOverloaded);
+        }
+        catch (ClientError ex)
+        {
+            LogQuizGenerationRequestFailed(logger, ex);
+            return Result.Failure<T>(GeminiErrors.RequestFailed($"Generation rejected by AI service: {ex.Message}"));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            LogQuizGenerationRequestFailed(logger, ex);
+            return Result.Failure<T>(GeminiErrors.RequestFailed($"Generation failed after all retries: {ex.Message}"));
+        }
+    }
+
     public async Task<Result<SingleQuestionInformation>> GenerateSingleQuestionAsync(
         Song song,
         string sectionTitle,

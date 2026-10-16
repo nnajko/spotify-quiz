@@ -21,7 +21,8 @@ public static class PublicQuizSummaryProjection
         Title = q.Title,
         Description = q.Description,
         SectionCount = q.Sections.Count,
-        QuestionCount = q.Sections.Sum(s => s.Questions.Count),
+        QuestionCount = q.Sections.Sum(s => s.Questions.Count + s.TriviaQuestions.Count),
+        Kind = q.Kind.ToString(),
         CreatedAt = q.Created,
         PublishedAt = q.ReviewedAt,
         CreatorName = q.Owner != null

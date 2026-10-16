@@ -5,6 +5,7 @@ using Application.Abstractions.Messaging;
 using Application.Common.Models;
 using Application.Features.Quizzes.Commands;
 using Application.Features.Quizzes.Queries;
+using Application.Features.Trivia.Commands;
 
 using Carter;
 
@@ -34,6 +35,12 @@ public sealed class AdminGenerateQuizRequest
 
     /// <summary>Publish the quiz as soon as it's generated.</summary>
     public bool PublishImmediately { get; init; }
+
+    /// <summary>"Music" (default, from playlists) or "Trivia" (from <see cref="Topic"/>).</summary>
+    public string? Kind { get; init; }
+
+    /// <summary>Topic for a trivia quiz.</summary>
+    public string? Topic { get; init; }
 }
 
 public sealed class AdminGenerateQuizResponse
@@ -47,6 +54,9 @@ public sealed class PreviewQuizPromptRequest
     public string? Style { get; init; }
     public string? Theme { get; init; }
     public string? PromptGuidance { get; init; }
+
+    /// <summary>Set to preview the trivia prompt for this topic instead of the music prompt.</summary>
+    public string? Topic { get; init; }
 }
 
 /// <summary>
@@ -63,8 +73,28 @@ public sealed class AdminGenerateQuizEndpoint : ICarterModule
 
         group.MapPost("", async (
                 AdminGenerateQuizRequest request,
-                ICommandHandler<GenerateQuizCommand, JobInstance> handler) =>
+                ICommandHandler<GenerateQuizCommand, JobInstance> handler,
+                ICommandHandler<GenerateTriviaQuizCommand, JobInstance> triviaHandler) =>
             {
+                if (string.Equals(request.Kind, "Trivia", StringComparison.OrdinalIgnoreCase))
+                {
+                    var trivia = await triviaHandler.Handle(new GenerateTriviaQuizCommand
+                    {
+                        Topic = request.Topic ?? string.Empty,
+                        Style = GenerateQuizEndpoint.ParseStyle(request.Style),
+                        Length = GenerateQuizEndpoint.ParseLength(request.Length) ?? Domain.Enums.QuizLength.Medium,
+                        Theme = Normalize(request.Theme),
+                        PromptGuidance = Normalize(request.PromptGuidance),
+                        AddToSeason = Normalize(request.AddToSeason),
+                        PublishImmediately = request.PublishImmediately,
+                        SystemOwned = true
+                    }, CancellationToken.None).ConfigureAwait(false);
+
+                    return trivia.IsFailure
+                        ? Results.BadRequest(trivia.ApplicationError)
+                        : Results.Ok(new AdminGenerateQuizResponse { Identifier = trivia.Value.Identifier, QuizId = trivia.Value.QuizId });
+                }
+
                 var command = new GenerateQuizCommand
                 {
                     PlaylistUrl = request.PlaylistUrl,
@@ -100,7 +130,8 @@ public sealed class AdminGenerateQuizEndpoint : ICarterModule
                 {
                     Style = GenerateQuizEndpoint.ParseStyle(request.Style),
                     Theme = Normalize(request.Theme),
-                    PromptGuidance = Normalize(request.PromptGuidance)
+                    PromptGuidance = Normalize(request.PromptGuidance),
+                    Topic = Normalize(request.Topic)
                 };
                 var result = await handler.Handle(query, cancellationToken).ConfigureAwait(false);
                 return result.IsFailure ? Results.BadRequest(result.ApplicationError) : Results.Ok(result.Value);

@@ -28,6 +28,14 @@ internal sealed class QuizConfiguration : IEntityTypeConfiguration<Quiz>
         builder.Property(x => x.SourcePlaylistIds).HasMaxLength(Quiz.SourcePlaylistIdsMaxLength);
         builder.Property(x => x.Theme).HasMaxLength(SeasonCatalog.SlugMaxLength);
         builder.Property(x => x.GenerationGuidance).HasMaxLength(Quiz.GenerationGuidanceMaxLength);
+        builder.Property(x => x.Topic).HasMaxLength(Quiz.TopicMaxLength);
+        builder.Property(x => x.IsPartyOnly).HasDefaultValue(false);
+
+        // Stored as text like Style. No HasDefaultValue (EF would skip inserting Music = 0);
+        // existing rows get 'Music' from the migration.
+        builder.Property(x => x.Kind)
+            .HasConversion<string>()
+            .HasMaxLength(20);
 
         builder.Property(x => x.RejectionReason).HasMaxLength(500);
 

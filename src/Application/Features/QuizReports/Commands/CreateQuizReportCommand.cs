@@ -73,15 +73,21 @@ internal sealed partial class CreateQuizReportCommandHandler(
             return Result.Failure(QuizErrors.NotFound);
         }
 
+        // The question id is a song question in music quizzes and a trivia question in trivia quizzes.
+        Guid? songQuestionId = null;
+        Guid? triviaQuestionId = null;
         if (command.QuestionId is { } questionId)
         {
-            var belongsToQuiz = await context.Quizzes
-                .Where(q => q.Id == command.QuizId)
-                .SelectMany(q => q.Sections)
-                .SelectMany(s => s.Questions)
-                .AnyAsync(q => q.Id == questionId, cancellationToken)
-                .ConfigureAwait(false);
-            if (!belongsToQuiz)
+            var sections = context.Quizzes.Where(q => q.Id == command.QuizId).SelectMany(q => q.Sections);
+            if (await sections.SelectMany(s => s.Questions).AnyAsync(q => q.Id == questionId, cancellationToken).ConfigureAwait(false))
+            {
+                songQuestionId = questionId;
+            }
+            else if (await sections.SelectMany(s => s.TriviaQuestions).AnyAsync(q => q.Id == questionId, cancellationToken).ConfigureAwait(false))
+            {
+                triviaQuestionId = questionId;
+            }
+            else
             {
                 return Result.Failure(QuizReportErrors.UnknownQuestion);
             }
@@ -99,7 +105,8 @@ internal sealed partial class CreateQuizReportCommandHandler(
         {
             var duplicate = await context.QuizReports
                 .AnyAsync(r => r.QuizId == command.QuizId
-                               && r.QuestionId == command.QuestionId
+                               && r.QuestionId == songQuestionId
+                               && r.TriviaQuestionId == triviaQuestionId
                                && r.Reason == command.Reason
                                && r.ReporterUserId == reporterId
                                && r.Status == QuizReportStatus.Open,
@@ -114,7 +121,8 @@ internal sealed partial class CreateQuizReportCommandHandler(
         context.QuizReports.Add(new QuizReport
         {
             QuizId = command.QuizId,
-            QuestionId = command.QuestionId,
+            QuestionId = songQuestionId,
+            TriviaQuestionId = triviaQuestionId,
             Reason = command.Reason,
             Comment = comment,
             ReporterUserId = currentUser.UserId,

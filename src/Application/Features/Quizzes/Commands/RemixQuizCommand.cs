@@ -53,6 +53,8 @@ internal sealed partial class RemixQuizCommandHandler(
         var original = await context.Quizzes
             .Include(q => q.Sections)
             .ThenInclude(s => s.Questions)
+            .Include(q => q.Sections)
+            .ThenInclude(s => s.TriviaQuestions)
             .FirstOrDefaultAsync(q => q.Id == command.QuizId, cancellationToken)
             .ConfigureAwait(false);
 
@@ -84,6 +86,8 @@ internal sealed partial class RemixQuizCommandHandler(
             // repeatedly would be a way around the per-quiz regeneration cap
             RegenerationsUsed = quizSettings.RegenerationCap,
             Style = original.Style,
+            Kind = original.Kind,
+            Topic = original.Topic,
             SourcePlaylistIds = original.SourcePlaylistIds,
             Sections = new Collection<Section>([.. original.Sections
                 .OrderBy(s => s.Order)
@@ -101,6 +105,18 @@ internal sealed partial class RemixQuizCommandHandler(
                             SongId = question.SongId,
                             SongQuestion = question.SongQuestion,
                             SongAnswer = question.SongAnswer,
+                            Order = questionIndex
+                        })]),
+                    TriviaQuestions = new Collection<TriviaQuestion>([.. section.TriviaQuestions
+                        .OrderBy(q => q.Order)
+                        .ThenBy(q => q.Created)
+                        .Select((question, questionIndex) => new TriviaQuestion
+                        {
+                            Text = question.Text,
+                            CorrectAnswer = question.CorrectAnswer,
+                            WrongAnswer1 = question.WrongAnswer1,
+                            WrongAnswer2 = question.WrongAnswer2,
+                            WrongAnswer3 = question.WrongAnswer3,
                             Order = questionIndex
                         })])
                 })])

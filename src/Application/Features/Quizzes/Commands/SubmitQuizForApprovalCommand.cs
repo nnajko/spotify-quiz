@@ -54,6 +54,12 @@ internal sealed class SubmitQuizForApprovalCommandHandler(
             return Result.Failure<QuizSubmissionDto>(QuizErrors.NotAuthorized);
         }
 
+        // Parties started straight from a playlist have no questions to review or publish.
+        if (quiz.IsPartyOnly)
+        {
+            return Result.Failure<QuizSubmissionDto>(PartyErrors.CannotPublish);
+        }
+
         // Check current status - can only submit if Draft
         if (quiz.PublicationStatus == PublicationStatus.PendingApproval)
         {

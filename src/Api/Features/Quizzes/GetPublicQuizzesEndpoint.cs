@@ -20,6 +20,7 @@ public sealed class GetPublicQuizzesEndpoint : ICarterModule
                 int? pageSize,
                 string? search,
                 string? sort,
+                string? kind,
                 IQueryHandler<GetPublicQuizzesQuery, PublicQuizzesResponse> queryHandler) =>
             {
                 // Default to Latest. Recognised values: "latest" (default), "top_rated".
@@ -31,7 +32,11 @@ public sealed class GetPublicQuizzesEndpoint : ICarterModule
                     Page: page ?? 1,
                     PageSize: pageSize ?? 12,
                     Search: search,
-                    Sort: parsedSort);
+                    Sort: parsedSort,
+                    // "Music" or "Trivia" (case-insensitive); anything else means all kinds.
+                    Kind: Enum.TryParse<Domain.Enums.QuizKind>(kind, ignoreCase: true, out var parsedKind) && Enum.IsDefined(parsedKind) && !int.TryParse(kind, out _)
+                        ? parsedKind
+                        : null);
 
                 var result = await queryHandler.Handle(query).ConfigureAwait(false);
 

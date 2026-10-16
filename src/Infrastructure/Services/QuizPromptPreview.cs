@@ -18,4 +18,7 @@ internal sealed class QuizPromptPreview : IQuizPromptPreview
 
     public string BuildQuizPrompt(QuizStyle style, QuizPromptExtras extras) =>
         QuizPrompts.BuildQuizPrompt(SampleSongs, style, QuizPrompts.DecisiveCategories[0], extras);
+
+    public string BuildTriviaPrompt(string topic, QuizStyle style, QuizPromptExtras extras) =>
+        QuizPrompts.BuildTriviaPrompt(topic, SharedKernel.QuizSongLimits.MediumLength, style, QuizPrompts.DecisiveCategories[0], extras);
 }

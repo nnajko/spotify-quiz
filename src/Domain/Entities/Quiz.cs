@@ -144,6 +144,21 @@ public class Quiz : BaseAuditableEntity
     /// <summary>Max length of <see cref="GenerationGuidance"/>.</summary>
     public const int GenerationGuidanceMaxLength = 1000;
 
+    /// <summary>Music quiz (songs) or trivia quiz (multiple-choice questions from a topic).</summary>
+    public QuizKind Kind { get; init; } = QuizKind.Music;
+
+    /// <summary>The topic a trivia quiz was generated from. Null for music quizzes.</summary>
+    public string? Topic { get; init; }
+
+    /// <summary>Max length of <see cref="Topic"/>.</summary>
+    public const int TopicMaxLength = 200;
+
+    /// <summary>
+    /// A party started straight from a playlist: songs only, no AI questions, free. Played in
+    /// party mode (multiple choice), never listed publicly and can't be submitted for review.
+    /// </summary>
+    public bool IsPartyOnly { get; init; }
+
     /// <summary>
     /// Whether this quiz is publicly visible (derived from PublicationStatus).
     /// </summary>

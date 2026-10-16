@@ -25,6 +25,11 @@ internal sealed class QuizReportConfiguration : IEntityTypeConfiguration<QuizRep
             .HasForeignKey(x => x.QuestionId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        builder.HasOne(x => x.TriviaQuestion)
+            .WithMany()
+            .HasForeignKey(x => x.TriviaQuestionId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         builder.HasOne(x => x.ReporterUser)
             .WithMany()
             .HasForeignKey(x => x.ReporterUserId)
@@ -34,6 +39,7 @@ internal sealed class QuizReportConfiguration : IEntityTypeConfiguration<QuizRep
         builder.HasIndex(x => new { x.QuizId, x.Status });
         builder.HasIndex(x => new { x.Status, x.CreatedAt });
         builder.HasIndex(x => x.QuestionId);
+        builder.HasIndex(x => x.TriviaQuestionId);
         builder.HasIndex(x => x.ReporterUserId);
     }
 }

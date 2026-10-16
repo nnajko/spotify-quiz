@@ -25,4 +25,19 @@ public interface IAiService
         string? previousQuestion,
         string? previousAnswer,
         QuizStyle style = QuizStyle.Classic);
+
+    /// <summary>Writes a multiple-choice trivia quiz (frågesport) on a user-given topic.</summary>
+    Task<Result<TriviaQuizInformation>> GetTriviaQuizAsync(
+        string topic,
+        int questionCount,
+        QuizStyle style = QuizStyle.Classic,
+        QuizPromptExtras? extras = null);
+
+    /// <summary>Writes one replacement trivia question for a section, different from the quiz's other questions.</summary>
+    Task<Result<TriviaQuestionInformation>> GenerateSingleTriviaQuestionAsync(
+        string topic,
+        string sectionTitle,
+        string? previousQuestion,
+        IReadOnlyList<string> otherQuestions,
+        QuizStyle style = QuizStyle.Classic);
 }

@@ -28,6 +28,10 @@ internal sealed partial class GenerateQuizJob(
 {
     internal const string Name = nameof(GenerateQuizJob);
 
+    /// <summary>Set (with the question count) for trivia quizzes, which have a topic instead of songs.</summary>
+    internal const string TriviaTopicKey = "TriviaTopic";
+    internal const string TriviaQuestionCountKey = "TriviaQuestionCount";
+
     private static readonly GenerationPhase[] ActivePhases =
     [
         GenerationPhase.Queued,
@@ -40,14 +44,15 @@ internal sealed partial class GenerateQuizJob(
         var jobData = context.MergedJobDataMap;
 
         var quizId = (Guid)jobData.Get("QuizId");
-        var songs = (Song[])jobData.Get("Songs");
+        var triviaTopic = jobData.Get(TriviaTopicKey) as string;
+        var songs = triviaTopic is null ? (Song[])jobData.Get("Songs") : [];
         var ownerId = jobData.Get("OwnerId") as Guid?;
         var rounds = jobData.Get("Rounds") as QuizRound[];
         var style = QuizStyleJobData.Read(jobData);
         var sourcePlaylistIds = jobData.Get("SourcePlaylists") as string;
         var extras = QuizGenerationExtrasJobData.Read(jobData);
 
-        LogStartingQuizGeneration(logger, quizId, songs.Length);
+        LogStartingQuizGeneration(logger, quizId, triviaTopic is null ? songs.Length : (int)jobData.Get(TriviaQuestionCountKey));
 
         var saved = false;
         try
@@ -63,7 +68,9 @@ internal sealed partial class GenerateQuizJob(
                 return;
             }
 
-            var quiz = await generateQuiz.GenerateQuizWithIdAsync(quizId, songs, ownerId, rounds, style, sourcePlaylistIds, extras).ConfigureAwait(false);
+            var quiz = triviaTopic is null
+                ? await generateQuiz.GenerateQuizWithIdAsync(quizId, songs, ownerId, rounds, style, sourcePlaylistIds, extras).ConfigureAwait(false)
+                : await generateQuiz.GenerateTriviaQuizWithIdAsync(quizId, triviaTopic, (int)jobData.Get(TriviaQuestionCountKey), ownerId, style, extras).ConfigureAwait(false);
             if (quiz.IsFailure)
             {
                 LogQuizGenerationFailed(logger, quizId, quiz.ApplicationError.Code, quiz.ApplicationError.Message);

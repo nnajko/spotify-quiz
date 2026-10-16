@@ -20,6 +20,9 @@ public sealed record PublicQuizSummaryDto
     public required string Title { get; init; }
     public required string Description { get; init; }
     public required int SectionCount { get; init; }
+
+    /// <summary>"Music" or "Trivia".</summary>
+    public string Kind { get; init; } = nameof(QuizKind.Music);
     public required int QuestionCount { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
     /// <summary>When the quiz was last approved for publication; content edits require re-approval, so this marks the last public content change (sitemap lastmod).</summary>
@@ -69,7 +72,8 @@ public sealed record GetPublicQuizzesQuery(
     int Page = 1,
     int PageSize = 12,
     string? Search = null,
-    PublicQuizSort Sort = PublicQuizSort.Latest
+    PublicQuizSort Sort = PublicQuizSort.Latest,
+    QuizKind? Kind = null
 ) : IQuery<PublicQuizzesResponse>;
 
 internal sealed class GetPublicQuizzesQueryHandler(
@@ -101,7 +105,7 @@ internal sealed class GetPublicQuizzesQueryHandler(
         // callers grow the cache without bound. Sort is part of the key so different sort orders
         // get different cache entries (and rating changes can drop just the top-rated ones).
         var cacheKey = terms is null && page <= MaxCachedPage && CachedPageSizes.Contains(pageSize)
-            ? CacheKeys.PublicQuizzes(page, pageSize, searchTerm: null, query.Sort.ToString())
+            ? CacheKeys.PublicQuizzes(page, pageSize, searchTerm: null, query.Sort.ToString(), query.Kind?.ToString())
             : null;
         if (cacheKey is not null)
         {
@@ -115,6 +119,11 @@ internal sealed class GetPublicQuizzesQueryHandler(
         var baseQuery = context.Quizzes
             .AsNoTracking()
             .Where(q => q.PublicationStatus == PublicationStatus.Approved);
+
+        if (query.Kind is { } kind)
+        {
+            baseQuery = baseQuery.Where(q => q.Kind == kind);
+        }
 
         // Apply search filter if provided. Split into terms so "rock johan" matches quizzes
         // where both words appear across any searchable field (title, description, creator

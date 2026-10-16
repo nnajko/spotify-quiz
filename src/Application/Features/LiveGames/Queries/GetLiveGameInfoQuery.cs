@@ -29,7 +29,8 @@ internal sealed class GetLiveGameInfoQueryHandler(ILiveGameStore store) : IQuery
             AcceptingPlayers = game.Phase != LiveGamePhase.Finished && playerCount < LiveGame.MaxPlayers,
             PlayerCount = playerCount,
             Teams = game.Teams,
-            Extras = game.Extras
+            Extras = game.Extras,
+            Mode = game.Mode
         };
         return Task.FromResult(result);
     }

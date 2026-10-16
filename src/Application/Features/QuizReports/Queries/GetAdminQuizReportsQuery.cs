@@ -69,9 +69,9 @@ internal sealed class GetAdminQuizReportsQueryHandler(
                 r.QuizId,
                 QuizTitle = r.Quiz!.Title,
                 r.Quiz.PublicationStatus,
-                r.QuestionId,
-                QuestionText = r.Question != null ? r.Question.SongQuestion : null,
-                QuestionAnswer = r.Question != null ? r.Question.SongAnswer : null,
+                QuestionId = r.QuestionId ?? r.TriviaQuestionId,
+                QuestionText = r.Question != null ? r.Question.SongQuestion : r.TriviaQuestion != null ? r.TriviaQuestion.Text : null,
+                QuestionAnswer = r.Question != null ? r.Question.SongAnswer : r.TriviaQuestion != null ? r.TriviaQuestion.CorrectAnswer : null,
                 SongTitle = r.Question != null
                     ? context.Songs.Where(s => s.Id == r.Question.SongId).Select(s => s.Title).FirstOrDefault()
                     : null,

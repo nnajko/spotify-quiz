@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 
+using Application.Common.MultipleChoice;
 using Application.Common.Scoring;
 
 using SharedKernel;
@@ -21,9 +22,24 @@ public enum LiveGamePhase
     Standings = 7
 }
 
+/// <summary>How a game is played.</summary>
+public enum LiveGameMode
+{
+    /// <summary>Music quiz: type the artist and answer the AI question about the song.</summary>
+    Classic = 0,
+
+    /// <summary>Music quiz as multiple choice: which song or which artist is playing, out of four.</summary>
+    Party = 1,
+
+    /// <summary>Trivia quiz: multiple-choice general knowledge questions, no songs.</summary>
+    Trivia = 2
+}
+
 /// <summary>One quiz question flattened out of its section, in play order.</summary>
 /// <param name="SectionIndex">Zero-based position of the question's section (round).</param>
 /// <param name="Year">The song's checked original release year, or null when the song has no year step.</param>
+/// <param name="Choice">The four options for a multiple-choice question (party and trivia), else null.</param>
+/// <param name="Prompt">For party questions: whether the options are song titles or artists.</param>
 public sealed record LiveGameQuestion(
     Guid Id,
     string SectionTitle,
@@ -32,7 +48,12 @@ public sealed record LiveGameQuestion(
     string? Artist,
     string? SongTitle,
     int SectionIndex = 0,
-    int? Year = null);
+    int? Year = null,
+    MultipleChoiceQuestion? Choice = null,
+    PartyPrompt? Prompt = null)
+{
+    public bool IsMultipleChoice => Choice is not null;
+}
 
 /// <summary>Optional game extras the host picks when creating the game. All are on by default.</summary>
 public sealed record LiveGameExtras
@@ -90,6 +111,13 @@ public sealed class LiveGame
     internal const int QuickBonus = 2;
     internal static readonly TimeSpan SpeedBonusWindow = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// Multiple choice: a correct answer is worth 10, plus up to 10 more the faster it comes
+    /// (linearly down to 0 at <see cref="ChoiceSpeedWindow"/>) when the speed bonus is on.
+    /// </summary>
+    internal const int MaxChoiceSpeedBonus = 10;
+    internal static readonly TimeSpan ChoiceSpeedWindow = TimeSpan.FromSeconds(20);
+
     private const int LeaderboardSize = 5;
 
     /// <summary>Longest away time a phone may report on its own (when the server never saw it leave).</summary>
@@ -126,7 +154,8 @@ public sealed class LiveGame
         IReadOnlyList<string> teams,
         DateTimeOffset now,
         bool isPublicQuiz = false,
-        LiveGameExtras? extras = null)
+        LiveGameExtras? extras = null,
+        LiveGameMode mode = LiveGameMode.Classic)
     {
         Code = code;
         QuizId = quizId;
@@ -138,6 +167,7 @@ public sealed class LiveGame
         DecisiveAnswer = decisiveAnswer;
         Teams = teams;
         IsPublicQuiz = isPublicQuiz;
+        Mode = mode;
         Extras = extras ?? LiveGameExtras.All;
         var roundCount = questions.Count == 0 ? 0 : questions.Max(q => q.SectionIndex) + 1;
         FinalRoundStartIndex = Extras.DoubleFinal && roundCount >= 2
@@ -166,6 +196,8 @@ public sealed class LiveGame
 
     public LiveGameExtras Extras { get; }
 
+    public LiveGameMode Mode { get; }
+
     /// <summary>Index of the first question of the double-points final round, or null when there is none.</summary>
     public int? FinalRoundStartIndex { get; }
 
@@ -173,7 +205,7 @@ public sealed class LiveGame
 
     /// <summary>Whether players are asked for the year of this question's song.</summary>
     public bool HasYearStep(int index) =>
-        Extras.GuessYear && index >= 0 && index < Questions.Count && Questions[index].Year is not null;
+        Extras.GuessYear && index >= 0 && index < Questions.Count && Questions[index].Year is not null && !Questions[index].IsMultipleChoice;
     public DateTimeOffset CreatedAt { get; }
 
     public DateTimeOffset LastActivityAt
@@ -567,6 +599,11 @@ public sealed class LiveGame
             }
 
             var question = Questions[_currentIndex];
+            if (question.IsMultipleChoice)
+            {
+                return Result.Failure(LiveGameErrors.InvalidAnswer);
+            }
+
             var artistCorrect = FuzzyMatcher.IsArtistMatch(artistText, question.Artist);
             var answerCorrect = FuzzyMatcher.IsExactMatch(answerText, question.Answer);
             var elapsed = now - _questionOpenedAt;
@@ -589,6 +626,52 @@ public sealed class LiveGame
                     elapsed,
                     Extras.SpeedBonus,
                     IsFinalRound(_currentIndex)));
+            _lastActivityAt = now;
+            return Result.Success();
+        }
+    }
+
+    /// <summary>Locks in a multiple-choice answer (option 0–3) for the open question. One tap, no changing.</summary>
+    public Result SubmitChoice(Guid playerId, int option, DateTimeOffset now)
+    {
+        if (!MultipleChoiceRules.IsValidChoice(option))
+        {
+            return Result.Failure(LiveGameErrors.InvalidAnswer);
+        }
+
+        lock (_lock)
+        {
+            if (_phase != LiveGamePhase.Question || _currentIndex < 0 || _revealed.Contains(_currentIndex))
+            {
+                return Result.Failure(LiveGameErrors.AnswersClosed);
+            }
+
+            if (!_players.ContainsKey(playerId))
+            {
+                return Result.Failure(LiveGameErrors.PlayerNotFound);
+            }
+
+            var question = Questions[_currentIndex];
+            if (question.Choice is not { } choice)
+            {
+                return Result.Failure(LiveGameErrors.InvalidAnswer);
+            }
+
+            var answers = _answers.TryGetValue(_currentIndex, out var existing) ? existing : _answers[_currentIndex] = [];
+            if (answers.ContainsKey(playerId))
+            {
+                return Result.Failure(LiveGameErrors.AlreadyAnswered);
+            }
+
+            var correct = option == choice.CorrectIndex;
+            answers[playerId] = new LiveGameAnswer(
+                string.Empty,
+                choice.Options[option],
+                false,
+                correct,
+                null,
+                CalculateChoicePoints(correct, now - _questionOpenedAt, Extras.SpeedBonus, IsFinalRound(_currentIndex)),
+                option);
             _lastActivityAt = now;
             return Result.Success();
         }
@@ -677,6 +760,8 @@ public sealed class LiveGame
             var movement = BuildMovement(scores);
             var currentAnswers = _currentIndex >= 0 && _answers.TryGetValue(_currentIndex, out var a) ? a : null;
             var showResults = _phase is LiveGamePhase.Reveal or LiveGamePhase.Scoreboard or LiveGamePhase.Standings && currentAnswers is not null;
+            var current = CurrentQuestionOrNull();
+            var choiceRevealed = current?.Choice is not null && IsCurrentRevealed();
 
             return new LiveGameHostView
             {
@@ -694,6 +779,12 @@ public sealed class LiveGame
                 CorrectYear = _phase is LiveGamePhase.Reveal or LiveGamePhase.Scoreboard or LiveGamePhase.Standings && HasYearStep(_currentIndex)
                     ? Questions[_currentIndex].Year
                     : null,
+                Mode = Mode,
+                CurrentQuestionId = _currentIndex >= 0 && _currentIndex < Questions.Count ? Questions[_currentIndex].Id : null,
+                Prompt = current?.Prompt?.ToString(),
+                Options = current?.Choice?.Options,
+                CorrectOption = choiceRevealed ? current!.Choice!.CorrectIndex : null,
+                OptionCounts = choiceRevealed ? CountChoices(currentAnswers) : null,
                 Teams = BuildTeamScores(scores, movement),
                 Players = _players.Values
                     .OrderByDescending(p => scores[p.Id])
@@ -731,6 +822,7 @@ public sealed class LiveGame
                             ArtistCorrect = kv.Value.ArtistCorrect,
                             AnswerCorrect = kv.Value.AnswerCorrect,
                             Year = kv.Value.Year,
+                            Choice = kv.Value.Choice,
                             Points = kv.Value.Points.Total,
                             Breakdown = kv.Value.Points
                         })
@@ -800,6 +892,10 @@ public sealed class LiveGame
                 HasAnswered = _phase == LiveGamePhase.Decisive || _phase == LiveGamePhase.DecisiveReveal
                     ? _decisiveAnswers.ContainsKey(playerId)
                     : myAnswer is not null,
+                Mode = Mode,
+                Prompt = question?.Prompt?.ToString(),
+                Options = question?.Choice?.Options,
+                YourChoice = myAnswer?.Choice,
                 // Correct answers are only included once the question is revealed.
                 Result = isRevealed
                     ? new LiveGamePlayerResult
@@ -813,6 +909,8 @@ public sealed class LiveGame
                         AnswerCorrect = myAnswer?.AnswerCorrect ?? false,
                         CorrectYear = HasYearStep(_currentIndex) ? question.Year : null,
                         YourYear = myAnswer?.Year,
+                        CorrectOption = question.Choice?.CorrectIndex,
+                        YourChoice = myAnswer?.Choice,
                         Points = myAnswer?.Points.Total ?? 0,
                         Breakdown = myAnswer?.Points ?? LiveGamePointsBreakdown.Zero
                     }
@@ -868,6 +966,55 @@ public sealed class LiveGame
             Speed = speed,
             Multiplier = finalRound ? 2 : 1
         };
+    }
+
+    /// <summary>
+    /// Multiple choice: 10 for the right option, plus a speed bonus from 10 (instant) down to 0 at
+    /// <see cref="ChoiceSpeedWindow"/>, and everything doubled in the final round.
+    /// </summary>
+    internal static LiveGamePointsBreakdown CalculateChoicePoints(bool correct, TimeSpan elapsed, bool speedBonus, bool finalRound)
+    {
+        var speed = 0;
+        if (correct && speedBonus)
+        {
+            var remaining = 1 - Math.Clamp(elapsed / ChoiceSpeedWindow, 0, 1);
+            speed = (int)Math.Round(MaxChoiceSpeedBonus * remaining, MidpointRounding.AwayFromZero);
+        }
+
+        return new LiveGamePointsBreakdown
+        {
+            Answer = correct ? PointsPerCorrectPart : 0,
+            Speed = speed,
+            Multiplier = finalRound ? 2 : 1
+        };
+    }
+
+    private LiveGameQuestion? CurrentQuestionOrNull() =>
+        _currentIndex >= 0 && _currentIndex < Questions.Count
+        && _phase is LiveGamePhase.Question or LiveGamePhase.Reveal or LiveGamePhase.Scoreboard or LiveGamePhase.Standings
+            ? Questions[_currentIndex]
+            : null;
+
+    private bool IsCurrentRevealed() =>
+        _currentIndex >= 0 && _revealed.Contains(_currentIndex) && _phase != LiveGamePhase.Question;
+
+    private static int[] CountChoices(Dictionary<Guid, LiveGameAnswer>? answers)
+    {
+        var counts = new int[MultipleChoiceRules.OptionCount];
+        if (answers is null)
+        {
+            return counts;
+        }
+
+        foreach (var answer in answers.Values)
+        {
+            if (answer.Choice is { } choice && MultipleChoiceRules.IsValidChoice(choice))
+            {
+                counts[choice]++;
+            }
+        }
+
+        return counts;
     }
 
     private static int? IndexOfFirst(IReadOnlyList<LiveGameQuestion> questions, int sectionIndex)
@@ -1151,4 +1298,5 @@ internal sealed record LiveGameAnswer(
     bool ArtistCorrect,
     bool AnswerCorrect,
     int? Year,
-    LiveGamePointsBreakdown Points);
+    LiveGamePointsBreakdown Points,
+    int? Choice = null);

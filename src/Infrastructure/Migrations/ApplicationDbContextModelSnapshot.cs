@@ -570,6 +570,16 @@ namespace Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<bool>("IsPartyOnly")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<DateTimeOffset>("LastModified")
                         .HasColumnType("timestamp with time zone");
 
@@ -636,6 +646,10 @@ namespace Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Topic")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
 
@@ -937,11 +951,16 @@ namespace Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<Guid?>("TriviaQuestionId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("QuestionId");
 
                     b.HasIndex("ReporterUserId");
+
+                    b.HasIndex("TriviaQuestionId");
 
                     b.HasIndex("QuizId", "Status");
 
@@ -1200,6 +1219,64 @@ namespace Infrastructure.Migrations
                     b.HasIndex("YearCheckedOnUtc");
 
                     b.ToTable("Songs");
+                });
+
+            modelBuilder.Entity("Domain.Entities.TriviaQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CorrectAnswer")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("LastModified")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastModifiedBy")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Order")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<Guid>("SectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("WrongAnswer1")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("WrongAnswer2")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("WrongAnswer3")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SectionId");
+
+                    b.ToTable("TriviaQuestions");
                 });
 
             modelBuilder.Entity("Domain.Entities.User", b =>
@@ -1503,11 +1580,18 @@ namespace Infrastructure.Migrations
                         .HasForeignKey("ReporterUserId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Domain.Entities.TriviaQuestion", "TriviaQuestion")
+                        .WithMany()
+                        .HasForeignKey("TriviaQuestionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Question");
 
                     b.Navigation("Quiz");
 
                     b.Navigation("ReporterUser");
+
+                    b.Navigation("TriviaQuestion");
                 });
 
             modelBuilder.Entity("Domain.Entities.QuizScore", b =>
@@ -1562,6 +1646,17 @@ namespace Infrastructure.Migrations
                     b.Navigation("Quiz");
                 });
 
+            modelBuilder.Entity("Domain.Entities.TriviaQuestion", b =>
+                {
+                    b.HasOne("Domain.Entities.Section", "Section")
+                        .WithMany("TriviaQuestions")
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Section");
+                });
+
             modelBuilder.Entity("QuestionSection", b =>
                 {
                     b.HasOne("Domain.Entities.Question", null)
@@ -1602,6 +1697,11 @@ namespace Infrastructure.Migrations
                     b.Navigation("Favorites");
 
                     b.Navigation("Ratings");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Section", b =>
+                {
+                    b.Navigation("TriviaQuestions");
                 });
 #pragma warning restore 612, 618
         }

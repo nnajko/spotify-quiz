@@ -2,6 +2,7 @@ using Application.Abstractions.Messaging;
 using Application.Common.Constants;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
+using Application.Common.MultipleChoice;
 using Application.Common.Scoring;
 
 using Domain.Enums;
@@ -41,6 +42,8 @@ internal sealed class GetQuizQueryHandler(
             .AsNoTracking()
             .Include(x => x.Sections)
             .ThenInclude(x => x.Questions)
+            .Include(x => x.Sections)
+            .ThenInclude(x => x.TriviaQuestions)
             .Where(x => x.Id == query.Id)
             .FirstOrDefaultAsync(cancellationToken: cancellationToken)
             .ConfigureAwait(false);
@@ -119,6 +122,9 @@ internal sealed class GetQuizQueryHandler(
             CanReplaceSongs = quiz.SourcePlaylistIds != null,
             Theme = quiz.Theme,
             GenerationGuidance = currentUser.IsAdmin ? quiz.GenerationGuidance : null,
+            Kind = quiz.Kind.ToString(),
+            Topic = quiz.Topic,
+            IsPartyOnly = quiz.IsPartyOnly,
             RejectionReason = quiz.RejectionReason,
             ModerationFeedback = quiz.ModerationFeedback,
             OwnerId = quiz.OwnerId,
@@ -146,7 +152,14 @@ internal sealed class GetQuizQueryHandler(
                     Id = s.Id,
                     Title = s.Title,
                     Description = s.Description,
-                    Questions = s.Questions
+                    // A section holds either trivia questions or song questions, never both.
+                    Questions = s.TriviaQuestions.Count > 0
+                        ? s.TriviaQuestions
+                            .OrderBy(t => t.Order)
+                            .ThenBy(t => t.Created)
+                            .Select(TriviaQuestionMapping.ToDto)
+                            .ToList()
+                        : s.Questions
                         .OrderBy(q => q.Order)
                         .ThenBy(q => q.Created)
                         .Select(q => new QuestionDto

@@ -39,6 +39,12 @@ public sealed record AdminQuizSummaryDto
     public required int RatingCount { get; init; }
     public required int OpenReports { get; init; }
     public required QuizStyle QuizStyle { get; init; }
+
+    /// <summary>Music or trivia. For trivia quizzes <see cref="SongCount"/> is the number of questions.</summary>
+    public QuizKind Kind { get; init; }
+
+    /// <summary>A party started straight from a playlist (never published).</summary>
+    public bool IsPartyOnly { get; init; }
 }
 
 /// <summary>
@@ -166,7 +172,9 @@ internal sealed class GetAllQuizzesQueryHandler(
                 OwnerDisplayName = x.Quiz.Owner != null
                     ? (x.Quiz.Owner.FirstName + " " + x.Quiz.Owner.LastName).Trim()
                     : null,
-                SongCount = x.Quiz.Sections.Sum(s => s.Questions.Count),
+                SongCount = x.Quiz.Sections.Sum(s => s.Questions.Count + s.TriviaQuestions.Count),
+                Kind = x.Quiz.Kind,
+                IsPartyOnly = x.Quiz.IsPartyOnly,
                 Plays = x.Plays,
                 AverageRating = x.Quiz.RatingAverage,
                 RatingCount = x.Quiz.RatingCount,

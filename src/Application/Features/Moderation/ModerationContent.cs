@@ -49,6 +49,19 @@ internal sealed record ModerationContent(
                     linkedSongs.Add(new ModerationSong(prefix, song.Artist, song.Title));
                 }
             }
+
+            var trivia = section.TriviaQuestions.OrderBy(q => q.Order).ThenBy(q => q.Created).ToList();
+            for (var q = 0; q < trivia.Count; q++)
+            {
+                var question = trivia[q];
+                var prefix = $"sections[{s + 1}].questions[{q + 1}]";
+                fields.Add(new($"{prefix}.question", question.Text));
+                fields.Add(new($"{prefix}.answer", question.CorrectAnswer));
+                for (var w = 0; w < question.WrongAnswers.Count; w++)
+                {
+                    fields.Add(new($"{prefix}.wrongAnswers[{w + 1}]", question.WrongAnswers[w]));
+                }
+            }
         }
 
         return new ModerationContent(fields, linkedSongs, Hash(fields, quiz.CoverImageUrl));

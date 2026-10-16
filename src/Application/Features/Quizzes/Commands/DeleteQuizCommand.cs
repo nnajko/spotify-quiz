@@ -43,6 +43,13 @@ internal sealed class DeleteQuizCommandHandler(
         // Store quiz info before deletion for cache invalidation
         var wasPublic = quiz.IsPublic;
 
+        // Trivia sections belong to this quiz alone, so they go with it (and their questions with
+        // them). Music sections are only detached, as before.
+        if (quiz.Kind == Domain.Enums.QuizKind.Trivia)
+        {
+            context.Sections.RemoveRange(quiz.Sections);
+        }
+
         // Clear sections association (but don't delete sections themselves)
         quiz.Sections.Clear();
 

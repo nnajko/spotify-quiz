@@ -21,6 +21,26 @@ public sealed record LiveGameHostView
 
     /// <summary>The current song's year once the question is revealed.</summary>
     public int? CorrectYear { get; init; }
+
+    public LiveGameMode Mode { get; init; }
+
+    /// <summary>
+    /// The current question's id. Party games skip songs without a preview clip, so the index
+    /// doesn't always match the quiz's own question order; the host screen looks questions up by id.
+    /// </summary>
+    public Guid? CurrentQuestionId { get; init; }
+
+    /// <summary>Party questions: "Title" or "Artist". Null for other questions.</summary>
+    public string? Prompt { get; init; }
+
+    /// <summary>The current multiple-choice question's four options (A–D). Null for typed questions.</summary>
+    public IReadOnlyList<string>? Options { get; init; }
+
+    /// <summary>Index of the right option, only once the question is revealed (the TV is visible to everyone).</summary>
+    public int? CorrectOption { get; init; }
+
+    /// <summary>How many players picked each option, only once the question is revealed.</summary>
+    public IReadOnlyList<int>? OptionCounts { get; init; }
     public required IReadOnlyList<LiveGameTeamScore> Teams { get; init; }
     public required IReadOnlyList<LiveGamePlayerSummary> Players { get; init; }
     public required int AnsweredCount { get; init; }
@@ -55,6 +75,17 @@ public sealed record LiveGamePlayerView
     /// <summary>Whether the current question is in the double-points final round.</summary>
     public required bool IsFinalRound { get; init; }
     public required bool HasAnswered { get; init; }
+
+    public LiveGameMode Mode { get; init; }
+
+    /// <summary>Party questions: "Title" or "Artist". Null for other questions.</summary>
+    public string? Prompt { get; init; }
+
+    /// <summary>The current multiple-choice question's four options. Never says which is right before the reveal.</summary>
+    public IReadOnlyList<string>? Options { get; init; }
+
+    /// <summary>The option this player locked in for the current question, if any.</summary>
+    public int? YourChoice { get; init; }
     public LiveGamePlayerResult? Result { get; init; }
     public required int Score { get; init; }
     public required int Rank { get; init; }
@@ -86,6 +117,10 @@ public sealed record LiveGamePlayerResult
     public required bool AnswerCorrect { get; init; }
     public int? CorrectYear { get; init; }
     public int? YourYear { get; init; }
+
+    /// <summary>Multiple choice: the right option and the one this player picked.</summary>
+    public int? CorrectOption { get; init; }
+    public int? YourChoice { get; init; }
     public required int Points { get; init; }
     public required LiveGamePointsBreakdown Breakdown { get; init; }
 }
@@ -142,6 +177,9 @@ public sealed record LiveGameAnswerResult
     public required bool ArtistCorrect { get; init; }
     public required bool AnswerCorrect { get; init; }
     public int? Year { get; init; }
+
+    /// <summary>Multiple choice: the option the player picked.</summary>
+    public int? Choice { get; init; }
     public required int Points { get; init; }
     public required LiveGamePointsBreakdown Breakdown { get; init; }
 }
@@ -161,6 +199,7 @@ public sealed record LiveGameInfoDto
     public required int PlayerCount { get; init; }
     public required IReadOnlyList<string> Teams { get; init; }
     public required LiveGameExtras Extras { get; init; }
+    public LiveGameMode Mode { get; init; }
 }
 
 public sealed record CreatedLiveGameDto

@@ -1,8 +1,10 @@
 using Application.Abstractions.Messaging;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
+using Application.Common.MultipleChoice;
 
 using Domain.Entities;
+using Domain.Enums;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -48,6 +50,9 @@ internal sealed class GetQuizzesQueryHandler(
                 CoverImageThumbUrl = x.CoverImageThumbUrl,
                 CoverImageAuthor = x.CoverImageAuthor,
                 CoverImageAuthorUrl = x.CoverImageAuthorUrl,
+                Kind = x.Kind.ToString(),
+                Topic = x.Topic,
+                IsPartyOnly = x.IsPartyOnly,
                 Sections = x.Sections.Select(s => new SectionDto
                 {
                     Id = s.Id,
@@ -65,6 +70,40 @@ internal sealed class GetQuizzesQueryHandler(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return quizzes;
+        return await AddTriviaQuestionsAsync(quizzes, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Trivia sections have no song questions; fill in their multiple-choice questions instead.</summary>
+    private async Task<List<QuizDto>> AddTriviaQuestionsAsync(List<QuizDto> quizzes, CancellationToken cancellationToken)
+    {
+        var triviaSectionIds = quizzes
+            .Where(q => q.Kind == nameof(QuizKind.Trivia))
+            .SelectMany(q => q.Sections)
+            .Select(s => s.Id)
+            .ToList();
+        if (triviaSectionIds.Count == 0)
+        {
+            return quizzes;
+        }
+
+        var bySection = (await context.TriviaQuestions
+                .AsNoTracking()
+                .Where(t => triviaSectionIds.Contains(t.SectionId))
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false))
+            .GroupBy(t => t.SectionId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<QuestionDto>)[.. g.OrderBy(t => t.Order).ThenBy(t => t.Created).Select(TriviaQuestionMapping.ToDto)]);
+
+        return [.. quizzes.Select(quiz => quiz.Kind != nameof(QuizKind.Trivia)
+            ? quiz
+            : quiz with
+            {
+                Sections = [.. quiz.Sections.Select(section => section with
+                {
+                    Questions = bySection.GetValueOrDefault(section.Id) ?? []
+                })]
+            })];
     }
 }

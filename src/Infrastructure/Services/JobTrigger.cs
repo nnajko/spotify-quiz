@@ -53,6 +53,44 @@ public class JobTrigger(ISchedulerFactory schedulerFactory) : IJobTrigger
         return trigger.JobKey.Name;
     }
 
+    public async Task<string> TriggerGenerateTriviaQuizJob(Guid quizId, string topic, int questionCount, Guid? ownerId, QuizStyle style = QuizStyle.Classic, QuizGenerationExtras? extras = null)
+    {
+        var scheduler = await schedulerFactory.GetScheduler().ConfigureAwait(false);
+
+        var jobData = new JobDataMap
+        {
+            { "QuizId", quizId },
+            { GenerateQuizJob.TriviaTopicKey, topic },
+            { GenerateQuizJob.TriviaQuestionCountKey, questionCount },
+            { "OwnerId", ownerId },
+            { "Style", style.ToString() }
+        };
+        QuizGenerationExtrasJobData.Write(jobData, extras);
+
+        var jobKey = new JobKey(GenerateQuizJob.Name);
+        if (!await scheduler.CheckExists(jobKey).ConfigureAwait(false))
+        {
+            var jobDetail = JobBuilder.Create<GenerateQuizJob>()
+                .WithIdentity(jobKey)
+                .StoreDurably()
+                .Build();
+
+            await scheduler.AddJob(jobDetail, true).ConfigureAwait(false);
+        }
+
+        var trigger = TriggerBuilder
+            .Create()
+            .ForJob(jobKey)
+            .WithIdentity($"trigger-generate-trivia-{quizId}")
+            .UsingJobData(jobData)
+            .StartNow()
+            .Build();
+
+        await scheduler.ScheduleJob(trigger).ConfigureAwait(false);
+
+        return trigger.JobKey.Name;
+    }
+
     public async Task<string> TriggerUpdateSongsAndGenerateQuizJob(Guid quizId, Guid[] songIds, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic, string? sourcePlaylistIds = null, QuizGenerationExtras? extras = null)
     {
         var scheduler = await schedulerFactory.GetScheduler().ConfigureAwait(false);

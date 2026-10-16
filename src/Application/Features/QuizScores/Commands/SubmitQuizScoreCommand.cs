@@ -84,7 +84,8 @@ internal sealed class SubmitQuizScoreCommandHandler(
                 section.Id,
                 section.Order,
                 section.Created,
-                Questions = section.Questions.Select(question => new { question.Id, question.SongId, question.SongAnswer }).ToList()
+                Questions = section.Questions.Select(question => new { question.Id, question.SongId, question.SongAnswer }).ToList(),
+                Trivia = section.TriviaQuestions.Select(question => new { question.Id, question.CorrectAnswer }).ToList()
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -93,24 +94,34 @@ internal sealed class SubmitQuizScoreCommandHandler(
         var songs = await context.Songs
             .AsNoTracking()
             .Where(song => songIds.Contains(song.Id))
-            .Select(song => new { song.Id, song.Artist, song.Year, song.IsYearReliable })
+            .Select(song => new SongRow(song.Id, song.Artist, song.Year, song.IsYearReliable))
             .ToDictionaryAsync(song => song.Id, cancellationToken)
             .ConfigureAwait(false);
 
         // Rounds in play order (same order as the quiz page); empty sections aren't rounds.
         var orderedSections = sections
-            .Where(s => s.Questions.Count > 0)
+            .Where(s => s.Questions.Count > 0 || s.Trivia.Count > 0)
             .OrderBy(s => s.Order)
             .ThenBy(s => s.Created)
             .ToList();
+        // Trivia questions are multiple choice: the answer is the chosen option's text, worth one
+        // point like a correct question answer, and there is no artist part.
         var rows = orderedSections
             .SelectMany(section => section.Questions.Select(question => new
             {
                 SectionId = section.Id,
                 question.Id,
                 question.SongAnswer,
-                Song = songs.GetValueOrDefault(question.SongId)
-            }))
+                Song = songs.GetValueOrDefault(question.SongId),
+                IsTrivia = false
+            }).Concat(section.Trivia.Select(question => new
+            {
+                SectionId = section.Id,
+                question.Id,
+                SongAnswer = question.CorrectAnswer,
+                Song = (SongRow?)null,
+                IsTrivia = true
+            })))
             .ToList();
 
         var byId = rows.GroupBy(q => q.Id).ToDictionary(g => g.Key, g => g.First());
@@ -137,11 +148,11 @@ internal sealed class SubmitQuizScoreCommandHandler(
             var multiplier = row.SectionId == finalRound ? 2 : 1;
             command.Answers.TryGetValue(row.Id, out var answer);
             var answerCorrect = answer is not null && FuzzyMatcher.IsExactMatch(answer.Answer, row.SongAnswer);
-            var artistCorrect = answer is not null && FuzzyMatcher.IsArtistMatch(answer.Artist, row.Song?.Artist);
+            var artistCorrect = !row.IsTrivia && answer is not null && FuzzyMatcher.IsArtistMatch(answer.Artist, row.Song?.Artist);
             correctAnswers += answerCorrect ? 1 : 0;
             correctArtists += artistCorrect ? 1 : 0;
             points += ((answerCorrect ? 1 : 0) + (artistCorrect ? 1 : 0)) * multiplier;
-            maxPoints += 2 * multiplier;
+            maxPoints += (row.IsTrivia ? 1 : 2) * multiplier;
 
             var year = row.Song is null
                 ? null
@@ -223,3 +234,5 @@ internal sealed class SubmitQuizScoreCommandHandler(
         };
     }
 }
+
+internal sealed record SongRow(Guid Id, string Artist, int Year, bool IsYearReliable);

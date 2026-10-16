@@ -17,6 +17,9 @@ public sealed record PreviewQuizPromptQuery : IQuery<QuizPromptPreviewDto>
     public QuizStyle Style { get; init; } = QuizStyle.Classic;
     public string? Theme { get; init; }
     public string? PromptGuidance { get; init; }
+
+    /// <summary>Set for a trivia quiz: previews the trivia prompt for this topic.</summary>
+    public string? Topic { get; init; }
 }
 
 public sealed record QuizPromptPreviewDto
@@ -54,7 +57,9 @@ internal sealed class PreviewQuizPromptQueryHandler(
         var extras = new QuizPromptExtras(SeasonCatalog.Find(query.Theme)?.Slug, query.PromptGuidance);
         return Task.FromResult(Result.Success(new QuizPromptPreviewDto
         {
-            Prompt = preview.BuildQuizPrompt(query.Style, extras)
+            Prompt = string.IsNullOrWhiteSpace(query.Topic)
+                ? preview.BuildQuizPrompt(query.Style, extras)
+                : preview.BuildTriviaPrompt(query.Topic.Trim(), query.Style, extras)
         }));
     }
 }

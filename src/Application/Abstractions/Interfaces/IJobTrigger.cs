@@ -17,6 +17,9 @@ public interface IJobTrigger
     /// <param name="sourcePlaylistIds">Comma-separated source playlist ids, forwarded to quiz generation.</param>
     Task<string> TriggerUpdateSongsAndGenerateQuizJob(Guid quizId, Guid[] songIds, Guid? ownerId, QuizRound[]? rounds = null, QuizStyle style = QuizStyle.Classic, string? sourcePlaylistIds = null, QuizGenerationExtras? extras = null);
 
+    /// <summary>Generates a trivia quiz (frågesport) on a topic. Runs the same job as music quizzes.</summary>
+    Task<string> TriggerGenerateTriviaQuizJob(Guid quizId, string topic, int questionCount, Guid? ownerId, QuizStyle style = QuizStyle.Classic, QuizGenerationExtras? extras = null);
+
     Task TriggerBackfillSongPreviewsJob();
 
     Task TriggerRecheckSongYearsJob();

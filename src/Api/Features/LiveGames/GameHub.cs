@@ -153,6 +153,15 @@ public sealed partial class GameHub(
         await SendPlayerStateAsync(game, playerId, Context.ConnectionId).ConfigureAwait(false);
     }
 
+    /// <summary>Multiple choice (party and trivia): locks in option 0–3 for the open question.</summary>
+    public async Task SubmitChoice(int option)
+    {
+        var (game, playerId) = RequirePlayer();
+        ThrowIfFailure(game.SubmitChoice(playerId, option, Now));
+        await SendHostStateAsync(game).ConfigureAwait(false);
+        await SendPlayerStateAsync(game, playerId, Context.ConnectionId).ConfigureAwait(false);
+    }
+
     public async Task SubmitDecisiveAnswer(string? answer)
     {
         var (game, playerId) = RequirePlayer();

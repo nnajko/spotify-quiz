@@ -195,7 +195,9 @@ internal sealed partial class RunQuizModerationCommandHandler(
         var query = context.Quizzes
             .Include(q => q.Owner)
             .Include(q => q.Sections)
-            .ThenInclude(s => s.Questions);
+            .ThenInclude(s => s.Questions)
+            .Include(q => q.Sections)
+            .ThenInclude(s => s.TriviaQuestions);
 
         return (tracking ? query : query.AsNoTracking())
             .FirstOrDefaultAsync(q => q.Id == quizId, cancellationToken);

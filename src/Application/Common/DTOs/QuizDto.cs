@@ -117,4 +117,13 @@ public sealed record QuizDto
 
     /// <summary>Extra prompt instructions from the backoffice. Only returned to admins.</summary>
     public string? GenerationGuidance { get; init; }
+
+    /// <summary>"Music" or "Trivia".</summary>
+    public string Kind { get; init; } = nameof(Domain.Enums.QuizKind.Music);
+
+    /// <summary>The topic a trivia quiz was generated from.</summary>
+    public string? Topic { get; init; }
+
+    /// <summary>A party started straight from a playlist: played in party mode only, never published.</summary>
+    public bool IsPartyOnly { get; init; }
 }

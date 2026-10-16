@@ -23,6 +23,12 @@ public sealed record CreateLiveGameCommand : ICommand<CreatedLiveGameDto>
 
     /// <summary>Game extras. Null means all extras on.</summary>
     public LiveGameExtras? Extras { get; init; }
+
+    /// <summary>
+    /// Classic or Party for music quizzes. Trivia quizzes are always played as trivia and
+    /// party-only quizzes always as party, whatever is asked for.
+    /// </summary>
+    public LiveGameMode Mode { get; init; } = LiveGameMode.Classic;
 }
 
 internal sealed partial class CreateLiveGameCommandHandler(
@@ -59,26 +65,20 @@ internal sealed partial class CreateLiveGameCommandHandler(
         }
 
         var quiz = quizResult.Value;
-
-        // Flatten in the same order the host page renders (QuizDto sections/questions are pre-sorted).
-        // Empty sections don't count as rounds, so the double-points final is always a real round.
-        var questions = quiz.Sections
-            .Where(section => section.Questions.Count > 0)
-            .SelectMany((section, sectionIndex) => section.Questions.Select(q => new LiveGameQuestion(
-                q.Id,
-                section.Title,
-                q.Question,
-                q.Answer,
-                q.Song?.Artist,
-                q.Song?.Title,
-                sectionIndex,
-                q.Song?.YearVerified == true ? q.Song.Year : null)))
-            .ToList();
-
-        if (questions.Count == 0)
+        if (command.Mode == LiveGameMode.Party && quiz.Kind == nameof(Domain.Enums.QuizKind.Trivia))
         {
-            return Result.Failure<CreatedLiveGameDto>(LiveGameErrors.NoQuestions);
+            return Result.Failure<CreatedLiveGameDto>(LiveGameErrors.PartyNotForTrivia);
         }
+
+        // Flattened in the same order the host page renders (QuizDto sections/questions are pre-sorted).
+        var mode = LiveGameQuestionFactory.ResolveMode(quiz, command.Mode);
+        var questionsResult = LiveGameQuestionFactory.Build(quiz, mode);
+        if (questionsResult.IsFailure)
+        {
+            return Result.Failure<CreatedLiveGameDto>(questionsResult.ApplicationError);
+        }
+
+        var questions = questionsResult.Value;
 
         var now = DateTimeOffset.UtcNow;
         var game = store.Create(code => new LiveGame(
@@ -92,9 +92,10 @@ internal sealed partial class CreateLiveGameCommandHandler(
             teams,
             now,
             quiz.IsPublic,
-            command.Extras));
+            command.Extras,
+            mode));
 
-        LogGameCreated(game.Code, quiz.Id, hostUserId, questions.Count, teams.Count);
+        LogGameCreated(game.Code, quiz.Id, hostUserId, questions.Count, teams.Count, mode);
 
         return new CreatedLiveGameDto { Code = game.Code, HostKey = game.HostKey };
     }
@@ -115,6 +116,6 @@ internal sealed partial class CreateLiveGameCommandHandler(
         return valid ? names : null;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Live game {Code} created for quiz {QuizId} by {HostUserId} ({QuestionCount} questions, {TeamCount} teams)")]
-    private partial void LogGameCreated(string code, Guid quizId, Guid hostUserId, int questionCount, int teamCount);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Live game {Code} created for quiz {QuizId} by {HostUserId} ({QuestionCount} questions, {TeamCount} teams, {Mode})")]
+    private partial void LogGameCreated(string code, Guid quizId, Guid hostUserId, int questionCount, int teamCount, LiveGameMode mode);
 }

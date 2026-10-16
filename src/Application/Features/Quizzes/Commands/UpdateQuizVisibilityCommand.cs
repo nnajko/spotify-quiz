@@ -55,6 +55,11 @@ internal sealed class UpdateQuizVisibilityCommandHandler(
             return Result.Failure<QuizVisibilityDto>(QuizErrors.NotFound);
         }
 
+        if (command.IsPublic && quiz.IsPartyOnly)
+        {
+            return Result.Failure<QuizVisibilityDto>(PartyErrors.CannotPublish);
+        }
+
         var wasPublic = quiz.IsPublic;
 
         // Admin can directly set the status to Approved or Draft

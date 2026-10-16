@@ -12,4 +12,7 @@ namespace Application.Common.Interfaces;
 public interface IQuizPromptPreview
 {
     string BuildQuizPrompt(QuizStyle style, QuizPromptExtras extras);
+
+    /// <summary>The trivia prompt for a topic (15 questions, as for a medium quiz).</summary>
+    string BuildTriviaPrompt(string topic, QuizStyle style, QuizPromptExtras extras);
 }

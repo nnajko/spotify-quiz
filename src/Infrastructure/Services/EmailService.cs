@@ -259,7 +259,8 @@ internal sealed partial class EmailService(
     private const string AccentGreen = "#10b981";
     private const string AccentAmber = "#f59e0b";
 
-    private const string LogoUrl = "https://www.quizlas.se/logo.png";
+    // Full logo with white text for the dark header, rendered at 2x (frontend static/logo-email.png)
+    private const string LogoUrl = "https://www.quizlas.se/logo-email.png";
 
     /// <summary>
     /// Shared email layout wrapper for all user-facing emails.
@@ -284,7 +285,7 @@ internal sealed partial class EmailService(
                                 <!-- Header -->
                                 <tr>
                                     <td style="background-color: {{ColorHeaderBg}}; padding: 36px 40px 28px; text-align: center;">
-                                        <img src="{{LogoUrl}}" alt="Quizlas" width="140" style="display: block; margin: 0 auto 20px; max-width: 140px; height: auto;" />
+                                        <img src="{{LogoUrl}}" alt="Quizlas" width="180" height="57" style="display: block; margin: 0 auto 20px; max-width: 180px; height: auto;" />
                                         <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #ffffff; letter-spacing: -0.3px; line-height: 1.3;">{{heading}}</h1>
                                     </td>
                                 </tr>

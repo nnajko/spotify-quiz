@@ -65,4 +65,16 @@ public static class LiveGameErrors
     public static readonly ApplicationError RateLimited = new(
         "LiveGame.RateLimited",
         "Too many attempts. Please wait a moment and try again.");
+
+    public static readonly ApplicationError InvalidAnswer = new(
+        "LiveGame.InvalidAnswer",
+        "That answer doesn't fit this question.");
+
+    public static readonly ApplicationError NotEnoughSongsForParty = new(
+        "LiveGame.NotEnoughSongsForParty",
+        "Party mode needs more songs with a preview clip.");
+
+    public static readonly ApplicationError PartyNotForTrivia = new(
+        "LiveGame.PartyNotForTrivia",
+        "Party mode is only for music quizzes.");
 }

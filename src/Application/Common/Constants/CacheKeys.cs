@@ -28,8 +28,8 @@ public static class CacheKeys
     /// <param name="pageSize">The page size.</param>
     /// <param name="searchTerm">Optional search term.</param>
     /// <returns>The cache key.</returns>
-    public static string PublicQuizzes(int page, int pageSize, string? searchTerm, string sort = "Latest")
-        => $"{PublicQuizzesPrefix}{sort}_{page}_{pageSize}_{searchTerm ?? "all"}";
+    public static string PublicQuizzes(int page, int pageSize, string? searchTerm, string sort = "Latest", string? kind = null)
+        => $"{PublicQuizzesPrefix}{sort}_{page}_{pageSize}_{searchTerm ?? "all"}_{kind ?? "any"}";
 
     /// <summary>Prefix of the top-rated public listings, which change when a rating changes.</summary>
     public const string PublicQuizzesTopRatedPrefix = PublicQuizzesPrefix + "TopRated_";
@@ -54,6 +54,9 @@ public static class CacheKeys
 
     /// <summary>Admin dashboard stats, keyed by period length.</summary>
     public static string AdminStats(int days) => $"admin_stats_{days}";
+
+    /// <summary>Public totals for the landing page (quizzes created, rounds played).</summary>
+    public const string PublicStats = "public_stats";
 
     /// <summary>
     /// Generates a cache key for an individual quiz.

@@ -1,6 +1,7 @@
 using Application.Abstractions.Messaging;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
+using Application.Common.MultipleChoice;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -30,6 +31,8 @@ internal sealed class UpdateQuizCommandHandler(
         var quiz = await context.Quizzes
             .Include(x => x.Sections)
             .ThenInclude(x => x.Questions)
+            .Include(x => x.Sections)
+            .ThenInclude(x => x.TriviaQuestions)
             .FirstOrDefaultAsync(x => x.Id == command.Id, cancellationToken)
             .ConfigureAwait(false);
 
@@ -78,18 +81,23 @@ internal sealed class UpdateQuizCommandHandler(
             OwnerId = quiz.OwnerId,
             RegenerationsUsed = quiz.RegenerationsUsed,
             RegenerationCap = quizSettings.RegenerationCap,
+            Kind = quiz.Kind.ToString(),
+            Topic = quiz.Topic,
+            IsPartyOnly = quiz.IsPartyOnly,
             Sections = quiz.Sections.Select(s => new SectionDto
             {
                 Id = s.Id,
                 Title = s.Title,
                 Description = s.Description,
-                Questions = s.Questions.Select(q => new QuestionDto
-                {
-                    Id = q.Id,
-                    SongId = q.SongId,
-                    Question = q.SongQuestion,
-                    Answer = q.SongAnswer
-                }).ToList()
+                Questions = s.TriviaQuestions.Count > 0
+                    ? s.TriviaQuestions.OrderBy(t => t.Order).ThenBy(t => t.Created).Select(TriviaQuestionMapping.ToDto).ToList()
+                    : s.Questions.Select(q => new QuestionDto
+                    {
+                        Id = q.Id,
+                        SongId = q.SongId,
+                        Question = q.SongQuestion,
+                        Answer = q.SongAnswer
+                    }).ToList()
             }).ToList()
         };
     }

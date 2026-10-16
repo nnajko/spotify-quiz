@@ -173,6 +173,9 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | POST | `/api/quizzes/generate` | Yes | Generate a quiz from playlist URL(s) or songs, with a style (Festive/Classic/Nerdy), length (Short 10/Medium 15/Long 25) and optional season `theme` (e.g. `julquiz`); costs 1 credit |
+| POST | `/api/quizzes/generate-trivia` | Yes | Generate a trivia quiz (frågesport) from a `topic`, with style, length and optional `theme`; multiple choice, costs 1 credit |
+| POST | `/api/party` | Yes | Start a party straight from a public playlist: a private, party-only quiz (≥ 8 songs with previews, no AI, free). The same playlist within a day reuses it |
+| GET | `/api/quizzes/{id}/party` | No ⏱ | A music quiz as a solo party round (four options per song, right index included) |
 | GET | `/api/quizzes/pending` | Yes | Own quiz generations in progress |
 | GET | `/api/quizzes` | Yes | Own quizzes |
 | GET / PUT / DELETE | `/api/quizzes/{id}` | Yes | Get, update or delete own quiz |
@@ -199,6 +202,9 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | POST | `/api/sections/{sectionId}/questions/spotify` | Yes | Add a question from a Spotify track |
 | PUT / DELETE | `/api/questions/{id}` | Yes | Update or delete own question |
 | POST | `/api/questions/{id}/regenerate` | Yes | Let the AI rewrite a question (limited per quiz) |
+| PUT / DELETE | `/api/trivia-questions/{id}` | Yes | Edit (text, correct answer, three wrong answers) or delete a trivia question |
+| POST | `/api/trivia-questions/{id}/regenerate` | Yes | AI rewrite of a trivia question (same per-quiz cap) |
+| PUT | `/api/sections/{sectionId}/trivia-order` | Yes | Reorder a section's trivia questions |
 | GET / POST | `/api/sections`, `/api/sections/{id}`, `/api/sections/add-question` | Admin | Section administration |
 | DELETE | `/api/sections/{sectionId}/questions/{questionId}` | Admin | Remove question from section |
 | GET / POST | `/api/questions`, `/api/questions/{id}` | Admin | Question administration |
@@ -215,7 +221,7 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | POST | `/api/daily/today/guesses` | No ⏱ | Guess one song; first answer counts |
 | GET | `/api/daily/stats` | Yes | Own daily stats and streak |
 | GET | `/api/quick-song/random` | No ⏱ | Random song for quick play |
-| POST | `/api/live-games` | Yes | Create a live game (returns join code and host key) |
+| POST | `/api/live-games` | Yes | Create a live game (returns join code and host key). `mode`: `Classic` (default) or `Party` for music quizzes; trivia quizzes are always `Trivia`, party-only quizzes always `Party` |
 | GET | `/api/live-games/{code}` | No ⏱ | Public info about a live game |
 
 ### Reports, discovery and misc
@@ -226,6 +232,7 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | GET | `/api/quizzes/{id}/reports` | Yes | Open reports on own quiz |
 | POST | `/api/quizzes/{id}/reports/resolve` | Yes | Mark reports on own quiz as handled |
 | GET | `/api/seasons/{slug}/quizzes` | No | Published quizzes curated for a season page (`julquiz`, `nyarsquiz`, `melodifestivalen-quiz`, `midsommarquiz`, `studentquiz`), in order |
+| GET | `/api/stats/public` | No | Landing-page totals `{ quizzesCreated, plays }`, cached for an hour |
 | GET | `/api/banners/active` | No | Active site banner |
 | POST | `/api/contact` | No | Contact form (3 per hour per IP) |
 | GET | `/api/credits` | Yes | Own credits |
@@ -308,6 +315,14 @@ This project follows **Clean Architecture**: Domain has no dependencies, Applica
 2. `UpdateSongsJob` enriches song metadata and `GenerateQuizJob` asks Gemini for the quiz using the prompts in `Infrastructure/Services/QuizPrompts.cs`. A season `theme` and admin `promptGuidance` are added as their own sections after the rules (guidance is fenced and ranked below the accuracy and content rules) and stored on the quiz (`Theme`, `GenerationGuidance`).
    Backoffice generations can publish immediately or, when meant for a season, go to review (the AI moderation runs as usual); either way they are appended to the season's list (`AdminGenerationOutcome`).
 3. Failures refund the credit exactly once; `SweepStuckQuizGenerationsJob` handles generations that stall.
+4. Trivia quizzes (`Quiz.Kind = Trivia`, `Topic`) run through the same job (`GenerateQuizJob` with a topic instead of songs). Questions are `TriviaQuestion` rows (one correct + three wrong answers) under the sections; `TriviaQuestionRules` drops any that don't have exactly three distinct wrong answers different from the correct one.
+
+### Multiple choice (party and trivia)
+
+- `MultipleChoiceRules.Arrange` shuffles the four options deterministically per question id, so the TV, every phone and solo play show the same A–D.
+- Party questions are built without AI by `PartyQuestionBuilder`: wrong options are other songs (titles or primary artists) from the same quiz, skipping near-duplicates; questions alternate "which song" / "which artist". Only songs with a preview become questions.
+- Live scoring: a right option is 10 points plus a speed bonus from 10 (instant) to 0 at 20 s; the double-points final applies. The correct option and answer counts are only in views after the reveal.
+- Solo trivia is scored on the server like other quizzes (1 point per right option, final ×2). Solo party is scored in the browser and not on the leaderboard.
 
 ### Credits
 

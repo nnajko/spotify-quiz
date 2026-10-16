@@ -44,7 +44,7 @@ internal sealed class GetQuizReportsQueryHandler(
             .AsNoTracking()
             .Where(r => r.QuizId == query.QuizId && r.Status == QuizReportStatus.Open)
             .OrderByDescending(r => r.CreatedAt)
-            .Select(r => new { r.QuestionId, r.Reason, r.Comment, r.CreatedAt })
+            .Select(r => new { QuestionId = r.QuestionId ?? r.TriviaQuestionId, r.Reason, r.Comment, r.CreatedAt })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
