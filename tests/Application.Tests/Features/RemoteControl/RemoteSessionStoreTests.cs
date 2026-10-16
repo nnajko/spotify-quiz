@@ -199,6 +199,46 @@ public sealed class RemoteSessionStoreTests
             .ApplicationError.Should().Be(RemoteControlErrors.InvalidStatus);
     }
 
+    [Fact]
+    public void SetStatus_AcceptsAwayEntries()
+    {
+        var session = _store.Find(_store.Open("screen-1", T0).SessionId)!;
+        var status = new RemoteStatus
+        {
+            Mode = "phone",
+            Away = [new RemoteAwayEntry { Nickname = "Anna", TotalSeconds = 65, QuestionSeconds = 12, IsAwayNow = true }]
+        };
+
+        session.SetStatus(status, T0).IsSuccess.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("", 1, 0)]
+    [InlineData("Anna", -1, 0)]
+    [InlineData("Anna", 0, RemoteAwayEntry.MaxSeconds + 1)]
+    public void SetStatus_RejectsInvalidAwayEntries(string nickname, int totalSeconds, int questionSeconds)
+    {
+        var session = _store.Find(_store.Open("screen-1", T0).SessionId)!;
+        var status = new RemoteStatus
+        {
+            Away = [new RemoteAwayEntry { Nickname = nickname, TotalSeconds = totalSeconds, QuestionSeconds = questionSeconds }]
+        };
+
+        session.SetStatus(status, T0).ApplicationError.Should().Be(RemoteControlErrors.InvalidStatus);
+    }
+
+    [Fact]
+    public void SetStatus_RejectsTooManyAwayEntries()
+    {
+        var session = _store.Find(_store.Open("screen-1", T0).SessionId)!;
+        var away = Enumerable.Range(0, RemoteStatus.MaxAwayEntries + 1)
+            .Select(i => new RemoteAwayEntry { Nickname = $"P{i}" })
+            .ToList();
+
+        session.SetStatus(new RemoteStatus { Away = away }, T0)
+            .ApplicationError.Should().Be(RemoteControlErrors.InvalidStatus);
+    }
+
     // ──────────────────────────────────────────────
     // Cleanup
     // ──────────────────────────────────────────────

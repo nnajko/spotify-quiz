@@ -161,13 +161,29 @@ public sealed partial class GameHub(
         await SendPlayerStateAsync(game, playerId, Context.ConnectionId).ConfigureAwait(false);
     }
 
+    /// <summary>The player's page was hidden (other tab or app, home screen, locked screen).</summary>
+    public async Task ReportPageHidden()
+    {
+        var (game, playerId) = RequirePlayer();
+        ThrowIfFailure(game.ReportPageHidden(playerId, Now));
+        await SendHostStateAsync(game).ConfigureAwait(false);
+    }
+
+    /// <summary>The player's page is visible again; <paramref name="awaySeconds"/> is the phone's own measurement.</summary>
+    public async Task ReportPageVisible(double? awaySeconds)
+    {
+        var (game, playerId) = RequirePlayer();
+        ThrowIfFailure(game.ReportPageVisible(playerId, awaySeconds, Now));
+        await SendHostStateAsync(game).ConfigureAwait(false);
+    }
+
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         if (Context.Items.TryGetValue(RoleKey, out var role) && Equals(role, PlayerRole)
             && Context.Items[CodeKey] is string code
             && Context.Items[PlayerIdKey] is Guid playerId
             && store.Find(code) is { } game
-            && game.DisconnectPlayer(playerId, Context.ConnectionId))
+            && game.DisconnectPlayer(playerId, Context.ConnectionId, Now))
         {
             await SendHostStateAsync(game).ConfigureAwait(false);
         }

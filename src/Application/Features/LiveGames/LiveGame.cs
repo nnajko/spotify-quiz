@@ -15,7 +15,10 @@ public enum LiveGamePhase
     Scoreboard = 3,
     Decisive = 4,
     DecisiveReveal = 5,
-    Finished = 6
+    Finished = 6,
+
+    /// <summary>Short leaderboard between a revealed question and the next one.</summary>
+    Standings = 7
 }
 
 /// <summary>One quiz question flattened out of its section, in play order.</summary>
@@ -89,6 +92,13 @@ public sealed class LiveGame
 
     private const int LeaderboardSize = 5;
 
+    /// <summary>Longest away time a phone may report on its own (when the server never saw it leave).</summary>
+    internal static readonly TimeSpan MaxReportedAway = TimeSpan.FromHours(1);
+
+    /// <summary>Away/back reports allowed per player per <see cref="AwayReportWindow"/>; extra ones are ignored.</summary>
+    internal const int MaxAwayReportsPerWindow = 30;
+    internal static readonly TimeSpan AwayReportWindow = TimeSpan.FromMinutes(1);
+
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, LiveGamePlayer> _players = [];
     private readonly HashSet<Guid> _kickedPlayerIds = [];
@@ -96,6 +106,9 @@ public sealed class LiveGame
     private readonly HashSet<int> _revealed = [];
     private readonly Dictionary<Guid, string> _decisiveAnswers = [];
     private readonly Dictionary<string, int> _teamAdjustments = new(StringComparer.Ordinal);
+
+    // When each question was open for answers. Away time only counts inside these windows.
+    private readonly List<QuestionWindow> _questionWindows = [];
 
     private DateTimeOffset _questionOpenedAt;
     private DateTimeOffset _lastActivityAt;
@@ -260,19 +273,27 @@ public sealed class LiveGame
             if (_players.TryGetValue(playerId, out var player))
             {
                 player.ConnectionId = connectionId;
+                if (connectionId is not null)
+                {
+                    EndAway(player, now, reportedAway: null);
+                }
+
                 _lastActivityAt = now;
             }
         }
     }
 
     /// <summary>Marks a player disconnected, but only if this connection is still the current one.</summary>
-    public bool DisconnectPlayer(Guid playerId, string connectionId)
+    public bool DisconnectPlayer(Guid playerId, string connectionId, DateTimeOffset now)
     {
         lock (_lock)
         {
             if (_players.TryGetValue(playerId, out var player) && player.ConnectionId == connectionId)
             {
                 player.ConnectionId = null;
+
+                // A dropped connection usually means the phone left the page (iOS suspends it)
+                player.AwaySince ??= now;
                 return true;
             }
 
@@ -346,8 +367,14 @@ public sealed class LiveGame
                 case LiveGamePhase.Question:
                     RevealCurrent(now);
                     break;
+                case LiveGamePhase.Reveal when _currentIndex + 1 < Questions.Count:
+                    // Show where everyone stands before the next question opens; the next
+                    // question's timer (speed bonus) only starts when it actually opens.
+                    _phase = LiveGamePhase.Standings;
+                    break;
                 case LiveGamePhase.Reveal:
                 case LiveGamePhase.Scoreboard:
+                case LiveGamePhase.Standings:
                     GoForwardFrom(_currentIndex, now);
                     break;
                 case LiveGamePhase.Decisive:
@@ -370,6 +397,13 @@ public sealed class LiveGame
     {
         lock (_lock)
         {
+            if (_phase == LiveGamePhase.Standings)
+            {
+                _phase = LiveGamePhase.Reveal;
+                _lastActivityAt = now;
+                return Result.Success();
+            }
+
             int target;
             if (_phase is LiveGamePhase.Decisive or LiveGamePhase.DecisiveReveal or LiveGamePhase.Finished)
             {
@@ -389,6 +423,7 @@ public sealed class LiveGame
                 return Result.Failure(LiveGameErrors.InvalidPhase);
             }
 
+            CloseQuestionWindow(now);
             _currentIndex = target;
             if (_revealed.Contains(target))
             {
@@ -429,7 +464,7 @@ public sealed class LiveGame
     {
         lock (_lock)
         {
-            if (_phase is not (LiveGamePhase.Reveal or LiveGamePhase.Question))
+            if (_phase is not (LiveGamePhase.Reveal or LiveGamePhase.Question or LiveGamePhase.Standings))
             {
                 return Result.Failure(LiveGameErrors.InvalidPhase);
             }
@@ -559,6 +594,52 @@ public sealed class LiveGame
         }
     }
 
+    /// <summary>
+    /// The phone hid the page (other tab or app, home screen, locked screen). Best effort: a
+    /// suspended page may never send this, which is why disconnects also mark a player away.
+    /// </summary>
+    public Result ReportPageHidden(Guid playerId, DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            if (!_players.TryGetValue(playerId, out var player))
+            {
+                return Result.Failure(LiveGameErrors.PlayerNotFound);
+            }
+
+            if (TryCountAwayReport(player, now))
+            {
+                player.AwaySince ??= now;
+            }
+
+            return Result.Success();
+        }
+    }
+
+    /// <summary>
+    /// The page is visible again. <paramref name="reportedAwaySeconds"/> is the phone's own
+    /// measurement; it is only used when the server never learned that the player left.
+    /// </summary>
+    public Result ReportPageVisible(Guid playerId, double? reportedAwaySeconds, DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            if (!_players.TryGetValue(playerId, out var player))
+            {
+                return Result.Failure(LiveGameErrors.PlayerNotFound);
+            }
+
+            // Coming back always closes an open away period, even when rate limited,
+            // so a player can't get stuck as "away".
+            if (TryCountAwayReport(player, now) || player.AwaySince is not null)
+            {
+                EndAway(player, now, ToReportedAway(reportedAwaySeconds));
+            }
+
+            return Result.Success();
+        }
+    }
+
     public Result SubmitDecisiveAnswer(Guid playerId, string? answer, DateTimeOffset now)
     {
         var text = Truncate(answer);
@@ -593,8 +674,9 @@ public sealed class LiveGame
         lock (_lock)
         {
             var scores = CalculateScores();
+            var movement = BuildMovement(scores);
             var currentAnswers = _currentIndex >= 0 && _answers.TryGetValue(_currentIndex, out var a) ? a : null;
-            var showResults = _phase is LiveGamePhase.Reveal or LiveGamePhase.Scoreboard && currentAnswers is not null;
+            var showResults = _phase is LiveGamePhase.Reveal or LiveGamePhase.Scoreboard or LiveGamePhase.Standings && currentAnswers is not null;
 
             return new LiveGameHostView
             {
@@ -609,10 +691,10 @@ public sealed class LiveGame
                 FinalRoundStartIndex = FinalRoundStartIndex,
                 IsFinalRound = _currentIndex >= 0 && IsFinalRound(_currentIndex),
                 HasYearStep = HasYearStep(_currentIndex),
-                CorrectYear = _phase is LiveGamePhase.Reveal or LiveGamePhase.Scoreboard && HasYearStep(_currentIndex)
+                CorrectYear = _phase is LiveGamePhase.Reveal or LiveGamePhase.Scoreboard or LiveGamePhase.Standings && HasYearStep(_currentIndex)
                     ? Questions[_currentIndex].Year
                     : null,
-                Teams = BuildTeamScores(scores),
+                Teams = BuildTeamScores(scores, movement),
                 Players = _players.Values
                     .OrderByDescending(p => scores[p.Id])
                     .ThenBy(p => p.JoinedAt)
@@ -622,10 +704,18 @@ public sealed class LiveGame
                         Nickname = p.Nickname,
                         Team = p.Team,
                         Score = scores[p.Id],
+                        Rank = movement.Ranks[p.Id],
+                        PreviousRank = movement.PreviousRanks?[p.Id],
+                        LastQuestionPoints = movement.LastPoints.GetValueOrDefault(p.Id),
                         Connected = p.ConnectionId is not null,
                         HasAnswered = _phase == LiveGamePhase.Decisive
                             ? _decisiveAnswers.ContainsKey(p.Id)
-                            : currentAnswers?.ContainsKey(p.Id) == true
+                            : currentAnswers?.ContainsKey(p.Id) == true,
+                        IsAwayNow = p.AwaySince is not null,
+                        AwaySecondsTotal = WholeSeconds(p.AwayTotal),
+                        AwaySecondsThisQuestion = _currentIndex >= 0
+                            ? WholeSeconds(p.AwayByQuestion.GetValueOrDefault(_currentIndex))
+                            : 0
                     })
                     .ToList(),
                 AnsweredCount = _phase == LiveGamePhase.Decisive ? _decisiveAnswers.Count : currentAnswers?.Count ?? 0,
@@ -667,14 +757,22 @@ public sealed class LiveGame
             }
 
             var scores = CalculateScores();
+            var movement = BuildMovement(scores);
             var ranked = _players.Values
                 .OrderByDescending(p => scores[p.Id])
                 .ThenBy(p => p.JoinedAt)
                 .ToList();
             var myScore = scores[playerId];
-            var myRank = 1 + ranked.Count(p => scores[p.Id] > myScore);
+            var myRank = movement.Ranks[playerId];
 
-            var inQuestion = _currentIndex >= 0 && _phase is LiveGamePhase.Question or LiveGamePhase.Reveal or LiveGamePhase.Scoreboard;
+            // Only the closest player above (by score), never the full standings
+            var ahead = ranked
+                .Where(p => scores[p.Id] > myScore)
+                .OrderBy(p => scores[p.Id])
+                .ThenBy(p => p.JoinedAt)
+                .FirstOrDefault();
+
+            var inQuestion = _currentIndex >= 0 && _phase is LiveGamePhase.Question or LiveGamePhase.Reveal or LiveGamePhase.Scoreboard or LiveGamePhase.Standings;
             var question = inQuestion ? Questions[_currentIndex] : null;
             var isRevealed = question is not null && _revealed.Contains(_currentIndex) && _phase != LiveGamePhase.Question;
             LiveGameAnswer? myAnswer = null;
@@ -721,12 +819,15 @@ public sealed class LiveGame
                     : null,
                 Score = myScore,
                 Rank = myRank,
+                PreviousRank = movement.PreviousRanks?[playerId],
+                LastQuestionPoints = movement.LastPoints.GetValueOrDefault(playerId),
+                Ahead = ahead is null ? null : new LiveGameAheadEntry { Nickname = ahead.Nickname, Score = scores[ahead.Id] },
                 PlayerCount = _players.Count,
                 Leaderboard = ranked
                     .Take(LeaderboardSize)
                     .Select(p => new LiveGameLeaderboardEntry { Nickname = p.Nickname, Team = p.Team, Score = scores[p.Id] })
                     .ToList(),
-                Teams = BuildTeamScores(scores),
+                Teams = BuildTeamScores(scores, movement),
                 DecisiveQuestion = _phase is LiveGamePhase.Decisive or LiveGamePhase.DecisiveReveal or LiveGamePhase.Finished
                     ? DecisiveQuestion
                     : null,
@@ -811,26 +912,155 @@ public sealed class LiveGame
 
     private void OpenQuestion(int index, DateTimeOffset now)
     {
+        CloseQuestionWindow(now);
         _currentIndex = index;
         _phase = LiveGamePhase.Question;
         _questionOpenedAt = now;
+        _questionWindows.Add(new QuestionWindow(index, now));
     }
 
     private void RevealCurrent(DateTimeOffset now)
     {
+        CloseQuestionWindow(now);
         _revealed.Add(_currentIndex);
         _phase = LiveGamePhase.Reveal;
         _lastActivityAt = now;
     }
 
-    private Dictionary<Guid, int> CalculateScores()
+    /// <summary>
+    /// Ends the open answer window. Players who are still away get the time so far counted now,
+    /// so the reveal and the final summary include it; their away period goes on from here.
+    /// </summary>
+    private void CloseQuestionWindow(DateTimeOffset now)
+    {
+        if (_questionWindows.Count == 0 || _questionWindows[^1].End is not null)
+        {
+            return;
+        }
+
+        foreach (var player in _players.Values)
+        {
+            if (player.AwaySince is { } since)
+            {
+                AddAway(player, since, now);
+                player.AwaySince = now;
+            }
+        }
+
+        _questionWindows[^1] = _questionWindows[^1] with { End = now };
+    }
+
+    /// <summary>Closes the player's away period. Without a known start, the phone's own measurement is used.</summary>
+    private void EndAway(LiveGamePlayer player, DateTimeOffset now, TimeSpan? reportedAway)
+    {
+        if (player.AwaySince is { } since)
+        {
+            AddAway(player, since, now);
+            player.AwaySince = null;
+            player.LastAwayEndedAt = now;
+            return;
+        }
+
+        if (reportedAway is { } duration && duration > TimeSpan.Zero)
+        {
+            // Never count time again that an earlier away period (e.g. a disconnect) already covered
+            var from = now - duration;
+            if (player.LastAwayEndedAt is { } lastEnd && lastEnd > from)
+            {
+                from = lastEnd;
+            }
+
+            AddAway(player, from, now);
+            player.LastAwayEndedAt = now;
+        }
+    }
+
+    /// <summary>Adds the part of [from, to] that falls inside open answer windows.</summary>
+    private void AddAway(LiveGamePlayer player, DateTimeOffset from, DateTimeOffset to)
+    {
+        if (to <= from)
+        {
+            return;
+        }
+
+        foreach (var window in _questionWindows)
+        {
+            var start = from > window.Start ? from : window.Start;
+            var end = window.End is { } windowEnd && windowEnd < to ? windowEnd : to;
+            if (end <= start)
+            {
+                continue;
+            }
+
+            var overlap = end - start;
+            player.AwayTotal += overlap;
+            player.AwayByQuestion[window.Index] = player.AwayByQuestion.GetValueOrDefault(window.Index) + overlap;
+        }
+    }
+
+    private static bool TryCountAwayReport(LiveGamePlayer player, DateTimeOffset now)
+    {
+        if (now - player.AwayReportWindowStart >= AwayReportWindow)
+        {
+            player.AwayReportWindowStart = now;
+            player.AwayReportsInWindow = 0;
+        }
+
+        if (player.AwayReportsInWindow >= MaxAwayReportsPerWindow)
+        {
+            return false;
+        }
+
+        player.AwayReportsInWindow++;
+        return true;
+    }
+
+    private static TimeSpan? ToReportedAway(double? seconds) =>
+        seconds is { } value && double.IsFinite(value) && value > 0
+            ? TimeSpan.FromSeconds(Math.Min(value, MaxReportedAway.TotalSeconds))
+            : null;
+
+    private static int WholeSeconds(TimeSpan value) => (int)Math.Round(value.TotalSeconds, MidpointRounding.AwayFromZero);
+
+    /// <summary>The question whose points were just added: the current one once revealed, else null.</summary>
+    private int? LastRevealedIndex =>
+        _currentIndex >= 0
+        && _revealed.Contains(_currentIndex)
+        && _phase is LiveGamePhase.Reveal or LiveGamePhase.Scoreboard or LiveGamePhase.Standings
+            ? _currentIndex
+            : null;
+
+    /// <summary>
+    /// Ranks now and before the last revealed question, plus each player's points from it, so the
+    /// leaderboard can show "+24" and "▲2" without the clients guessing.
+    /// </summary>
+    private RankMovement BuildMovement(Dictionary<Guid, int> scores)
+    {
+        var ranks = Rank(scores);
+        if (LastRevealedIndex is not { } index)
+        {
+            return new RankMovement(ranks, null, [], null);
+        }
+
+        var before = CalculateScores(excludeIndex: index);
+        var lastPoints = _answers.TryGetValue(index, out var answers)
+            ? answers.Where(kv => _players.ContainsKey(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value.Points.Total)
+            : [];
+        return new RankMovement(ranks, Rank(before), lastPoints, before);
+    }
+
+    /// <summary>Competition ranking: equal scores share a place (1, 2, 2, 4).</summary>
+    internal static Dictionary<Guid, int> Rank(IReadOnlyDictionary<Guid, int> scores) =>
+        scores.ToDictionary(kv => kv.Key, kv => 1 + scores.Values.Count(other => other > kv.Value));
+
+    private Dictionary<Guid, int> CalculateScores(int? excludeIndex = null)
     {
         var scores = _players.Values.ToDictionary(p => p.Id, p => p.ScoreAdjustment);
         foreach (var (index, answers) in _answers)
         {
             // Points only count once the question is revealed, so the scoreboard can't leak
             // who answered correctly while the question is still open.
-            if (!_revealed.Contains(index))
+            if (!_revealed.Contains(index) || index == excludeIndex)
             {
                 continue;
             }
@@ -847,17 +1077,35 @@ public sealed class LiveGame
         return scores;
     }
 
-    private List<LiveGameTeamScore> BuildTeamScores(Dictionary<Guid, int> scores) =>
-        Teams
+    private List<LiveGameTeamScore> BuildTeamScores(Dictionary<Guid, int> scores, RankMovement movement)
+    {
+        var now = TeamTotals(scores);
+        var before = movement.ScoresBefore is null ? null : TeamTotals(movement.ScoresBefore);
+        var ranks = RankTeams(now);
+        var previousRanks = before is null ? null : RankTeams(before);
+
+        return Teams
             .Select(team => new LiveGameTeamScore
             {
                 Name = team,
-                Score = _players.Values.Where(p => p.Team == team).Sum(p => scores[p.Id])
-                    + _teamAdjustments.GetValueOrDefault(team),
-                PlayerCount = _players.Values.Count(p => p.Team == team)
+                Score = now[team],
+                PlayerCount = _players.Values.Count(p => p.Team == team),
+                Rank = ranks[team],
+                PreviousRank = previousRanks?[team],
+                LastQuestionPoints = before is null ? 0 : now[team] - before[team]
             })
             .OrderByDescending(t => t.Score)
             .ToList();
+    }
+
+    private Dictionary<string, int> TeamTotals(Dictionary<Guid, int> scores) =>
+        Teams.ToDictionary(
+            team => team,
+            team => _players.Values.Where(p => p.Team == team).Sum(p => scores[p.Id]) + _teamAdjustments.GetValueOrDefault(team),
+            StringComparer.Ordinal);
+
+    private static Dictionary<string, int> RankTeams(Dictionary<string, int> totals) =>
+        totals.ToDictionary(kv => kv.Key, kv => 1 + totals.Values.Count(other => other > kv.Value), StringComparer.Ordinal);
 
     private static string Truncate(string? value)
     {
@@ -877,7 +1125,25 @@ public sealed class LiveGamePlayer(Guid id, string key, string nickname, string?
     public DateTimeOffset JoinedAt { get; } = joinedAt;
     public string? ConnectionId { get; internal set; }
     public int ScoreAdjustment { get; internal set; }
+
+    // Time away from the game page while questions were open. Shown to the host only.
+    internal DateTimeOffset? AwaySince { get; set; }
+    internal DateTimeOffset? LastAwayEndedAt { get; set; }
+    internal TimeSpan AwayTotal { get; set; }
+    internal Dictionary<int, TimeSpan> AwayByQuestion { get; } = [];
+    internal DateTimeOffset AwayReportWindowStart { get; set; }
+    internal int AwayReportsInWindow { get; set; }
 }
+
+/// <param name="ScoresBefore">Scores without the last revealed question, or null when there is none.</param>
+internal sealed record RankMovement(
+    Dictionary<Guid, int> Ranks,
+    Dictionary<Guid, int>? PreviousRanks,
+    Dictionary<Guid, int> LastPoints,
+    Dictionary<Guid, int>? ScoresBefore);
+
+/// <summary>When one question was open for answers. <see cref="End"/> is null while it still is.</summary>
+internal sealed record QuestionWindow(int Index, DateTimeOffset Start, DateTimeOffset? End = null);
 
 internal sealed record LiveGameAnswer(
     string Artist,

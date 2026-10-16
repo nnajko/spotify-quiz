@@ -122,6 +122,9 @@ public sealed class LiveGameTests
         game.Phase.Should().Be(LiveGamePhase.Reveal, "next on an open question reveals it first");
 
         game.Next(T0);
+        game.Phase.Should().Be(LiveGamePhase.Standings, "a short leaderboard comes before the next question");
+
+        game.Next(T0);
         (game.Phase, game.CurrentIndex).Should().Be((LiveGamePhase.Question, 1));
 
         game.Reveal(T0);
@@ -141,6 +144,7 @@ public sealed class LiveGameTests
         var game = CreateGame();
         game.Start(T0);
         game.Next(T0);
+        game.Next(T0); // standings
         game.Next(T0);
         game.Next(T0);
         game.Next(T0);
@@ -163,11 +167,14 @@ public sealed class LiveGameTests
         var game = CreateGame(decisiveQuestion: "How many?");
         game.Start(T0);
         game.Next(T0);
+        game.Next(T0); // standings
         game.Next(T0); // question 2 open
 
         game.Previous(T0).IsSuccess.Should().BeTrue();
         (game.Phase, game.CurrentIndex).Should().Be((LiveGamePhase.Reveal, 0));
 
+        game.Next(T0);
+        game.Phase.Should().Be(LiveGamePhase.Standings);
         game.Next(T0);
         (game.Phase, game.CurrentIndex).Should().Be((LiveGamePhase.Question, 1), "question 2 was never revealed");
 
@@ -324,6 +331,7 @@ public sealed class LiveGameTests
 
         game.BuildPlayerView(player.Id)!.HasYearStep.Should().BeTrue();
         game.Reveal(T0);
+        game.Next(T0); // standings
         game.Next(T0);
         game.BuildPlayerView(player.Id)!.HasYearStep.Should().BeFalse("the second song has no checked year");
     }
@@ -377,8 +385,10 @@ public sealed class LiveGameTests
         game.BuildPlayerView(player.Id)!.IsFinalRound.Should().BeFalse();
         game.SubmitAnswer(player.Id, "The Cure", "a1", T0);
         game.Reveal(T0);
+        game.Next(T0); // standings
         game.Next(T0);
         game.Reveal(T0);
+        game.Next(T0); // standings
         game.Next(T0);
 
         game.BuildPlayerView(player.Id)!.IsFinalRound.Should().BeTrue();
@@ -460,6 +470,7 @@ public sealed class LiveGameTests
         game.Next(T0);
         game.Next(T0);
         game.Next(T0);
+        game.Next(T0);
         game.Next(T0); // decisive
 
         game.SubmitDecisiveAnswer(player.Id, "40", T0).IsSuccess.Should().BeTrue();
@@ -537,10 +548,10 @@ public sealed class LiveGameTests
         game.SetPlayerConnection(player.Id, "old", T0);
         game.SetPlayerConnection(player.Id, "new", T0);
 
-        game.DisconnectPlayer(player.Id, "old").Should().BeFalse();
+        game.DisconnectPlayer(player.Id, "old", T0).Should().BeFalse();
         game.BuildHostView().Players.Single().Connected.Should().BeTrue();
 
-        game.DisconnectPlayer(player.Id, "new").Should().BeTrue();
+        game.DisconnectPlayer(player.Id, "new", T0).Should().BeTrue();
         game.BuildHostView().Players.Single().Connected.Should().BeFalse();
     }
 

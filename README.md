@@ -254,7 +254,7 @@ All under `/api/admin`, Admin role required.
 <!-- SIGNALR -->
 ## Real-time Multiplayer (SignalR)
 
-The hub at **`/hubs/game`** powers live games and the host's phone remote. Game and remote state is kept in memory, so a restart ends running games (a Redis store and SignalR backplane would be needed for more than one API instance).
+The hub at **`/hubs/game`** powers live games and the host's phone remote. Between questions the game shows a short leaderboard (`Standings` phase), and players' time away from the game page (hidden page or disconnected while a question is open) is reported to the host only. Game and remote state is kept in memory, so a restart ends running games (a Redis store and SignalR backplane would be needed for more than one API instance).
 
 - **Host**: `HostConnect(code, hostKey)`, then `Start`, `Next`, `Previous`, `Reveal`, `ShowScoreboard`, `Finish`, `AdjustPlayerScore`, `AdjustTeamScore`, `Kick`. Receives `HostState`.
 - **Players**: `Join(code, nickname, team)`, `Rejoin`, `SubmitAnswerWithYear(artist, answer, year)` (`SubmitAnswer(artist, answer)` is kept for older clients), `SubmitDecisiveAnswer`. Receive `PlayerState` and `Kicked`. Correct answers (and the song year) are never sent before the reveal; scoring happens on the server (up to 50 players, 2–8 teams).

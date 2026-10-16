@@ -31,6 +31,9 @@ public sealed record RemoteStatus
     public bool CanGoPrevious { get; init; }
     public bool CanGoNext { get; init; }
 
+    /// <summary>Phone mode: players' time away from the game page, for the host's remote only.</summary>
+    public IReadOnlyList<RemoteAwayEntry>? Away { get; init; }
+
     public Result Validate()
     {
         string?[] texts = [QuizTitle, Stage, SectionTitle, SongTitle, SongArtist, Answer];
@@ -45,10 +48,34 @@ public sealed record RemoteStatus
         }
 
         int?[] numbers = [QuestionNumber, TotalQuestions];
-        return numbers.Any(n => n is < 0 or > MaxNumber)
-            ? Result.Failure(RemoteControlErrors.InvalidStatus)
-            : Result.Success();
+        if (numbers.Any(n => n is < 0 or > MaxNumber))
+        {
+            return Result.Failure(RemoteControlErrors.InvalidStatus);
+        }
+
+        return Away is null || (Away.Count <= MaxAwayEntries && Away.All(a => a.IsValid()))
+            ? Result.Success()
+            : Result.Failure(RemoteControlErrors.InvalidStatus);
     }
+
+    public const int MaxAwayEntries = 50;
+}
+
+/// <summary>One player's time away, relayed from the host screen to its remote.</summary>
+public sealed record RemoteAwayEntry
+{
+    public const int MaxNicknameLength = 40;
+    public const int MaxSeconds = 86_400;
+
+    public string Nickname { get; init; } = string.Empty;
+    public int TotalSeconds { get; init; }
+    public int QuestionSeconds { get; init; }
+    public bool IsAwayNow { get; init; }
+
+    public bool IsValid() =>
+        Nickname.Length is > 0 and <= MaxNicknameLength
+        && TotalSeconds is >= 0 and <= MaxSeconds
+        && QuestionSeconds is >= 0 and <= MaxSeconds;
 }
 
 /// <summary>Commands a paired remote may send to its screen.</summary>

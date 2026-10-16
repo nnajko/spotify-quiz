@@ -58,6 +58,16 @@ public sealed record LiveGamePlayerView
     public LiveGamePlayerResult? Result { get; init; }
     public required int Score { get; init; }
     public required int Rank { get; init; }
+
+    /// <summary>Rank before the last revealed question, or null when no question has been revealed.</summary>
+    public int? PreviousRank { get; init; }
+
+    /// <summary>Points from the last revealed question (0 before any reveal).</summary>
+    public required int LastQuestionPoints { get; init; }
+
+    /// <summary>The closest player above this one, for "4 poäng efter Anna"; null when leading.</summary>
+    public LiveGameAheadEntry? Ahead { get; init; }
+
     public required int PlayerCount { get; init; }
     public required IReadOnlyList<LiveGameLeaderboardEntry> Leaderboard { get; init; }
     public required IReadOnlyList<LiveGameTeamScore> Teams { get; init; }
@@ -86,8 +96,17 @@ public sealed record LiveGamePlayerSummary
     public required string Nickname { get; init; }
     public string? Team { get; init; }
     public required int Score { get; init; }
+    public required int Rank { get; init; }
+    public int? PreviousRank { get; init; }
+    public required int LastQuestionPoints { get; init; }
     public required bool Connected { get; init; }
     public required bool HasAnswered { get; init; }
+
+    // Host only: time this player's game page was hidden (other tab or app, locked screen) or
+    // disconnected while questions were open. Never part of any player or public view.
+    public required bool IsAwayNow { get; init; }
+    public required int AwaySecondsTotal { get; init; }
+    public required int AwaySecondsThisQuestion { get; init; }
 }
 
 public sealed record LiveGameTeamScore
@@ -95,6 +114,16 @@ public sealed record LiveGameTeamScore
     public required string Name { get; init; }
     public required int Score { get; init; }
     public required int PlayerCount { get; init; }
+    public required int Rank { get; init; }
+    public int? PreviousRank { get; init; }
+    public required int LastQuestionPoints { get; init; }
+}
+
+/// <summary>The player directly above someone on the leaderboard.</summary>
+public sealed record LiveGameAheadEntry
+{
+    public required string Nickname { get; init; }
+    public required int Score { get; init; }
 }
 
 public sealed record LiveGameLeaderboardEntry
