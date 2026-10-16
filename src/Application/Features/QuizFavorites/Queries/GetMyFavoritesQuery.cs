@@ -57,10 +57,11 @@ internal sealed class GetMyFavoritesQueryHandler(
                 SectionCount = q.Sections.Count,
                 QuestionCount = q.Sections.Sum(s => s.Questions.Count),
                 CreatedAt = q.Created,
-                CreatorName = q.Owner != null
+                // Public attribution rule (PublicQuizSummaryProjection): admin-owned quizzes show Quizlas
+                CreatorName = q.Owner != null && q.Owner.Role != UserRole.Admin
                     ? $"{q.Owner.FirstName} {q.Owner.LastName}"
                     : SystemQuizCreatorName,
-                CreatorUsername = q.Owner != null ? q.Owner.Username : null,
+                CreatorUsername = q.Owner != null && q.Owner.Role != UserRole.Admin ? q.Owner.Username : null,
                 CoverImageUrl = q.CoverImageUrl,
                 CoverImageThumbUrl = q.CoverImageThumbUrl,
                 CoverImageAuthor = q.CoverImageAuthor,

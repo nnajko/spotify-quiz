@@ -47,6 +47,12 @@ public sealed record QuizDto
     public string? OwnerDisplayName { get; init; }
 
     /// <summary>
+    /// True when the quiz is publicly credited to Quizlas: it has no owner, or its owner is an
+    /// admin. The owner fields above are then empty.
+    /// </summary>
+    public bool IsByQuizlas { get; init; }
+
+    /// <summary>
     /// When the quiz was created.
     /// </summary>
     public DateTimeOffset? CreatedAt { get; init; }

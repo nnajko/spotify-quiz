@@ -32,7 +32,8 @@ public sealed record AdminChangeUserRoleCommand : ICommand<AdminChangeUserRoleRe
 
 internal sealed class AdminChangeUserRoleCommandHandler(
     IApplicationDbContext context,
-    ICurrentUser currentUser
+    ICurrentUser currentUser,
+    ICacheInvalidationService cacheInvalidation
 ) : ICommandHandler<AdminChangeUserRoleCommand, AdminChangeUserRoleResponse>
 {
     public async Task<Result<AdminChangeUserRoleResponse>> Handle(
@@ -89,6 +90,13 @@ internal sealed class AdminChangeUserRoleCommandHandler(
         context.RefreshTokens.RemoveRange(refreshTokens);
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // Admin-owned quizzes are publicly credited to Quizlas, so becoming or leaving admin
+        // changes the creator shown on the user's quiz pages, list cards and profile.
+        List<Guid> publicQuizIds = await UserPublicContent
+            .LoadPublicQuizIdsAsync(context, user.Id, cancellationToken)
+            .ConfigureAwait(false);
+        cacheInvalidation.InvalidateUserPublicContent(publicQuizIds, user.Username);
 
         return new AdminChangeUserRoleResponse
         {

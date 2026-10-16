@@ -2,6 +2,7 @@ using Application.Abstractions.Messaging;
 using Application.Common.Constants;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
+using Application.Features.Quizzes.Queries;
 
 using Domain.Enums;
 
@@ -37,7 +38,7 @@ internal sealed class GetPublicProfileQueryHandler(IApplicationDbContext context
         var user = await context.Users
             .AsNoTracking()
             .Where(u => u.Username == normalized)
-            .Select(u => new { u.Id, u.Username, u.FirstName, u.LastName })
+            .Select(u => new { u.Id, u.Username, u.FirstName, u.LastName, u.Role })
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
@@ -46,8 +47,12 @@ internal sealed class GetPublicProfileQueryHandler(IApplicationDbContext context
             return Result.Failure<PublicProfileDto>(UserErrors.NotFound);
         }
 
+        // Quizzes owned by an admin are publicly credited to Quizlas, so they never show up (or
+        // count) on that admin's personal profile.
+        var showsQuizzes = PublicQuizSummaryProjection.ShowsOwnerPublicly(user.Role);
         var quizzes = await context.Quizzes
             .AsNoTracking()
+            .Where(q => showsQuizzes)
             .Where(q => q.OwnerId == user.Id && q.PublicationStatus == PublicationStatus.Approved)
             .OrderByDescending(q => q.Created)
             .Select(q => new PublicQuizSummaryListItemDto
@@ -56,7 +61,7 @@ internal sealed class GetPublicProfileQueryHandler(IApplicationDbContext context
                 Title = q.Title,
                 Description = q.Description,
                 SectionCount = q.Sections.Count,
-                QuestionCount = q.Sections.Sum(s => s.Questions.Count),
+                QuestionCount = q.Sections.Sum(s => s.Questions.Count + s.TriviaQuestions.Count),
                 CreatedAt = q.Created,
                 CoverImageUrl = q.CoverImageUrl,
                 CoverImageThumbUrl = q.CoverImageThumbUrl,

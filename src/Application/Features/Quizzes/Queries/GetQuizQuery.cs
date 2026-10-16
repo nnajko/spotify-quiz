@@ -84,15 +84,18 @@ internal sealed class GetQuizQueryHandler(
                 .ConfigureAwait(false)
             : null;
 
-        // Creator credit: only exposed when the owner has a public profile (a username)
-        var owner = quiz.OwnerId is { } ownerId
+        // Creator credit: only exposed when the owner has a public profile (a username) and isn't
+        // an admin – admin-owned quizzes are credited to Quizlas (see PublicQuizSummaryProjection)
+        var ownerInfo = quiz.OwnerId is { } ownerId
             ? await context.Users
                 .AsNoTracking()
-                .Where(u => u.Id == ownerId && u.Username != null)
-                .Select(u => new { u.Username, u.FirstName, u.LastName })
+                .Where(u => u.Id == ownerId)
+                .Select(u => new { u.Username, u.FirstName, u.LastName, u.Role })
                 .FirstOrDefaultAsync(cancellationToken)
                 .ConfigureAwait(false)
             : null;
+        var isByQuizlas = ownerInfo is null || !PublicQuizSummaryProjection.ShowsOwnerPublicly(ownerInfo.Role);
+        var owner = !isByQuizlas && ownerInfo!.Username is not null ? ownerInfo : null;
 
         // Get all song IDs from the quiz questions
         var songIds = quiz.Sections
@@ -130,6 +133,7 @@ internal sealed class GetQuizQueryHandler(
             OwnerId = quiz.OwnerId,
             OwnerUsername = owner?.Username,
             OwnerDisplayName = owner is null ? null : $"{owner.FirstName} {owner.LastName}".Trim(),
+            IsByQuizlas = isByQuizlas,
             CreatedAt = quiz.Created,
             UpdatedAt = quiz.LastModified,
             CoverImageUrl = quiz.CoverImageUrl,

@@ -138,7 +138,8 @@ internal sealed class GetPublicQuizzesQueryHandler(
                 baseQuery = baseQuery.Where(q =>
                     EF.Functions.Like(q.Title.ToLower(), pattern, LikeEscapeChar) ||
                     EF.Functions.Like(q.Description.ToLower(), pattern, LikeEscapeChar) ||
-                    (q.Owner != null && (
+                    // Admin-owned quizzes are credited to Quizlas, so the admin's name must not match them
+                    (q.Owner != null && q.Owner.Role != UserRole.Admin && (
                         EF.Functions.Like(q.Owner.FirstName.ToLower(), pattern, LikeEscapeChar) ||
                         EF.Functions.Like(q.Owner.LastName.ToLower(), pattern, LikeEscapeChar)
                     )));

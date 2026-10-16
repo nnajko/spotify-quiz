@@ -244,6 +244,8 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 
 All under `/api/admin`, Admin role required.
 
+Quizzes owned by an admin account are publicly credited to **Quizlas** (like ownerless quizzes): list cards and the quiz page show Quizlas, and the admin's public profile lists none of them. The admin still owns and edits them.
+
 | Area | Endpoints |
 |------|-----------|
 | Overview | `stats?days=7\|30\|90` (totals, period vs. previous period, daily series in Swedish time, newest users and quizzes), `badges` (pending review, open reports, unread messages, AI-flagged quizzes) |
