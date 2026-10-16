@@ -46,6 +46,7 @@ public enum LiveGameMode
 /// <param name="Year">The song's checked original release year, or null when the song has no year step.</param>
 /// <param name="Choice">The four options for a multiple-choice question (party and trivia), else null.</param>
 /// <param name="Prompt">For party questions: whether the options are song titles or artists.</param>
+/// <param name="PreviewUrl">The song's preview clip (played by a paired TV), if any.</param>
 public sealed record LiveGameQuestion(
     Guid Id,
     string SectionTitle,
@@ -56,7 +57,8 @@ public sealed record LiveGameQuestion(
     int SectionIndex = 0,
     int? Year = null,
     MultipleChoiceQuestion? Choice = null,
-    PartyPrompt? Prompt = null)
+    PartyPrompt? Prompt = null,
+    string? PreviewUrl = null)
 {
     public bool IsMultipleChoice => Choice is not null;
 }
@@ -938,6 +940,104 @@ public sealed class LiveGame
                         .OrderByDescending(r => r.Points)
                         .ToList()
                     : [],
+                DecisiveAnswers = _phase is LiveGamePhase.DecisiveReveal or LiveGamePhase.Finished
+                    ? _decisiveAnswers
+                        .Where(kv => _players.ContainsKey(kv.Key))
+                        .Select(kv => new LiveGameDecisiveAnswer { Nickname = _players[kv.Key].Nickname, Answer = kv.Value })
+                        .ToList()
+                    : []
+            };
+        }
+    }
+
+    /// <summary>
+    /// The shared game screen for a paired TV. Display-only: no host-only data (time away, keys)
+    /// and no correct answers until the current question is revealed.
+    /// </summary>
+    public LiveGameTvView BuildTvView(DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            var scores = CalculateScores();
+            var movement = BuildMovement(scores);
+            var currentAnswers = _currentIndex >= 0 && _answers.TryGetValue(_currentIndex, out var a) ? a : null;
+            var question = CurrentQuestionOrNull();
+            var revealed = question is not null && IsCurrentRevealed();
+            var secondsLeft = _phase == LiveGamePhase.Question && question?.IsMultipleChoice == true
+                ? Math.Max(0, (int)Math.Ceiling((_questionOpenedAt + ChoiceAnswerWindow - now).TotalSeconds))
+                : (int?)null;
+
+            return new LiveGameTvView
+            {
+                Code = Code,
+                QuizTitle = QuizTitle,
+                Phase = _phase,
+                CountdownStarted = _phase == LiveGamePhase.Ready && _countdownStartedAt is not null,
+                CurrentIndex = _currentIndex,
+                TotalQuestions = Questions.Count,
+                HasDecisiveQuestion = DecisiveQuestion is not null,
+                TeamMode = TeamMode,
+                Extras = Extras,
+                Mode = Mode,
+                FinalRoundStartIndex = FinalRoundStartIndex,
+                IsFinalRound = _currentIndex >= 0 && IsFinalRound(_currentIndex),
+                HasYearStep = question is not null && HasYearStep(_currentIndex),
+                CurrentQuestionId = question?.Id,
+                SectionTitle = question?.SectionTitle,
+                QuestionText = question?.Question,
+                Prompt = question?.Prompt?.ToString(),
+                Options = question?.Choice?.Options,
+                PreviewUrl = question?.PreviewUrl,
+                SecondsLeft = secondsLeft,
+                CorrectOption = revealed ? question!.Choice?.CorrectIndex : null,
+                OptionCounts = revealed && question!.IsMultipleChoice ? CountChoices(currentAnswers) : null,
+                CorrectArtist = revealed ? question!.Artist : null,
+                CorrectAnswer = revealed ? question!.Answer : null,
+                SongTitle = revealed ? question!.SongTitle : null,
+                CorrectYear = revealed && HasYearStep(_currentIndex) ? question!.Year : null,
+                Results = revealed && currentAnswers is not null
+                    ? currentAnswers
+                        .Where(kv => _players.ContainsKey(kv.Key))
+                        .Select(kv => new LiveGameTvAnswer
+                        {
+                            PlayerId = kv.Key,
+                            Nickname = _players[kv.Key].Nickname,
+                            Artist = kv.Value.Artist,
+                            Answer = kv.Value.Answer,
+                            ArtistCorrect = kv.Value.ArtistCorrect,
+                            AnswerCorrect = kv.Value.AnswerCorrect,
+                            Year = kv.Value.Year,
+                            Choice = kv.Value.Choice,
+                            Points = kv.Value.Points.Total,
+                            Breakdown = kv.Value.Points
+                        })
+                        .OrderByDescending(r => r.Points)
+                        .ToList()
+                    : [],
+                AnsweredCount = _phase == LiveGamePhase.Decisive ? _decisiveAnswers.Count : currentAnswers?.Count ?? 0,
+                Players = _players.Values
+                    .OrderByDescending(p => scores[p.Id])
+                    .ThenBy(p => p.JoinedAt)
+                    .Select(p => new LiveGameTvPlayer
+                    {
+                        Id = p.Id,
+                        Nickname = p.Nickname,
+                        Team = p.Team,
+                        Score = scores[p.Id],
+                        Rank = movement.Ranks[p.Id],
+                        PreviousRank = movement.PreviousRanks?[p.Id],
+                        LastQuestionPoints = movement.LastPoints.GetValueOrDefault(p.Id),
+                        Connected = p.ConnectionId is not null,
+                        HasAnswered = _phase == LiveGamePhase.Decisive
+                            ? _decisiveAnswers.ContainsKey(p.Id)
+                            : currentAnswers?.ContainsKey(p.Id) == true
+                    })
+                    .ToList(),
+                Teams = BuildTeamScores(scores, movement),
+                DecisiveQuestion = _phase is LiveGamePhase.Decisive or LiveGamePhase.DecisiveReveal or LiveGamePhase.Finished
+                    ? DecisiveQuestion
+                    : null,
+                DecisiveAnswer = _phase is LiveGamePhase.DecisiveReveal or LiveGamePhase.Finished ? DecisiveAnswer : null,
                 DecisiveAnswers = _phase is LiveGamePhase.DecisiveReveal or LiveGamePhase.Finished
                     ? _decisiveAnswers
                         .Where(kv => _players.ContainsKey(kv.Key))

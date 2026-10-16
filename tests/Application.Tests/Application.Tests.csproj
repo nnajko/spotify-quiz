@@ -20,6 +20,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\Application\Application.csproj" />
+        <ProjectReference Include="..\..\src\Api\Api.csproj" />
         <ProjectReference Include="..\Common\Common.Tests.csproj" />
     </ItemGroup>
 

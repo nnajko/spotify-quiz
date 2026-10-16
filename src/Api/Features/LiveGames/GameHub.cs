@@ -3,6 +3,7 @@ using Api.Common.Extensions;
 using Application.Common.Interfaces;
 using Application.Features.LiveGames;
 using Application.Features.RemoteControl;
+using Application.Features.TvDisplay;
 
 using Microsoft.AspNetCore.SignalR;
 
@@ -27,6 +28,7 @@ public sealed record LiveGameJoinResult
 public sealed partial class GameHub(
     ILiveGameStore store,
     IRemoteSessionStore remoteSessions,
+    ITvScreenStore tvScreens,
     IRateLimitService rateLimitService,
     ILogger<GameHub> logger
 ) : Hub
@@ -198,6 +200,7 @@ public sealed partial class GameHub(
         }
 
         await OnRemoteControlDisconnectedAsync().ConfigureAwait(false);
+        await OnTvDisconnectedAsync().ConfigureAwait(false);
         await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
     }
 
@@ -273,8 +276,12 @@ public sealed partial class GameHub(
 
     private Task SendHostStateAsync(LiveGame game) => SendHostStateAsync(Clients, game);
 
-    private static Task SendHostStateAsync(IHubClients<IClientProxy> clients, LiveGame game) =>
-        clients.Group(HostGroup(game.Code)).SendAsync(HostStateMethod, game.BuildHostView());
+    /// <summary>The host's view, plus the shared screen for a paired TV (display-only, no host data).</summary>
+    private static async Task SendHostStateAsync(IHubClients<IClientProxy> clients, LiveGame game)
+    {
+        await clients.Group(HostGroup(game.Code)).SendAsync(HostStateMethod, game.BuildHostView()).ConfigureAwait(false);
+        await clients.Group(TvGroup(game.Code)).SendAsync(TvStateMethod, game.BuildTvView(Now)).ConfigureAwait(false);
+    }
 
     private Task SendPlayerStateAsync(LiveGame game, Guid playerId, string connectionId) =>
         SendPlayerStateAsync(Clients, game, playerId, connectionId);

@@ -69,7 +69,8 @@ public static class LiveGameQuestionFactory
             q.Song?.Artist,
             q.Song?.Title,
             sectionIndex,
-            q.Song?.YearVerified == true ? q.Song.Year : null)))];
+            q.Song?.YearVerified == true ? q.Song.Year : null,
+            PreviewUrl: q.Song?.PreviewUrl)))];
 
     private static List<LiveGameQuestion> BuildTrivia(List<SectionDto> sections) =>
         [.. sections.SelectMany((section, sectionIndex) => section.Questions
@@ -116,7 +117,8 @@ public static class LiveGameQuestionFactory
                     r.SectionIndex,
                     null,
                     party.Choice,
-                    party.Prompt);
+                    party.Prompt,
+                    r.Song.PreviewUrl);
             })];
     }
 }

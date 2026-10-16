@@ -92,7 +92,7 @@ docker-compose up -d
 ```
 src/
 ├── Api/
-│   ├── Features/          # Carter modules per feature (inline request DTOs) + LiveGames/GameHub(.Remote).cs (SignalR)
+│   ├── Features/          # Carter modules per feature (inline request DTOs) + LiveGames/GameHub(.Remote/.Tv).cs (SignalR)
 │   │                      # Admin, Contact, Credits, DailyChallenges, LiveGames, Payments, Playlists,
 │   │                      # Questions, QuizPlays, QuizReports, QuizScores, Quizzes, Sections, Songs, Users, …
 │   ├── Common/            # Tags constants, Extensions/HttpContextExtensions.GetClientIp()
@@ -444,6 +444,7 @@ Non-approved quizzes are only visible to their owner and admins (`GetQuizQuery`)
 - **Spotify**: playlists owned by Spotify (ids starting with `37i9dQZF`) return 404 to this app; map errors through `SpotifyErrors`, which log Spotify's status.
 - **Admin statistics** (`GetAdminStatsQuery`) bucket days in Swedish time with `DailyChallengeCalendar.StockholmDate`: fetch only the timestamps inside the window and group in memory (date truncation in a non-UTC zone doesn't translate the same way on every provider). Revenue comes from `ProcessedStripeEvents.AmountTotal` (öre, SEK only).
 - **Live games and remote sessions** are in-memory (single instance); never send answers (or the song year) to players before the reveal.
+- **TV screens** (`Features/TvDisplay`, `GameHub.Tv.cs`): a paired TV is a display-only client with the `tv` role and only ever gets `LiveGameTvView` (built by `LiveGame.BuildTvView`). Keep host-only data (time away, keys, score controls) and pre-reveal answers out of it – `LiveGameTvViewTests` guards the type, `GameHubTvRoleTests` that a TV can't call host or player methods.
 - **Quiz kinds**: a quiz is `Music` or `Trivia`, never mixed. Trivia questions are `TriviaQuestion` rows (`Section.TriviaQuestions`), mapped into the shared `QuestionDto` (`SongId` empty, `WrongAnswers`, `Options`); reports point at them through `QuizReport.TriviaQuestionId`. Anything that reads or copies questions (moderation, remix, delete, scoring) must handle both.
 - **Party-only quizzes** (`IsPartyOnly`) are private song lists created by `POST /api/party` (library or playlist, built with `PartyQuiz`): no written questions, never submittable or publishable (`PartyErrors.CannotPublish`). They are the only quizzes played as party: `LiveGameQuestionFactory.ResolveMode(quiz)` decides the mode from the quiz, never from the request.
 - **Live game timers** are server-authoritative: `LiveGame.AdvanceTimers(now)` opens question 1 after the Ready countdown and auto-reveals multiple-choice questions when `ChoiceAnswerWindow` + `AnswerGrace` ends. `LiveGameTimerService` (Api) calls it every 250 ms and broadcasts via `GameHub.BroadcastAsync`. Deadlines only apply while the game is in that exact phase and question, so manual reveal, Previous, Finish and skips cancel them. Keep the frontend's `MC_ANSWER_SECONDS`/`START_COUNTDOWN_SECONDS` in sync.
