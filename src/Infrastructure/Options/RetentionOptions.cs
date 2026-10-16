@@ -21,6 +21,9 @@ public sealed class RetentionOptions
     public int IpAddressDays { get; init; } = 30;
 
     public int ReportDays { get; init; } = 365;
+
+    /// <summary>Party games (private party-only quizzes) are deleted this long after creation.</summary>
+    public int PartyDays { get; init; } = 30;
 }
 
 internal sealed class RetentionOptionsValidation : AbstractValidator<RetentionOptions>
@@ -33,5 +36,6 @@ internal sealed class RetentionOptionsValidation : AbstractValidator<RetentionOp
         RuleFor(x => x.TokenDays).InclusiveBetween(1, 3650);
         RuleFor(x => x.IpAddressDays).InclusiveBetween(1, 3650);
         RuleFor(x => x.ReportDays).InclusiveBetween(1, 3650);
+        RuleFor(x => x.PartyDays).InclusiveBetween(1, 3650);
     }
 }

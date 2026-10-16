@@ -1,5 +1,6 @@
 using Application.Abstractions.Messaging;
 using Application.Common.Interfaces;
+using Application.Features.Party;
 
 using Domain.Entities;
 using Domain.Enums;
@@ -53,6 +54,11 @@ public sealed record ApplyDataRetentionCommand : ICommand<DataRetentionResult>
     /// Resolved or dismissed quiz reports are deleted this long after they were handled.
     /// </summary>
     public required TimeSpan ReportRetention { get; init; }
+
+    /// <summary>
+    /// Party games (private party-only quizzes) are deleted this long after they were created.
+    /// </summary>
+    public TimeSpan PartyRetention { get; init; } = TimeSpan.FromDays(30);
 }
 
 public sealed record DataRetentionResult
@@ -63,6 +69,7 @@ public sealed record DataRetentionResult
     public int PasswordResetTokensDeleted { get; init; }
     public int IpAddressesCleared { get; init; }
     public int QuizReportsDeleted { get; init; }
+    public int PartiesDeleted { get; init; }
 }
 
 internal sealed partial class ApplyDataRetentionCommandHandler(
@@ -81,6 +88,10 @@ internal sealed partial class ApplyDataRetentionCommandHandler(
         var (verificationTokens, resetTokens) = await DeleteStaleTokensAsync(command, cancellationToken).ConfigureAwait(false);
         var ips = await ClearOldIpAddressesAsync(command, cancellationToken).ConfigureAwait(false);
         var reports = await DeleteHandledReportsAsync(command, cancellationToken).ConfigureAwait(false);
+        var createdBefore = command.Now - command.PartyRetention;
+        var parties = await PartyQuizCleanup
+            .DeleteAsync(context, context.Quizzes.Where(q => q.Created < createdBefore), cancellationToken)
+            .ConfigureAwait(false);
 
         var result = new DataRetentionResult
         {
@@ -89,10 +100,11 @@ internal sealed partial class ApplyDataRetentionCommandHandler(
             EmailVerificationTokensDeleted = verificationTokens,
             PasswordResetTokensDeleted = resetTokens,
             IpAddressesCleared = ips,
-            QuizReportsDeleted = reports
+            QuizReportsDeleted = reports,
+            PartiesDeleted = parties
         };
 
-        LogRetentionApplied(accounts, messages, verificationTokens, resetTokens, ips, reports);
+        LogRetentionApplied(accounts, messages, verificationTokens, resetTokens, ips, reports, parties);
 
         return result;
     }
@@ -247,6 +259,6 @@ internal sealed partial class ApplyDataRetentionCommandHandler(
         Level = LogLevel.Information,
         Message = "Data retention applied: {Accounts} unverified accounts deleted, {Messages} contact messages deleted, " +
                   "{VerificationTokens} verification tokens and {ResetTokens} reset tokens deleted, {Ips} IP addresses cleared, " +
-                  "{Reports} handled quiz reports deleted")]
-    private partial void LogRetentionApplied(int accounts, int messages, int verificationTokens, int resetTokens, int ips, int reports);
+                  "{Reports} handled quiz reports deleted, {Parties} old parties deleted")]
+    private partial void LogRetentionApplied(int accounts, int messages, int verificationTokens, int resetTokens, int ips, int reports, int parties);
 }

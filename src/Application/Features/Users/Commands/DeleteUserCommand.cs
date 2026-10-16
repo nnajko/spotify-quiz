@@ -1,5 +1,6 @@
 using Application.Abstractions.Messaging;
 using Application.Common.Interfaces;
+using Application.Features.Party;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -40,6 +41,11 @@ internal sealed class DeleteUserCommandHandler(
         var refreshTokens = await context.RefreshTokens
             .Where(x => x.UserId == command.Id)
             .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        // Party games are private throwaway quizzes: they go with the account.
+        await PartyQuizCleanup
+            .DeleteAsync(context, context.Quizzes.Where(q => q.OwnerId == user.Id), cancellationToken)
             .ConfigureAwait(false);
 
         // Their public quizzes stay (without an owner); load them before the user is gone.
