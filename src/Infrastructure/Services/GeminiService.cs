@@ -404,7 +404,6 @@ public partial class GeminiService(
     public Task<Result<TriviaQuizInformation>> GetTriviaQuizAsync(
         string topic,
         int questionCount,
-        QuizStyle style = QuizStyle.Classic,
         QuizPromptExtras? extras = null)
     {
         var questionSchema = new Schema
@@ -458,7 +457,7 @@ public partial class GeminiService(
 
         var categories = QuizPrompts.DecisiveCategories;
         var decisive = categories[RandomNumberGenerator.GetInt32(categories.Count)];
-        var prompt = QuizPrompts.BuildTriviaPrompt(topic, questionCount, style, decisive, extras);
+        var prompt = QuizPrompts.BuildTriviaPrompt(topic, questionCount, decisive, extras);
 
         // Lower temperature than music quizzes: trivia is all about getting the facts right.
         return GenerateJsonWithRetryAsync<TriviaQuizInformation>(prompt, quizSchema, temperature: 0.6f);
@@ -468,8 +467,7 @@ public partial class GeminiService(
         string topic,
         string sectionTitle,
         string? previousQuestion,
-        IReadOnlyList<string> otherQuestions,
-        QuizStyle style = QuizStyle.Classic)
+        IReadOnlyList<string> otherQuestions)
     {
         var schema = new Schema
         {
@@ -493,7 +491,7 @@ public partial class GeminiService(
             Type = Type.OBJECT
         };
 
-        var prompt = QuizPrompts.BuildSingleTriviaQuestionPrompt(topic, sectionTitle, previousQuestion, otherQuestions, style);
+        var prompt = QuizPrompts.BuildSingleTriviaQuestionPrompt(topic, sectionTitle, previousQuestion, otherQuestions);
         return GenerateJsonWithRetryAsync<TriviaQuestionInformation>(prompt, schema, temperature: 0.8f);
     }
 

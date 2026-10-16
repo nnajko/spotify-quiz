@@ -14,9 +14,6 @@ public sealed class GenerateTriviaQuizRequest
 {
     public required string Topic { get; init; }
 
-    /// <summary>"Festive", "Classic" (default) or "Nerdy".</summary>
-    public string? Style { get; init; }
-
     /// <summary>"Short" (10), "Medium" (15) or "Long" (25) questions.</summary>
     public string? Length { get; init; }
 
@@ -41,7 +38,6 @@ public sealed class GenerateTriviaQuizEndpoint : ICarterModule
                 var result = await handler.Handle(new GenerateTriviaQuizCommand
                 {
                     Topic = request.Topic ?? string.Empty,
-                    Style = GenerateQuizEndpoint.ParseStyle(request.Style),
                     Length = GenerateQuizEndpoint.ParseLength(request.Length),
                     Theme = request.Theme
                 }, CancellationToken.None).ConfigureAwait(false);

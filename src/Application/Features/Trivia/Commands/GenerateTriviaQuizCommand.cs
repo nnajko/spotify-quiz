@@ -27,8 +27,10 @@ public sealed record GenerateTriviaQuizCommand : ICommand<JobInstance>
 {
     public const int MinTopicLength = 2;
 
+    /// <summary>Trivia is always written in the hardest style: easy multiple-choice questions aren't fun.</summary>
+    public const QuizStyle TriviaStyle = QuizStyle.Nerdy;
+
     public required string Topic { get; init; }
-    public QuizStyle Style { get; init; } = QuizStyle.Classic;
 
     /// <summary>Number of questions: Short 10, Medium 15, Long 25. Null means the tier default.</summary>
     public QuizLength? Length { get; init; }
@@ -52,7 +54,6 @@ internal sealed class GenerateTriviaQuizCommandValidator : AbstractValidator<Gen
             .Must(t => (t?.Trim().Length ?? 0) is >= GenerateTriviaQuizCommand.MinTopicLength and <= Quiz.TopicMaxLength)
             .WithErrorCode(TriviaErrors.InvalidTopic.Code)
             .WithMessage(TriviaErrors.InvalidTopic.Message);
-        RuleFor(x => x.Style).IsInEnum();
         RuleFor(x => x.Length).IsInEnum().When(x => x.Length is not null);
         RuleFor(x => x.PromptGuidance).MaximumLength(Quiz.GenerationGuidanceMaxLength);
     }
@@ -118,7 +119,7 @@ internal sealed class GenerateTriviaQuizCommandHandler(
             await jobStatusService.SetStatusAsync(quizId, userId, cancellationToken).ConfigureAwait(false);
             Guid? ownerId = command.SystemOwned ? null : userId;
             jobKey = await jobTrigger
-                .TriggerGenerateTriviaQuizJob(quizId, topic, questionCount, ownerId, command.Style, BuildExtras(command, userId))
+                .TriggerGenerateTriviaQuizJob(quizId, topic, questionCount, ownerId, GenerateTriviaQuizCommand.TriviaStyle, BuildExtras(command, userId))
                 .ConfigureAwait(false);
         }
         catch

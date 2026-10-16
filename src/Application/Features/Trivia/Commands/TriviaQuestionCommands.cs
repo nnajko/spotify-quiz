@@ -156,7 +156,7 @@ internal sealed class RegenerateTriviaQuestionCommandHandler(
         try
         {
             generated = await aiService
-                .GenerateSingleTriviaQuestionAsync(quiz.Topic ?? quiz.Title, section.Title, question.Text, otherQuestions, quiz.Style)
+                .GenerateSingleTriviaQuestionAsync(quiz.Topic ?? quiz.Title, section.Title, question.Text, otherQuestions)
                 .ConfigureAwait(false);
         }
         catch

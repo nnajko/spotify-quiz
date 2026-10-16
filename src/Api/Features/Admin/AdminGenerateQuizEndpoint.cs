@@ -81,7 +81,6 @@ public sealed class AdminGenerateQuizEndpoint : ICarterModule
                     var trivia = await triviaHandler.Handle(new GenerateTriviaQuizCommand
                     {
                         Topic = request.Topic ?? string.Empty,
-                        Style = GenerateQuizEndpoint.ParseStyle(request.Style),
                         Length = GenerateQuizEndpoint.ParseLength(request.Length) ?? Domain.Enums.QuizLength.Medium,
                         Theme = Normalize(request.Theme),
                         PromptGuidance = Normalize(request.PromptGuidance),

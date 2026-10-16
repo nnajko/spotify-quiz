@@ -59,7 +59,7 @@ internal sealed class PreviewQuizPromptQueryHandler(
         {
             Prompt = string.IsNullOrWhiteSpace(query.Topic)
                 ? preview.BuildQuizPrompt(query.Style, extras)
-                : preview.BuildTriviaPrompt(query.Topic.Trim(), query.Style, extras)
+                : preview.BuildTriviaPrompt(query.Topic.Trim(), extras)
         }));
     }
 }

@@ -137,7 +137,7 @@ internal sealed partial class GenerateQuiz(
         var promptExtras = theme is null && guidance is null ? null : new QuizPromptExtras(theme, guidance);
         var cleanTopic = QuizPrompts.SanitizeTopic(topic);
 
-        var generated = await aiService.GetTriviaQuizAsync(cleanTopic, questionCount, style, promptExtras).ConfigureAwait(false);
+        var generated = await aiService.GetTriviaQuizAsync(cleanTopic, questionCount, promptExtras).ConfigureAwait(false);
         if (generated.IsFailure)
         {
             return Result.Failure<Quiz>(generated.ApplicationError);

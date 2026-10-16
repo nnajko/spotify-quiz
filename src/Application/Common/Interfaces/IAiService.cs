@@ -30,7 +30,6 @@ public interface IAiService
     Task<Result<TriviaQuizInformation>> GetTriviaQuizAsync(
         string topic,
         int questionCount,
-        QuizStyle style = QuizStyle.Classic,
         QuizPromptExtras? extras = null);
 
     /// <summary>Writes one replacement trivia question for a section, different from the quiz's other questions.</summary>
@@ -38,6 +37,5 @@ public interface IAiService
         string topic,
         string sectionTitle,
         string? previousQuestion,
-        IReadOnlyList<string> otherQuestions,
-        QuizStyle style = QuizStyle.Classic);
+        IReadOnlyList<string> otherQuestions);
 }

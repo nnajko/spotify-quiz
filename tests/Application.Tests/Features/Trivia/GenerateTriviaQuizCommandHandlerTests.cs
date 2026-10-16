@@ -53,7 +53,13 @@ public sealed class GenerateTriviaQuizCommandHandlerTests : IDisposable
         result.IsSuccess.Should().BeTrue();
         await _creditService.Received(1).UseCreditAsync(_userId, result.Value.QuizId!.Value, Arg.Any<int>(), Arg.Any<CancellationToken>());
         await _jobTrigger.Received(1).TriggerGenerateTriviaQuizJob(
-            result.Value.QuizId.Value, "Sverige", QuizSongLimits.LongLength, _userId, QuizStyle.Classic, null);
+            result.Value.QuizId.Value, "Sverige", QuizSongLimits.LongLength, _userId, QuizStyle.Nerdy, null);
+    }
+
+    [Fact]
+    public void Trivia_IsAlwaysNerdy()
+    {
+        GenerateTriviaQuizCommand.TriviaStyle.Should().Be(QuizStyle.Nerdy);
     }
 
     [Fact]
