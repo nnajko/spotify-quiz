@@ -174,8 +174,9 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 |--------|----------|------|-------------|
 | POST | `/api/quizzes/generate` | Yes | Generate a quiz from playlist URL(s) or songs, with a style (Festive/Classic/Nerdy), length (Short 10/Medium 15/Long 25) and optional season `theme` (e.g. `julquiz`); costs 1 credit |
 | POST | `/api/quizzes/generate-trivia` | Yes | Generate a trivia quiz (frågesport) from a `topic`, with style, length and optional `theme`; multiple choice, costs 1 credit |
-| POST | `/api/party` | Yes | Start a party straight from a public playlist: a private, party-only quiz (≥ 8 songs with previews, no AI, free). The same playlist within a day reuses it |
-| GET | `/api/quizzes/{id}/party` | No ⏱ | A music quiz as a solo party round (four options per song, right index included) |
+| POST | `/api/party` | Yes | Start a party (no AI, free, 10 per hour): without `playlistUrl`, random songs with previews from the whole library, optionally one `decade` (e.g. 1980, reliable years only) and `length` (Short/Medium/Long); with `playlistUrl`, that playlist (≥ 8 songs with previews, reused within a day). Creates a private, party-only quiz |
+| GET | `/api/party/decades` | No ⏱ | Library songs with previews (`allCount`) and the decades with at least 30 songs with a reliable year (cached 1 h) |
+| GET | `/api/quizzes/{id}/party` | No ⏱ | A party as a solo round (four options per song, right index included); other quizzes return `Party.NotAParty` |
 | GET | `/api/quizzes/pending` | Yes | Own quiz generations in progress |
 | GET | `/api/quizzes` | Yes | Own quizzes |
 | GET / PUT / DELETE | `/api/quizzes/{id}` | Yes | Get, update or delete own quiz |
@@ -221,7 +222,7 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | POST | `/api/daily/today/guesses` | No ⏱ | Guess one song; first answer counts |
 | GET | `/api/daily/stats` | Yes | Own daily stats and streak |
 | GET | `/api/quick-song/random` | No ⏱ | Random song for quick play |
-| POST | `/api/live-games` | Yes | Create a live game (returns join code and host key). `mode`: `Classic` (default) or `Party` for music quizzes; trivia quizzes are always `Trivia`, party-only quizzes always `Party` |
+| POST | `/api/live-games` | Yes | Create a live game (returns join code and host key). The quiz decides the mode: trivia quizzes are `Trivia`, party-only quizzes `Party`, other music quizzes `Classic` (a `mode` in the request is ignored) |
 | GET | `/api/live-games/{code}` | No ⏱ | Public info about a live game |
 
 ### Reports, discovery and misc
@@ -322,9 +323,10 @@ This project follows **Clean Architecture**: Domain has no dependencies, Applica
 ### Multiple choice (party and trivia)
 
 - `MultipleChoiceRules.Arrange` shuffles the four options deterministically per question id, so the TV, every phone and solo play show the same A–D.
-- Party questions are built without AI by `PartyQuestionBuilder`: wrong options are other songs (titles or primary artists) from the same quiz, skipping near-duplicates; questions alternate "which song" / "which artist". Only songs with a preview become questions.
+- Party questions are built without AI by `PartyQuestionBuilder`: wrong options are other songs (titles or primary artists) from the same party, same decade first, then within ten years (reliable years only), skipping near-duplicates; questions alternate "which song" / "which artist". Only songs with a preview become questions.
+- Library parties (`CreateLibraryPartyCommand`) sample in SQL (`ORDER BY random()`, 4× the wanted count) and then spread artists in memory (`PickSpread`).
 - Live scoring: a right option is 10 points plus a speed bonus from 10 (instant) to 0 at 20 s; the double-points final applies. The correct option and answer counts are only in views after the reveal.
-- Solo trivia is scored on the server like other quizzes (1 point per right option, final ×2). Solo party is scored in the browser and not on the leaderboard.
+- Solo trivia is scored on the server like other quizzes (1 point per right option, final ×2). Solo party (replaying a party) is scored in the browser and not on the leaderboard.
 
 ### Credits
 

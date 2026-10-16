@@ -21,7 +21,7 @@ public sealed class CreateLiveGameRequest
     public bool? SpeedBonus { get; init; }
     public bool? DoubleFinal { get; init; }
 
-    /// <summary>"Classic" (default) or "Party". Trivia quizzes are always played as trivia.</summary>
+    /// <summary>Ignored: the quiz decides how it's played. Accepted so older clients keep working.</summary>
     public LiveGameMode? Mode { get; init; }
 }
 
@@ -45,7 +45,7 @@ public sealed class LiveGameEndpoints : ICarterModule
                             SpeedBonus = request.SpeedBonus ?? true,
                             DoubleFinal = request.DoubleFinal ?? true
                         },
-                        Mode = request.Mode ?? LiveGameMode.Classic
+                        Mode = request.Mode
                     }).ConfigureAwait(false);
 
                     return result.IsFailure

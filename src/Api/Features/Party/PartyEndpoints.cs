@@ -7,13 +7,25 @@ using Application.Features.Party.Queries;
 
 using Carter;
 
+using Domain.Enums;
+
 using SharedKernel;
 
 namespace Api.Features.Party;
 
+/// <summary>
+/// Start a party. With <see cref="PlaylistUrl"/> the songs come from that playlist; without it they
+/// are picked at random from the song library, optionally from one <see cref="Decade"/>.
+/// </summary>
 public sealed class CreatePartyRequest
 {
-    public required string PlaylistUrl { get; init; }
+    public string? PlaylistUrl { get; init; }
+
+    /// <summary>Library parties: first year of a decade, e.g. 1980. Null means all songs.</summary>
+    public int? Decade { get; init; }
+
+    /// <summary>Library parties: Short (10), Medium (15, default) or Long (25).</summary>
+    public QuizLength? Length { get; init; }
 }
 
 public sealed class PartyEndpoints : ICarterModule
@@ -22,9 +34,15 @@ public sealed class PartyEndpoints : ICarterModule
     {
         // Free (no AI, no credit) but needs an account.
         app.MapPost("api/party",
-                async (CreatePartyRequest request, ICommandHandler<CreatePartyFromPlaylistCommand, CreatedPartyDto> handler) =>
+                async (
+                    CreatePartyRequest request,
+                    ICommandHandler<CreatePartyFromPlaylistCommand, CreatedPartyDto> fromPlaylist,
+                    ICommandHandler<CreateLibraryPartyCommand, CreatedPartyDto> fromLibrary
+                ) =>
                 {
-                    var result = await handler.Handle(new CreatePartyFromPlaylistCommand { PlaylistUrl = request.PlaylistUrl }).ConfigureAwait(false);
+                    var result = string.IsNullOrWhiteSpace(request.PlaylistUrl)
+                        ? await fromLibrary.Handle(new CreateLibraryPartyCommand { Decade = request.Decade, Length = request.Length }).ConfigureAwait(false)
+                        : await fromPlaylist.Handle(new CreatePartyFromPlaylistCommand { PlaylistUrl = request.PlaylistUrl }).ConfigureAwait(false);
                     return result.IsFailure
                         ? Results.BadRequest(result.ApplicationError)
                         : Results.Ok(result.Value);
@@ -33,10 +51,25 @@ public sealed class PartyEndpoints : ICarterModule
             .Produces<CreatedPartyDto>()
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
             .RequireAuthorization()
-            .WithName("CreatePartyFromPlaylist");
+            .WithName("CreateParty");
 
-        // Solo party play. Same visibility as the quiz itself: anyone for published quizzes,
-        // owners and admins for the rest.
+        // Which decades a library party can be narrowed to (counts only).
+        app.MapGet("api/party/decades",
+                async (IQueryHandler<GetPartyDecadesQuery, PartyDecadesDto> handler) =>
+                {
+                    var result = await handler.Handle(new GetPartyDecadesQuery()).ConfigureAwait(false);
+                    return result.IsFailure
+                        ? Results.BadRequest(result.ApplicationError)
+                        : Results.Ok(result.Value);
+                })
+            .WithTags(Tags.Quizzes)
+            .Produces<PartyDecadesDto>()
+            .AllowAnonymous()
+            .RequireRateLimiting("anonymous-public")
+            .WithName("GetPartyDecades");
+
+        // Solo replay of a party. Same visibility as the quiz itself (parties are private: the
+        // owner and admins); other quizzes return Party.NotAParty.
         app.MapGet("api/quizzes/{id:guid}/party",
                 async (Guid id, IQueryHandler<GetPartyRoundQuery, PartyRoundDto> handler) =>
                 {

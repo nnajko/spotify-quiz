@@ -58,6 +58,9 @@ public static class CacheKeys
     /// <summary>Public totals for the landing page (quizzes created, rounds played).</summary>
     public const string PublicStats = "public_stats";
 
+    /// <summary>How many library songs each decade has for parties.</summary>
+    public const string PartyDecades = "party_decades";
+
     /// <summary>
     /// Generates a cache key for an individual quiz.
     /// </summary>

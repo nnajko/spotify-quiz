@@ -74,7 +74,4 @@ public static class LiveGameErrors
         "LiveGame.NotEnoughSongsForParty",
         "Party mode needs more songs with a preview clip.");
 
-    public static readonly ApplicationError PartyNotForTrivia = new(
-        "LiveGame.PartyNotForTrivia",
-        "Party mode is only for music quizzes.");
 }

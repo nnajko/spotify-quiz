@@ -101,4 +101,34 @@ public sealed class PartyQuestionBuilderTests
 
         second.Select(q => q.Choice.Options).Should().BeEquivalentTo(first.Select(q => q.Choice.Options), o => o.WithStrictOrdering());
     }
+
+    [Fact]
+    public void Build_PrefersWrongOptionsFromTheSameEra()
+    {
+        PartySong Dated(string title, string artist, int year) => new(Guid.NewGuid(), title, artist, year);
+        var song = Dated("Take On Me", "a-ha", 1985);
+        var pool = new[]
+        {
+            song,
+            Dated("Like a Prayer", "Madonna", 1989),
+            Dated("Billie Jean", "Michael Jackson", 1982),
+            Dated("Jump", "Van Halen", 1984),
+            Dated("Bad Guy", "Billie Eilish", 2019),
+            Dated("Levels", "Avicii", 2011),
+            Dated("Blinding Lights", "The Weeknd", 2020)
+        };
+
+        var question = PartyQuestionBuilder.TryBuild(song, PartyPrompt.Title, pool)!;
+
+        question.Choice.Options.Should().BeEquivalentTo(["Take On Me", "Like a Prayer", "Billie Jean", "Jump"]);
+    }
+
+    [Theory]
+    [InlineData(1985, 1981, 0)]
+    [InlineData(1985, 1994, 1)]
+    [InlineData(1985, 1999, 2)]
+    [InlineData(1985, null, 2)]
+    [InlineData(null, 1999, 0)]
+    public void EraDistance_RanksSameDecadeThenNearbyYears(int? year, int? other, int expected) =>
+        PartyQuestionBuilder.EraDistance(year, other).Should().Be(expected);
 }

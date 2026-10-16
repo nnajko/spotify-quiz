@@ -10,7 +10,7 @@ namespace Application.Features.LiveGames;
 
 /// <summary>
 /// Turns a quiz into game questions for a play mode: classic (typed artist + AI question), party
-/// (which song / which artist, four options, built from the quiz's own songs) or trivia
+/// (which song / which artist, four options, built from the party's own songs) or trivia
 /// (the quiz's multiple-choice questions). Used by live games and by solo party play.
 /// </summary>
 public static class LiveGameQuestionFactory
@@ -18,8 +18,11 @@ public static class LiveGameQuestionFactory
     /// <summary>Fewest playable party questions for an existing quiz to be played in party mode.</summary>
     public const int MinPartyQuestions = 5;
 
-    /// <summary>The mode a quiz is actually played in: trivia quizzes are always trivia, party-only quizzes always party.</summary>
-    public static LiveGameMode ResolveMode(QuizDto quiz, LiveGameMode requested)
+    /// <summary>
+    /// The mode a quiz is played in, decided by the quiz itself: trivia quizzes are trivia, parties
+    /// (party-only quizzes) are party, and every other music quiz is classic.
+    /// </summary>
+    public static LiveGameMode ResolveMode(QuizDto quiz)
     {
         ArgumentNullException.ThrowIfNull(quiz);
         if (quiz.Kind == nameof(QuizKind.Trivia))
@@ -27,7 +30,7 @@ public static class LiveGameQuestionFactory
             return LiveGameMode.Trivia;
         }
 
-        return quiz.IsPartyOnly || requested == LiveGameMode.Party ? LiveGameMode.Party : LiveGameMode.Classic;
+        return quiz.IsPartyOnly ? LiveGameMode.Party : LiveGameMode.Classic;
     }
 
     public static Result<IReadOnlyList<LiveGameQuestion>> Build(QuizDto quiz, LiveGameMode mode)
@@ -95,7 +98,7 @@ public static class LiveGameQuestionFactory
             .ToList();
 
         var built = PartyQuestionBuilder
-            .Build([.. rows.Select(r => new PartySong(r.Question.Id, r.Song.Title, r.Song.Artist))])
+            .Build([.. rows.Select(r => new PartySong(r.Question.Id, r.Song.Title, r.Song.Artist, r.Song.YearVerified ? r.Song.Year : null))])
             .ToDictionary(q => q.QuestionId);
 
         return [.. rows

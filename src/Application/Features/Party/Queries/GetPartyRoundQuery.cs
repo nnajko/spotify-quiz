@@ -9,9 +9,10 @@ using SharedKernel.Errors;
 namespace Application.Features.Party.Queries;
 
 /// <summary>
-/// A music quiz as a solo party round (multiple choice). Visible to the same people as the quiz
-/// itself (<see cref="GetQuizQuery"/>). Solo party scores stay in the browser; they aren't
-/// leaderboard scores, since the quiz leaderboard is for the classic mode.
+/// A party (party-only quiz) as a solo round (multiple choice), for replaying it on your own.
+/// Visible to the same people as the quiz itself (<see cref="GetQuizQuery"/>: parties are private,
+/// so the owner and admins). Other quizzes aren't played as party. Solo party scores stay in the
+/// browser; they aren't leaderboard scores.
 /// </summary>
 public sealed record GetPartyRoundQuery : IQuery<PartyRoundDto>
 {
@@ -31,9 +32,9 @@ internal sealed class GetPartyRoundQueryHandler(
         }
 
         var quiz = quizResult.Value;
-        if (LiveGameQuestionFactory.ResolveMode(quiz, LiveGameMode.Party) != LiveGameMode.Party)
+        if (LiveGameQuestionFactory.ResolveMode(quiz) != LiveGameMode.Party)
         {
-            return Result.Failure<PartyRoundDto>(LiveGameErrors.PartyNotForTrivia);
+            return Result.Failure<PartyRoundDto>(PartyErrors.NotAParty);
         }
 
         var built = LiveGameQuestionFactory.Build(quiz, LiveGameMode.Party);

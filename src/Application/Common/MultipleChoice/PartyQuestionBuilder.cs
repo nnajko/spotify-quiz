@@ -13,15 +13,20 @@ public enum PartyPrompt
     Artist = 1
 }
 
-/// <summary>A song in a party round. <paramref name="QuestionId"/> keys the question and its option order.</summary>
-public sealed record PartySong(Guid QuestionId, string Title, string Artist);
+/// <summary>
+/// A song in a party round. <paramref name="QuestionId"/> keys the question and its option order;
+/// <paramref name="Year"/> is the original release year when it's reliable (used to pick wrong
+/// options from the same era), otherwise null.
+/// </summary>
+public sealed record PartySong(Guid QuestionId, string Title, string Artist, int? Year = null);
 
 /// <summary>One party-mode question: which song or artist is playing, out of four.</summary>
 public sealed record PartyQuestion(Guid QuestionId, PartyPrompt Prompt, MultipleChoiceQuestion Choice);
 
 /// <summary>
 /// Builds party-mode questions without AI: the wrong options are other songs (or artists) from the
-/// same quiz, so they are naturally plausible (same playlist, genre and era). Questions alternate
+/// same quiz, preferring songs from the same era (same decade, then within ten years) so they stay
+/// plausible even when the songs come from the whole library. Questions alternate
 /// between "which song" and "which artist"; when a question can't get three clearly different
 /// wrong options for one prompt it tries the other, and is skipped if neither works.
 /// </summary>
@@ -67,15 +72,18 @@ public static class PartyQuestionBuilder
         }
 
         // Candidates: other songs whose text is clearly different from the correct one and from
-        // each other (no "Dancing Queen" next to "Dancing Queen - Live", no same artist twice).
-        // The pick is deterministic per question so a rebuilt game shows the same options.
+        // each other (no "Dancing Queen" next to "Dancing Queen - Live", no same artist twice),
+        // closest era first. The pick is deterministic per question so a rebuilt game shows the
+        // same options.
         var chosen = new List<string>(MultipleChoiceRules.WrongOptionCount);
         var candidates = pool
             .Where(other => other.QuestionId != song.QuestionId)
-            .Select(other => DisplayText(other, prompt))
-            .Where(text => !string.IsNullOrWhiteSpace(text))
-            .OrderBy(text => StableHash.Of(song.QuestionId, text))
-            .ThenBy(text => text, StringComparer.Ordinal);
+            .Select(other => (Text: DisplayText(other, prompt), Era: EraDistance(song.Year, other.Year)))
+            .Where(c => !string.IsNullOrWhiteSpace(c.Text))
+            .OrderBy(c => c.Era)
+            .ThenBy(c => StableHash.Of(song.QuestionId, c.Text))
+            .ThenBy(c => c.Text, StringComparer.Ordinal)
+            .Select(c => c.Text);
 
         foreach (var text in candidates)
         {
@@ -92,6 +100,25 @@ public static class PartyQuestionBuilder
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// 0 for the same decade, 1 within ten years, 2 otherwise. Without a reliable year on either
+    /// song every candidate counts as the same era, so the order falls back to the stable hash.
+    /// </summary>
+    internal static int EraDistance(int? year, int? otherYear)
+    {
+        if (year is not { } a || otherYear is not { } b)
+        {
+            return year is null ? 0 : 2;
+        }
+
+        if (a / 10 == b / 10)
+        {
+            return 0;
+        }
+
+        return Math.Abs(a - b) <= 10 ? 1 : 2;
     }
 
     /// <summary>Equal after normalization, or close enough that a player could confuse them.</summary>

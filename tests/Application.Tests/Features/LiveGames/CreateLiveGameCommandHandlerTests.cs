@@ -203,4 +203,15 @@ public sealed class CreateLiveGameCommandHandlerTests
 
         public IReadOnlyList<LiveGame> RemoveIdle(DateTimeOffset idleSince) => [];
     }
+
+    [Fact]
+    public async Task Handle_IgnoresARequestedPartyMode_ForAnOrdinaryMusicQuiz()
+    {
+        QuizReturns(Quiz(("One", ["q1", "q2"])));
+
+        var result = await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid(), Mode = LiveGameMode.Party });
+
+        result.IsSuccess.Should().BeTrue();
+        _store.Find(result.Value.Code)!.Mode.Should().Be(LiveGameMode.Classic);
+    }
 }

@@ -102,7 +102,7 @@ public sealed class TriviaPlayAndScoringTests : IDisposable
         };
         var quiz = TriviaQuizDto(question);
 
-        LiveGameQuestionFactory.ResolveMode(quiz, LiveGameMode.Party).Should().Be(LiveGameMode.Trivia);
+        LiveGameQuestionFactory.ResolveMode(quiz).Should().Be(LiveGameMode.Trivia);
         var built = LiveGameQuestionFactory.Build(quiz, LiveGameMode.Trivia);
 
         built.IsSuccess.Should().BeTrue();
@@ -145,7 +145,7 @@ public sealed class TriviaPlayAndScoringTests : IDisposable
             Sections = [new SectionDto { Id = Guid.NewGuid(), Title = "Party", Description = string.Empty, Questions = questions }]
         };
 
-        var built = LiveGameQuestionFactory.Build(quiz, LiveGameQuestionFactory.ResolveMode(quiz, LiveGameMode.Classic));
+        var built = LiveGameQuestionFactory.Build(quiz, LiveGameQuestionFactory.ResolveMode(quiz));
 
         built.IsSuccess.Should().BeTrue();
         built.Value.Should().HaveCount(7);

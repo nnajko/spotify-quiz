@@ -25,10 +25,10 @@ public sealed record CreateLiveGameCommand : ICommand<CreatedLiveGameDto>
     public LiveGameExtras? Extras { get; init; }
 
     /// <summary>
-    /// Classic or Party for music quizzes. Trivia quizzes are always played as trivia and
-    /// party-only quizzes always as party, whatever is asked for.
+    /// Ignored: the quiz decides how it's played (see <see cref="LiveGameQuestionFactory.ResolveMode"/>).
+    /// Kept so older clients that still send a mode keep working.
     /// </summary>
-    public LiveGameMode Mode { get; init; } = LiveGameMode.Classic;
+    public LiveGameMode? Mode { get; init; }
 }
 
 internal sealed partial class CreateLiveGameCommandHandler(
@@ -65,13 +65,9 @@ internal sealed partial class CreateLiveGameCommandHandler(
         }
 
         var quiz = quizResult.Value;
-        if (command.Mode == LiveGameMode.Party && quiz.Kind == nameof(Domain.Enums.QuizKind.Trivia))
-        {
-            return Result.Failure<CreatedLiveGameDto>(LiveGameErrors.PartyNotForTrivia);
-        }
 
         // Flattened in the same order the host page renders (QuizDto sections/questions are pre-sorted).
-        var mode = LiveGameQuestionFactory.ResolveMode(quiz, command.Mode);
+        var mode = LiveGameQuestionFactory.ResolveMode(quiz);
         var questionsResult = LiveGameQuestionFactory.Build(quiz, mode);
         if (questionsResult.IsFailure)
         {

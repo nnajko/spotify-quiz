@@ -34,3 +34,16 @@ public sealed record CreatedPartyDto
     /// <summary>True when an earlier party from the same playlist was reused instead of a new one.</summary>
     public required bool Reused { get; init; }
 }
+
+/// <summary>How many songs the library has for a party, overall and per decade.</summary>
+public sealed record PartyDecadesDto
+{
+    /// <summary>Songs with a preview clip: what an "Alla" party picks from.</summary>
+    public required int AllCount { get; init; }
+
+    /// <summary>Decades with enough songs for a party, oldest first.</summary>
+    public required IReadOnlyList<PartyDecadeDto> Decades { get; init; }
+}
+
+/// <summary>A decade (e.g. 1980 for the 80s) and how many songs with a reliable year it has.</summary>
+public sealed record PartyDecadeDto(int Decade, int Count);
