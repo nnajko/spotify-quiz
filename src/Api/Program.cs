@@ -21,6 +21,7 @@ using Infrastructure.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Serilog;
 
@@ -51,6 +52,8 @@ builder.Services.AddCarter();
 // Phone multiplayer (Api/Features/LiveGames/GameHub). Enums as strings, like the REST API.
 builder.Services.AddSignalR()
     .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddHostedService<Api.Features.LiveGames.LiveGameTimerService>();
 
 // nginx sits in front of the API in production. Take the client IP from X-Forwarded-For, but only
 // when the request comes from loopback or a private network (nginx on the host reaches the

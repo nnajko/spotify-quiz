@@ -33,12 +33,11 @@ public sealed class LiveGameMultipleChoiceTests
     [InlineData(0, 20)]
     [InlineData(10, 15)]
     [InlineData(20, 10)]
-    [InlineData(45, 10)]
     public void SubmitChoice_Correct_Gives10PlusSpeedBonusThatShrinksOver20Seconds(int seconds, int expected)
     {
         var game = CreateGame([Trivia()]);
         var player = game.AddPlayer("Anna", null, T0).Value;
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.SubmitChoice(player.Id, Correct(game, 0), T0.AddSeconds(seconds)).IsSuccess.Should().BeTrue();
         game.Reveal(T0.AddSeconds(60));
@@ -51,7 +50,7 @@ public sealed class LiveGameMultipleChoiceTests
     {
         var game = CreateGame([Trivia()]);
         var player = game.AddPlayer("Anna", null, T0).Value;
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.SubmitChoice(player.Id, Wrong(game, 0), T0.AddSeconds(1));
         game.Reveal(T0.AddSeconds(5));
@@ -68,7 +67,7 @@ public sealed class LiveGameMultipleChoiceTests
     {
         var game = CreateGame([Trivia()], LiveGameExtras.None);
         var player = game.AddPlayer("Anna", null, T0).Value;
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.SubmitChoice(player.Id, Correct(game, 0), T0);
         game.Reveal(T0.AddSeconds(5));
@@ -81,7 +80,7 @@ public sealed class LiveGameMultipleChoiceTests
     {
         var game = CreateGame([Trivia(0), Trivia(1)]);
         var player = game.AddPlayer("Anna", null, T0).Value;
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.Next(T0.AddSeconds(30)); // reveal 1
         game.Next(T0.AddSeconds(31)); // standings
         game.Next(T0.AddSeconds(32)); // question 2 (final) opens
@@ -97,7 +96,7 @@ public sealed class LiveGameMultipleChoiceTests
     {
         var game = CreateGame([Trivia()]);
         var player = game.AddPlayer("Anna", null, T0).Value;
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.SubmitChoice(player.Id, 0, T0).IsSuccess.Should().BeTrue();
         game.SubmitChoice(player.Id, 1, T0).ApplicationError.Should().Be(LiveGameErrors.AlreadyAnswered);
@@ -111,7 +110,7 @@ public sealed class LiveGameMultipleChoiceTests
     {
         var game = CreateGame([Trivia()]);
         var player = game.AddPlayer("Anna", null, T0).Value;
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.SubmitChoice(player.Id, option, T0).ApplicationError.Should().Be(LiveGameErrors.InvalidAnswer);
     }
@@ -121,7 +120,7 @@ public sealed class LiveGameMultipleChoiceTests
     {
         var game = CreateGame([Trivia()]);
         var player = game.AddPlayer("Anna", null, T0).Value;
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.SubmitAnswer(player.Id, "x", "Stockholm", T0).ApplicationError.Should().Be(LiveGameErrors.InvalidAnswer);
     }
@@ -131,7 +130,7 @@ public sealed class LiveGameMultipleChoiceTests
     {
         var game = CreateGame([Trivia()]);
         var player = game.AddPlayer("Anna", null, T0).Value;
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.SubmitChoice(player.Id, Correct(game, 0), T0);
 
         var playerView = game.BuildPlayerView(player.Id)!;
@@ -156,7 +155,7 @@ public sealed class LiveGameMultipleChoiceTests
         var anna = game.AddPlayer("Anna", null, T0).Value;
         var erik = game.AddPlayer("Erik", null, T0).Value;
         var sara = game.AddPlayer("Sara", null, T0).Value;
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.SubmitChoice(anna.Id, Correct(game, 0), T0);
         game.SubmitChoice(erik.Id, Correct(game, 0), T0);
         game.SubmitChoice(sara.Id, Wrong(game, 0), T0);

@@ -256,24 +256,35 @@ public sealed partial class GameHub(
     }
 
     /// <summary>Sends the host its view and every connected player their own view.</summary>
-    private async Task BroadcastAsync(LiveGame game)
+    private Task BroadcastAsync(LiveGame game) => BroadcastAsync(Clients, game);
+
+    /// <summary>
+    /// Sends the host its view and every connected player their own view. Static so the
+    /// server-side timers (<see cref="LiveGameTimerService"/>) can broadcast through IHubContext.
+    /// </summary>
+    internal static async Task BroadcastAsync(IHubClients<IClientProxy> clients, LiveGame game)
     {
-        await SendHostStateAsync(game).ConfigureAwait(false);
+        await SendHostStateAsync(clients, game).ConfigureAwait(false);
         foreach (var (playerId, connectionId) in game.GetPlayerConnections())
         {
-            await SendPlayerStateAsync(game, playerId, connectionId).ConfigureAwait(false);
+            await SendPlayerStateAsync(clients, game, playerId, connectionId).ConfigureAwait(false);
         }
     }
 
-    private Task SendHostStateAsync(LiveGame game) =>
-        Clients.Group(HostGroup(game.Code)).SendAsync(HostStateMethod, game.BuildHostView());
+    private Task SendHostStateAsync(LiveGame game) => SendHostStateAsync(Clients, game);
 
-    private Task SendPlayerStateAsync(LiveGame game, Guid playerId, string connectionId)
+    private static Task SendHostStateAsync(IHubClients<IClientProxy> clients, LiveGame game) =>
+        clients.Group(HostGroup(game.Code)).SendAsync(HostStateMethod, game.BuildHostView());
+
+    private Task SendPlayerStateAsync(LiveGame game, Guid playerId, string connectionId) =>
+        SendPlayerStateAsync(Clients, game, playerId, connectionId);
+
+    private static Task SendPlayerStateAsync(IHubClients<IClientProxy> clients, LiveGame game, Guid playerId, string connectionId)
     {
         var view = game.BuildPlayerView(playerId);
         return view is null
             ? Task.CompletedTask
-            : Clients.Client(connectionId).SendAsync(PlayerStateMethod, view);
+            : clients.Client(connectionId).SendAsync(PlayerStateMethod, view);
     }
 
     private static void ThrowIfFailure(Result result)

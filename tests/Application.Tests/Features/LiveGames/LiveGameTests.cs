@@ -116,6 +116,8 @@ public sealed class LiveGameTests
         var game = CreateGame(decisiveQuestion: "How many?");
 
         game.Start(T0).IsSuccess.Should().BeTrue();
+        game.Next(T0);
+        game.Next(T0);
         (game.Phase, game.CurrentIndex).Should().Be((LiveGamePhase.Question, 0));
 
         game.Next(T0);
@@ -142,7 +144,7 @@ public sealed class LiveGameTests
     public void Flow_WithoutDecisiveQuestion_FinishesAfterLastQuestion()
     {
         var game = CreateGame();
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.Next(T0);
         game.Next(T0); // standings
         game.Next(T0);
@@ -156,7 +158,7 @@ public sealed class LiveGameTests
     public void Start_TwiceFails()
     {
         var game = CreateGame();
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.Start(T0).ApplicationError.Should().Be(LiveGameErrors.InvalidPhase);
     }
@@ -165,7 +167,7 @@ public sealed class LiveGameTests
     public void Previous_ShowsEarlierQuestionRevealed_AndNextReturns()
     {
         var game = CreateGame(decisiveQuestion: "How many?");
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.Next(T0);
         game.Next(T0); // standings
         game.Next(T0); // question 2 open
@@ -188,7 +190,7 @@ public sealed class LiveGameTests
     public void Previous_OnFirstQuestion_Fails()
     {
         var game = CreateGame();
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.Previous(T0).ApplicationError.Should().Be(LiveGameErrors.InvalidPhase);
     }
@@ -198,7 +200,7 @@ public sealed class LiveGameTests
     {
         var game = CreateGame();
         var player = Join(game, "Anna");
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.SubmitAnswer(player.Id, "The Cure", "1985", T0);
 
         game.ShowScoreboard(T0).IsSuccess.Should().BeTrue();
@@ -218,7 +220,7 @@ public sealed class LiveGameTests
         var fast = Join(game, "Fast");
         var slow = Join(game, "Slow");
         var wrong = Join(game, "Wrong");
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.SubmitAnswer(fast.Id, "cure", "1985", T0).IsSuccess.Should().BeTrue();
         game.SubmitAnswer(slow.Id, "The Cure", " 1985 ", T0.AddSeconds(45)).IsSuccess.Should().BeTrue();
@@ -237,7 +239,7 @@ public sealed class LiveGameTests
     {
         var game = CreateGame();
         var player = Join(game, "Anna");
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.SubmitAnswer(player.Id, "x", "y", T0);
 
         game.SubmitAnswer(player.Id, "The Cure", "1985", T0).ApplicationError.Should().Be(LiveGameErrors.AlreadyAnswered);
@@ -251,7 +253,7 @@ public sealed class LiveGameTests
 
         game.SubmitAnswer(player.Id, "a", "b", T0).ApplicationError.Should().Be(LiveGameErrors.AnswersClosed);
 
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.Reveal(T0);
         game.SubmitAnswer(player.Id, "a", "b", T0).ApplicationError.Should().Be(LiveGameErrors.AnswersClosed);
     }
@@ -261,7 +263,7 @@ public sealed class LiveGameTests
     {
         var game = CreateGame();
         var player = Join(game, "Anna");
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.SubmitAnswer(player.Id, new string('a', 5000), null, T0).IsSuccess.Should().BeTrue();
         game.Reveal(T0);
@@ -327,7 +329,7 @@ public sealed class LiveGameTests
     {
         var game = CreateGameWithExtras(LiveGameExtras.All);
         var player = Join(game, "Anna");
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.BuildPlayerView(player.Id)!.HasYearStep.Should().BeTrue();
         game.Reveal(T0);
@@ -346,7 +348,7 @@ public sealed class LiveGameTests
     {
         var game = CreateGameWithExtras(LiveGameExtras.All with { SpeedBonus = false });
         var player = Join(game, "Anna");
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.SubmitAnswer(player.Id, "nope", "nope", guess, T0).IsSuccess.Should().BeTrue();
         game.Reveal(T0);
@@ -362,7 +364,7 @@ public sealed class LiveGameTests
     {
         var game = CreateGameWithExtras(LiveGameExtras.None);
         var player = Join(game, "Anna");
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         game.BuildPlayerView(player.Id)!.HasYearStep.Should().BeFalse();
         game.SubmitAnswer(player.Id, "The Cure", "a1", 1985, T0);
@@ -381,7 +383,7 @@ public sealed class LiveGameTests
         var player = Join(game, "Anna");
 
         game.FinalRoundStartIndex.Should().Be(2);
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.BuildPlayerView(player.Id)!.IsFinalRound.Should().BeFalse();
         game.SubmitAnswer(player.Id, "The Cure", "a1", T0);
         game.Reveal(T0);
@@ -412,7 +414,7 @@ public sealed class LiveGameTests
     {
         var game = CreateGameWithExtras(LiveGameExtras.All);
         var player = Join(game, "Anna");
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         var json = JsonSerializer.Serialize(game.BuildPlayerView(player.Id));
         json.Should().NotContain("1985");
@@ -429,7 +431,7 @@ public sealed class LiveGameTests
         var game = CreateGame();
         var player = Join(game, "Anna");
         var other = Join(game, "Bo");
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.SubmitAnswer(other.Id, "The Cure", "1985", T0);
 
         var view = game.BuildPlayerView(player.Id)!;
@@ -446,7 +448,7 @@ public sealed class LiveGameTests
     {
         var game = CreateGame();
         var player = Join(game, "Anna");
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.SubmitAnswer(player.Id, "Cure", "1984", T0);
         game.Reveal(T0);
 
@@ -466,7 +468,7 @@ public sealed class LiveGameTests
     {
         var game = CreateGame(decisiveQuestion: "How many?");
         var player = Join(game, "Anna");
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.Next(T0);
         game.Next(T0);
         game.Next(T0);
@@ -493,7 +495,7 @@ public sealed class LiveGameTests
         var a = Join(game, "A", "Red");
         var b = Join(game, "B", "Red");
         Join(game, "C", "Blue");
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.SubmitAnswer(a.Id, "The Cure", "1985", T0.AddMinutes(1));
         game.SubmitAnswer(b.Id, "The Cure", "nope", T0.AddMinutes(1));
         game.Reveal(T0.AddMinutes(1));
@@ -559,7 +561,7 @@ public sealed class LiveGameTests
     public void Actions_UpdateLastActivity()
     {
         var game = CreateGame();
-        game.Start(T0.AddHours(1));
+        game.StartPlaying(T0.AddHours(1));
 
         game.LastActivityAt.Should().Be(T0.AddHours(1));
     }

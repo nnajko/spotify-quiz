@@ -35,7 +35,7 @@ public sealed class LiveGameAwayTests
     public void HiddenAndVisible_DuringQuestion_CountsTheTimeAway()
     {
         var (game, player) = CreateGameWithPlayer();
-        game.Start(At(0));
+        game.StartPlaying(At(0));
 
         game.ReportPageHidden(player.Id, At(5));
         Summary(game).IsAwayNow.Should().BeTrue();
@@ -51,7 +51,7 @@ public sealed class LiveGameAwayTests
     public void AwayTime_AccumulatesOverQuestions_AndThisQuestionFollowsTheCurrentOne()
     {
         var (game, player) = CreateGameWithPlayer();
-        game.Start(At(0));
+        game.StartPlaying(At(0));
         game.ReportPageHidden(player.Id, At(2));
         game.ReportPageVisible(player.Id, null, At(10));
         game.Reveal(At(20));
@@ -76,7 +76,7 @@ public sealed class LiveGameAwayTests
         // Away in the lobby, back before the first question opens
         game.ReportPageHidden(player.Id, At(0));
         game.ReportPageVisible(player.Id, null, At(30));
-        game.Start(At(40));
+        game.StartPlaying(At(40));
         game.Reveal(At(50));
 
         // Away during the reveal and back before the next question
@@ -91,7 +91,7 @@ public sealed class LiveGameAwayTests
     {
         var (game, player) = CreateGameWithPlayer();
         game.ReportPageHidden(player.Id, At(0));  // left in the lobby
-        game.Start(At(10));                       // question 1 open 10–30
+        game.StartPlaying(At(10));                       // question 1 open 10–30
         game.Reveal(At(30));
         game.Next(At(40));                        // standings
         game.Next(At(60));                        // question 2 open 60–65
@@ -106,7 +106,7 @@ public sealed class LiveGameAwayTests
     public void StillAwayAtReveal_IsCountedAtTheReveal()
     {
         var (game, player) = CreateGameWithPlayer();
-        game.Start(At(0));
+        game.StartPlaying(At(0));
         game.ReportPageHidden(player.Id, At(4));
         game.Reveal(At(20));
 
@@ -123,7 +123,7 @@ public sealed class LiveGameAwayTests
     public void Disconnect_CountsAsAway_UntilThePlayerReconnects()
     {
         var (game, player) = CreateGameWithPlayer();
-        game.Start(At(0));
+        game.StartPlaying(At(0));
         game.DisconnectPlayer(player.Id, "conn-1", At(5)).Should().BeTrue();
         Summary(game).IsAwayNow.Should().BeTrue();
 
@@ -136,7 +136,7 @@ public sealed class LiveGameAwayTests
     public void ReportedDuration_IsUsedWhenTheServerNeverSawThePlayerLeave()
     {
         var (game, player) = CreateGameWithPlayer();
-        game.Start(At(0));
+        game.StartPlaying(At(0));
 
         game.ReportPageVisible(player.Id, reportedAwaySeconds: 7.4, At(20));
 
@@ -147,7 +147,7 @@ public sealed class LiveGameAwayTests
     public void ReportedDuration_DoesNotRecountTimeADisconnectAlreadyCovered()
     {
         var (game, player) = CreateGameWithPlayer();
-        game.Start(At(0));
+        game.StartPlaying(At(0));
         game.DisconnectPlayer(player.Id, "conn-1", At(5));
         game.SetPlayerConnection(player.Id, "conn-2", At(15)); // rejoin closes the away period: 10 s
 
@@ -165,7 +165,7 @@ public sealed class LiveGameAwayTests
     public void InvalidReportedDuration_IsIgnored(double seconds)
     {
         var (game, player) = CreateGameWithPlayer();
-        game.Start(At(0));
+        game.StartPlaying(At(0));
 
         game.ReportPageVisible(player.Id, seconds, At(20));
 
@@ -176,7 +176,7 @@ public sealed class LiveGameAwayTests
     public void ReportedDuration_CannotExceedTheOpenWindow()
     {
         var (game, player) = CreateGameWithPlayer();
-        game.Start(At(0));
+        game.StartPlaying(At(0));
 
         game.ReportPageVisible(player.Id, reportedAwaySeconds: 1_000_000, At(20));
 
@@ -187,7 +187,7 @@ public sealed class LiveGameAwayTests
     public void TooManyReports_AreIgnored_ButComingBackStillEndsTheAwayPeriod()
     {
         var (game, player) = CreateGameWithPlayer();
-        game.Start(At(0));
+        game.StartPlaying(At(0));
         for (var i = 0; i < LiveGame.MaxAwayReportsPerWindow; i++)
         {
             game.ReportPageVisible(player.Id, null, At(1));
@@ -206,7 +206,7 @@ public sealed class LiveGameAwayTests
     public void Finish_CountsPlayersStillAway()
     {
         var (game, player) = CreateGameWithPlayer();
-        game.Start(At(0));
+        game.StartPlaying(At(0));
         game.ReportPageHidden(player.Id, At(10));
         game.Finish(At(25));
 

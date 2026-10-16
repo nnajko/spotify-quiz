@@ -49,6 +49,8 @@ internal sealed class InMemoryLiveGameStore : ILiveGameStore
 
     public void Remove(string code) => _games.TryRemove(code, out _);
 
+    public IReadOnlyList<LiveGame> All() => [.. _games.Values];
+
     public IReadOnlyList<LiveGame> RemoveIdle(DateTimeOffset idleSince)
     {
         var removed = new List<LiveGame>();

@@ -199,6 +199,8 @@ public sealed class CreateLiveGameCommandHandlerTests
 
         public void Remove(string code) => _games.Remove(code);
 
+        public IReadOnlyList<LiveGame> All() => [.. _games.Values];
+
         public IReadOnlyList<LiveGame> RemoveIdle(DateTimeOffset idleSince) => [];
     }
 }

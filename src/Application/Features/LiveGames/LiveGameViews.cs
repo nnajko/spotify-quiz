@@ -6,6 +6,9 @@ public sealed record LiveGameHostView
     public required string Code { get; init; }
     public required Guid QuizId { get; init; }
     public required LiveGamePhase Phase { get; init; }
+
+    /// <summary>Ready phase: whether the host has started the 3-2-1 countdown to the first question.</summary>
+    public bool CountdownStarted { get; init; }
     public required int CurrentIndex { get; init; }
     public required int TotalQuestions { get; init; }
     public required bool HasDecisiveQuestion { get; init; }
@@ -63,6 +66,9 @@ public sealed record LiveGamePlayerView
     public required string Nickname { get; init; }
     public string? Team { get; init; }
     public required LiveGamePhase Phase { get; init; }
+
+    /// <summary>Ready phase: whether the host has started the 3-2-1 countdown to the first question.</summary>
+    public bool CountdownStarted { get; init; }
     public required int CurrentIndex { get; init; }
     public required int TotalQuestions { get; init; }
     public string? SectionTitle { get; init; }

@@ -15,6 +15,9 @@ public interface ILiveGameStore
 
     void Remove(string code);
 
+    /// <summary>A snapshot of all running games (for the server-side timers).</summary>
+    IReadOnlyList<LiveGame> All();
+
     /// <summary>Removes games with no activity since <paramref name="idleSince"/>. Returns the removed games.</summary>
     IReadOnlyList<LiveGame> RemoveIdle(DateTimeOffset idleSince);
 }

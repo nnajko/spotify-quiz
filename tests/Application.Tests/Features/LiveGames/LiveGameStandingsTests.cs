@@ -35,7 +35,7 @@ public sealed class LiveGameStandingsTests
         var erik = Join(game, "Erik");
         var sara = Join(game, "Sara");
 
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.SubmitAnswer(anna, "The Cure", "a1", T0);
         game.SubmitAnswer(erik, "The Cure", "wrong", T0);
         game.Reveal(T0);
@@ -51,7 +51,7 @@ public sealed class LiveGameStandingsTests
     public void Next_AfterARevealedQuestion_ShowsStandings_ThenOpensTheNextQuestion()
     {
         var game = CreateGame();
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.Reveal(T0);
 
         game.Next(T0);
@@ -65,7 +65,7 @@ public sealed class LiveGameStandingsTests
     public void Next_AfterTheLastQuestion_SkipsStandings()
     {
         var game = CreateGame();
-        game.Start(T0);
+        game.StartPlaying(T0);
         for (var i = 0; i < ThreeQuestions.Length - 1; i++)
         {
             game.Reveal(T0);
@@ -83,7 +83,7 @@ public sealed class LiveGameStandingsTests
     public void Previous_FromStandings_ReturnsToTheReveal()
     {
         var game = CreateGame();
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.Reveal(T0);
         game.Next(T0);
 
@@ -98,7 +98,7 @@ public sealed class LiveGameStandingsTests
         var game = new LiveGame("ABC234", Guid.NewGuid(), "Quiz", Guid.NewGuid(), ThreeQuestions, null, null, [], T0,
             extras: LiveGameExtras.None with { SpeedBonus = true });
         var anna = Join(game, "Anna");
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.Reveal(T0);
         game.Next(T0);                          // standings
         game.Next(T0.AddSeconds(60));           // Q2 opens a minute later
@@ -152,7 +152,7 @@ public sealed class LiveGameStandingsTests
     {
         var game = CreateGame();
         var anna = Join(game, "Anna");
-        game.Start(T0);
+        game.StartPlaying(T0);
 
         var view = game.BuildPlayerView(anna)!;
         view.PreviousRank.Should().BeNull();
@@ -166,7 +166,7 @@ public sealed class LiveGameStandingsTests
         var game = CreateGame(teams: ["Röd", "Blå"]);
         var anna = Join(game, "Anna", "Röd");
         var erik = Join(game, "Erik", "Blå");
-        game.Start(T0);
+        game.StartPlaying(T0);
         game.SubmitAnswer(anna, "The Cure", "a1", T0);
         game.Reveal(T0);
         game.Next(T0);

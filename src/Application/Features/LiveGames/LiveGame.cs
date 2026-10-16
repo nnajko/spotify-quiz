@@ -19,7 +19,13 @@ public enum LiveGamePhase
     Finished = 6,
 
     /// <summary>Short leaderboard between a revealed question and the next one.</summary>
-    Standings = 7
+    Standings = 7,
+
+    /// <summary>
+    /// "Get ready" screen between the lobby and the first question. The host starts a short
+    /// countdown from here; the first question (and its timer) opens when the countdown ends.
+    /// </summary>
+    Ready = 8
 }
 
 /// <summary>How a game is played.</summary>
@@ -118,6 +124,20 @@ public sealed class LiveGame
     internal const int MaxChoiceSpeedBonus = 10;
     internal static readonly TimeSpan ChoiceSpeedWindow = TimeSpan.FromSeconds(20);
 
+    /// <summary>
+    /// How long a multiple-choice question stays open (the countdown on the TV and phones). The
+    /// server closes it on its own clock and reveals it; answers later than this plus
+    /// <see cref="AnswerGrace"/> (network latency) are rejected.
+    /// </summary>
+    internal static readonly TimeSpan ChoiceAnswerWindow = TimeSpan.FromSeconds(20);
+    internal static readonly TimeSpan AnswerGrace = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>When everyone connected has answered, the reveal follows after this short beat.</summary>
+    internal static readonly TimeSpan AllAnsweredBeat = TimeSpan.FromSeconds(1);
+
+    /// <summary>Length of the 3-2-1 countdown between the Ready screen and the first question.</summary>
+    internal static readonly TimeSpan StartCountdown = TimeSpan.FromSeconds(3);
+
     private const int LeaderboardSize = 5;
 
     /// <summary>Longest away time a phone may report on its own (when the server never saw it leave).</summary>
@@ -142,6 +162,12 @@ public sealed class LiveGame
     private DateTimeOffset _lastActivityAt;
     private LiveGamePhase _phase = LiveGamePhase.Lobby;
     private int _currentIndex = -1;
+
+    // When the host started the 3-2-1 countdown on the Ready screen, or null.
+    private DateTimeOffset? _countdownStartedAt;
+
+    // When the last answer to the open question arrived (for the early "everyone answered" reveal).
+    private DateTimeOffset? _lastAnswerAt;
 
     public LiveGame(
         string code,
@@ -378,7 +404,7 @@ public sealed class LiveGame
                 return Result.Failure(LiveGameErrors.InvalidPhase);
             }
 
-            GoForwardFrom(-1, now);
+            EnterReady(now);
             return Result.Success();
         }
     }
@@ -394,7 +420,15 @@ public sealed class LiveGame
             switch (_phase)
             {
                 case LiveGamePhase.Lobby:
-                    GoForwardFrom(-1, now);
+                    EnterReady(now);
+                    break;
+                case LiveGamePhase.Ready when _countdownStartedAt is null:
+                    // TV and phones show 3-2-1; AdvanceTimers opens the first question when it ends
+                    _countdownStartedAt = now;
+                    break;
+                case LiveGamePhase.Ready:
+                    // Next during the countdown skips the rest of it
+                    OpenFirstQuestionCore(now);
                     break;
                 case LiveGamePhase.Question:
                     RevealCurrent(now);
@@ -424,6 +458,65 @@ public sealed class LiveGame
         }
     }
 
+    /// <summary>
+    /// Server-side timers, called a few times per second by the host process. Opens the first
+    /// question when the Ready countdown ends, and reveals an open multiple-choice question when
+    /// its answer window (plus grace) has run out, or shortly after everyone connected answered.
+    /// Deadlines only apply while the game is still in that exact phase and question, so a manual
+    /// reveal, Previous, Finish or skip implicitly cancels them. Returns true when the state changed.
+    /// </summary>
+    public bool AdvanceTimers(DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            if (_phase == LiveGamePhase.Ready && _countdownStartedAt is { } started && now >= started + StartCountdown)
+            {
+                OpenFirstQuestionCore(now);
+                return true;
+            }
+
+            if (_phase != LiveGamePhase.Question || _currentIndex < 0 || !Questions[_currentIndex].IsMultipleChoice)
+            {
+                return false;
+            }
+
+            var expired = now >= _questionOpenedAt + ChoiceAnswerWindow + AnswerGrace;
+            if (expired || EveryoneAnswered(now))
+            {
+                RevealCurrent(now);
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>The server's answer deadline for the open multiple-choice question, or null.</summary>
+    public DateTimeOffset? AnswerDeadline
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _phase == LiveGamePhase.Question && _currentIndex >= 0 && Questions[_currentIndex].IsMultipleChoice
+                    ? _questionOpenedAt + ChoiceAnswerWindow
+                    : null;
+            }
+        }
+    }
+
+    // Everyone with a live connection has answered, and the short beat after the last answer has passed.
+    private bool EveryoneAnswered(DateTimeOffset now)
+    {
+        var connected = _players.Values.Where(p => p.ConnectionId is not null).Select(p => p.Id).ToList();
+        if (connected.Count == 0 || _lastAnswerAt is not { } last || now < last + AllAnsweredBeat)
+        {
+            return false;
+        }
+
+        return _answers.TryGetValue(_currentIndex, out var answers) && connected.All(answers.ContainsKey);
+    }
+
     /// <summary>Goes back one question. Earlier questions are always shown revealed (no re-answering).</summary>
     public Result Previous(DateTimeOffset now)
     {
@@ -432,6 +525,14 @@ public sealed class LiveGame
             if (_phase == LiveGamePhase.Standings)
             {
                 _phase = LiveGamePhase.Reveal;
+                _lastActivityAt = now;
+                return Result.Success();
+            }
+
+            if (_phase == LiveGamePhase.Ready)
+            {
+                _phase = LiveGamePhase.Lobby;
+                _countdownStartedAt = null;
                 _lastActivityAt = now;
                 return Result.Success();
             }
@@ -657,6 +758,12 @@ public sealed class LiveGame
                 return Result.Failure(LiveGameErrors.InvalidAnswer);
             }
 
+            // Judged by the server's clock: the countdown is over (a little grace for latency)
+            if (now > _questionOpenedAt + ChoiceAnswerWindow + AnswerGrace)
+            {
+                return Result.Failure(LiveGameErrors.AnswersClosed);
+            }
+
             var answers = _answers.TryGetValue(_currentIndex, out var existing) ? existing : _answers[_currentIndex] = [];
             if (answers.ContainsKey(playerId))
             {
@@ -672,6 +779,7 @@ public sealed class LiveGame
                 null,
                 CalculateChoicePoints(correct, now - _questionOpenedAt, Extras.SpeedBonus, IsFinalRound(_currentIndex)),
                 option);
+            _lastAnswerAt = now;
             _lastActivityAt = now;
             return Result.Success();
         }
@@ -768,6 +876,7 @@ public sealed class LiveGame
                 Code = Code,
                 QuizId = QuizId,
                 Phase = _phase,
+                CountdownStarted = _phase == LiveGamePhase.Ready && _countdownStartedAt is not null,
                 CurrentIndex = _currentIndex,
                 TotalQuestions = Questions.Count,
                 HasDecisiveQuestion = DecisiveQuestion is not null,
@@ -882,6 +991,7 @@ public sealed class LiveGame
                 Nickname = player.Nickname,
                 Team = player.Team,
                 Phase = _phase,
+                CountdownStarted = _phase == LiveGamePhase.Ready && _countdownStartedAt is not null,
                 CurrentIndex = _currentIndex,
                 TotalQuestions = Questions.Count,
                 SectionTitle = question?.SectionTitle,
@@ -1030,6 +1140,19 @@ public sealed class LiveGame
         return null;
     }
 
+    private void EnterReady(DateTimeOffset now)
+    {
+        _phase = LiveGamePhase.Ready;
+        _countdownStartedAt = null;
+        _lastActivityAt = now;
+    }
+
+    private void OpenFirstQuestionCore(DateTimeOffset now)
+    {
+        _countdownStartedAt = null;
+        GoForwardFrom(-1, now);
+    }
+
     private void GoForwardFrom(int index, DateTimeOffset now)
     {
         var next = index + 1;
@@ -1063,6 +1186,7 @@ public sealed class LiveGame
         _currentIndex = index;
         _phase = LiveGamePhase.Question;
         _questionOpenedAt = now;
+        _lastAnswerAt = null;
         _questionWindows.Add(new QuestionWindow(index, now));
     }
 
