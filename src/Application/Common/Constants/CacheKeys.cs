@@ -55,6 +55,9 @@ public static class CacheKeys
     /// <summary>Admin dashboard stats, keyed by period length.</summary>
     public static string AdminStats(int days) => $"admin_stats_{days}";
 
+    /// <summary>Ranked "Nästa quiz" suggestions after playing a quiz (the anonymous part).</summary>
+    public static string NextQuizzes(Guid quizId, string? kind) => $"next_quizzes_{quizId}_{kind ?? "any"}";
+
     /// <summary>Public totals for the landing page (quizzes created, rounds played).</summary>
     public const string PublicStats = "public_stats";
 

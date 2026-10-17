@@ -183,6 +183,7 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | GET | `/api/quizzes/{id}/public` | No | Quiz for playing (approved, or own/admin when authenticated) |
 | GET | `/api/quizzes/public` | No ⏱ | Paginated published quizzes with search and sort |
 | GET | `/api/quizzes/public/random?kind=Music\|Trivia` | No ⏱ | One random published quiz (skips poorly rated ones; music prefers quizzes where most songs have previews) |
+| GET | `/api/quizzes/{id}/next?kind=Music\|Trivia` | No ⏱ | "Nästa quiz": up to 3 similar published quizzes (shared artists/decades/style, trivia topic words, then popularity), skipping ones the signed-in caller has played; cached 10 min |
 | POST | `/api/quizzes/{id}/submit` / `withdraw` | Yes | Submit for review or withdraw |
 | POST | `/api/quizzes/{id}/remix` | Yes | Copy a published quiz as an own draft |
 | POST | `/api/quizzes/{quizId}/sections` | Yes | Add a section |
@@ -225,6 +226,7 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | GET | `/api/quick-song/random` | No ⏱ | Random song for quick play |
 | POST | `/api/live-games` | Yes | Create a live game (returns join code and host key). The quiz decides the mode: trivia quizzes are `Trivia`, party-only quizzes `Party`, other music quizzes `Classic` (a `mode` in the request is ignored) |
 | GET | `/api/live-games/{code}` | No ⏱ | Public info about a live game |
+| POST | `/api/live-games/{code}/next-round` | Yes | "Kör igen": play another quiz (or the same one) on a finished game, keeping code, players, teams and a paired TV. Body `{ hostKey, quizId }`; only the host who created the game. Round scores reset, evening totals (`eveningScore`) add up |
 
 ### Reports, discovery and misc
 

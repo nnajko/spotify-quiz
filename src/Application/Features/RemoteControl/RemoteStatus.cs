@@ -34,6 +34,9 @@ public sealed record RemoteStatus
     /// <summary>Phone mode: players' time away from the game page, for the host's remote only.</summary>
     public IReadOnlyList<RemoteAwayEntry>? Away { get; init; }
 
+    /// <summary>The song volume on the host screen (or its paired TV), 0..1, for the remote's volume buttons.</summary>
+    public double? Volume { get; init; }
+
     public Result Validate()
     {
         string?[] texts = [QuizTitle, Stage, SectionTitle, SongTitle, SongArtist, Answer];
@@ -49,6 +52,11 @@ public sealed record RemoteStatus
 
         int?[] numbers = [QuestionNumber, TotalQuestions];
         if (numbers.Any(n => n is < 0 or > MaxNumber))
+        {
+            return Result.Failure(RemoteControlErrors.InvalidStatus);
+        }
+
+        if (Volume is { } volume && (!double.IsFinite(volume) || volume is < 0 or > 1))
         {
             return Result.Failure(RemoteControlErrors.InvalidStatus);
         }
@@ -87,9 +95,11 @@ public static class RemoteCommands
     public const string TogglePlay = "togglePlay";
     public const string Scoreboard = "scoreboard";
     public const string Start = "start";
+    public const string VolumeUp = "volumeUp";
+    public const string VolumeDown = "volumeDown";
 
     private static readonly HashSet<string> Allowed =
-        new(StringComparer.Ordinal) { Next, Previous, Reveal, TogglePlay, Scoreboard, Start };
+        new(StringComparer.Ordinal) { Next, Previous, Reveal, TogglePlay, Scoreboard, Start, VolumeUp, VolumeDown };
 
     public static bool IsAllowed(string? command) => command is not null && Allowed.Contains(command);
 }

@@ -48,6 +48,9 @@ public sealed partial class GameHub
     // Server → host
     public const string TvStatusMethod = "TvStatus";
 
+    /// <summary>Server → TV: the host changed the volume (0–1).</summary>
+    public const string TvVolumeMethod = "TvVolume";
+
     private const string TvRole = "tv";
     private const string TvScreenKey = "tvScreen";
     private const string TvOpenRateLimitKey = "tv-open";
@@ -159,6 +162,17 @@ public sealed partial class GameHub
     }
 
     public TvStatus HostGetTvStatus() => GetTvStatus(RequireHostGame().Code);
+
+    /// <summary>
+    /// Host: sets the volume of the paired TV (0–1) so it can be adjusted from the host's phone.
+    /// Values outside the range are clamped; nothing happens when no TV is paired.
+    /// </summary>
+    public async Task HostSetTvVolume(double volume)
+    {
+        var game = RequireHostGame();
+        var clamped = double.IsFinite(volume) ? Math.Clamp(volume, 0, 1) : 1;
+        await Clients.Group(TvGroup(game.Code)).SendAsync(TvVolumeMethod, clamped).ConfigureAwait(false);
+    }
 
     // ──────────────────────────────────────────────
     // Helpers

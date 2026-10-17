@@ -454,6 +454,54 @@ internal sealed partial class EmailService(
         return BuildEmailLayout(heading, AccentGreen, content, footer);
     }
 
+    public async Task<Result> SendQuizReadyEmailAsync(
+        string email,
+        string firstName,
+        Guid quizId,
+        string quizTitle,
+        string language = "sv",
+        CancellationToken cancellationToken = default)
+    {
+        LogSendingEmail("quiz-ready", email);
+
+        var preview = RenderQuizReadyEmail(firstName, quizId, quizTitle, language);
+
+        return await SendEmailAsync(email, preview.Subject, preview.Html, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public EmailPreview RenderQuizReadyEmail(string firstName, Guid quizId, string quizTitle, string language)
+    {
+        var readyUrl = new Uri(_options.FrontendBaseUrl, $"/quizzes/{quizId}/ready");
+        var settingsUrl = new Uri(_options.FrontendBaseUrl, "/settings");
+        var sanitizedName = System.Web.HttpUtility.HtmlEncode(firstName);
+        var sanitizedTitle = System.Web.HttpUtility.HtmlEncode(quizTitle);
+        var sanitizedUrl = System.Web.HttpUtility.HtmlEncode(readyUrl.ToString());
+        var sanitizedSettingsUrl = System.Web.HttpUtility.HtmlEncode(settingsUrl.ToString());
+
+        var subject = L("QuizReadySubject", language, quizTitle);
+        var heading = L("QuizReadyHeading", language);
+        var greeting = L("QuizReadyGreeting", language, sanitizedName);
+        var body = L("QuizReadyBody", language, sanitizedTitle);
+        var buttonText = L("QuizReadyButton", language);
+        var unsubscribe = L("QuizReadyUnsubscribe", language,
+            $"<a href=\"{sanitizedSettingsUrl}\" style=\"color: {ColorTextFaint}; text-decoration: underline;\">{L("QuizReadySettings", language)}</a>");
+        var footer = L("Footer", language);
+
+        var button = BuildButton(buttonText, sanitizedUrl, AccentGreen);
+
+        var content = $$"""
+            <p style="margin: 0 0 16px; font-size: 16px; color: {{ColorText}}; line-height: 1.6;">{{greeting}}</p>
+            <p style="margin: 0 0 8px; font-size: 15px; color: {{ColorText}}; line-height: 1.6;">{{body}}</p>
+            {{button}}
+            <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid {{ColorBorder}};">
+                <p style="margin: 0; font-size: 13px; color: {{ColorTextFaint}}; line-height: 1.5;">{{unsubscribe}}</p>
+            </div>
+            """;
+
+        return new EmailPreview(subject, BuildEmailLayout(heading, AccentGreen, content, footer));
+    }
+
     private string BuildEmailVerificationBody(string firstName, string verifyUrl, string language)
     {
         var sanitizedName = System.Web.HttpUtility.HtmlEncode(firstName);

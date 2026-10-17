@@ -62,4 +62,10 @@ public class User : BaseEntity
     /// never signed in with Google. Unique across users.
     /// </summary>
     public string? GoogleSubject { get; set; }
+
+    /// <summary>
+    /// Whether to email the user when a quiz they generated is ready and they've left the site.
+    /// On by default; changed under Inställningar.
+    /// </summary>
+    public bool QuizReadyEmails { get; set; } = true;
 }

@@ -9,6 +9,9 @@ public sealed record LiveGameTvView
 {
     public required string Code { get; init; }
     public required string QuizTitle { get; init; }
+
+    /// <summary>1 for the first round; each "Kör igen" on the same game adds one.</summary>
+    public int RoundNumber { get; init; } = 1;
     public required LiveGamePhase Phase { get; init; }
 
     /// <summary>Ready phase: whether the host has started the 3-2-1 countdown to the first question.</summary>
@@ -80,6 +83,9 @@ public sealed record LiveGameTvPlayer
     public required int LastQuestionPoints { get; init; }
     public required bool Connected { get; init; }
     public required bool HasAnswered { get; init; }
+
+    /// <summary>Points over all rounds of the evening, including this one.</summary>
+    public int EveningScore { get; init; }
 }
 
 /// <summary>One player's answer to the revealed question.</summary>

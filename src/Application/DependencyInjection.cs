@@ -17,5 +17,7 @@ public static class ApplicationServiceRegistration
         builder.Services.AddDomainEventsFromAssembly(assembly);
 
         builder.Services.AddMessagingFromAssembly(assembly);
+
+        builder.Services.AddScoped<Features.Quizzes.IQuizReadyNotifier, Features.Quizzes.QuizReadyNotifier>();
     }
 }

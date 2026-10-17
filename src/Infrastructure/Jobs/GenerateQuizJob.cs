@@ -22,6 +22,7 @@ internal sealed partial class GenerateQuizJob(
     ICreditService creditService,
     IJobStatusService jobStatusService,
     ICacheInvalidationService cacheInvalidation,
+    Application.Features.Quizzes.IQuizReadyNotifier quizReadyNotifier,
     TimeProvider timeProvider,
     ILogger<GenerateQuizJob> logger
 ) : IJob
@@ -113,6 +114,8 @@ internal sealed partial class GenerateQuizJob(
             {
                 cacheInvalidation.InvalidateQuiz(quiz.Value);
             }
+
+            await NotifyOwnerAsync(quiz.Value, ownerId, extras).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // Catch general exception — this is the job's last line of defence; any leak loses the credit.
         catch (Exception ex) when (!saved)
@@ -124,6 +127,21 @@ internal sealed partial class GenerateQuizJob(
                 ownerId,
                 "Quiz generation crashed unexpectedly. Please try again.").ConfigureAwait(false);
             // Don't rethrow: Quartz would retry/log again, and we've already refunded.
+        }
+    }
+
+    /// <summary>Best effort: a failed email must never fail a quiz that is already saved.</summary>
+    private async Task NotifyOwnerAsync(Quiz quiz, Guid? ownerId, QuizGenerationExtras? extras)
+    {
+        try
+        {
+            await quizReadyNotifier.NotifyAsync(quiz.Id, quiz.Title, ownerId, extras).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Notification is a side effect; the quiz is saved either way.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogQuizReadyNotificationFailed(logger, quiz.Id, ex);
         }
     }
 
@@ -141,6 +159,9 @@ internal sealed partial class GenerateQuizJob(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Quiz generation job for {quizId} was preempted by the stuck-job sweeper (or its status is gone); discarding result to avoid double-credit.")]
     private static partial void LogJobAbortedAfterSweep(ILogger logger, Guid quizId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not notify the owner that quiz {quizId} is ready")]
+    private static partial void LogQuizReadyNotificationFailed(ILogger logger, Guid quizId, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Successfully generated quiz {quizId}")]
     private static partial void LogQuizGeneratedSuccessfully(ILogger logger, Guid quizId);

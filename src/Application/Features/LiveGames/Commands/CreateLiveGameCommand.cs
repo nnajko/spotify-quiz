@@ -1,7 +1,6 @@
 using Application.Abstractions.Messaging;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
-using Application.Common.Previews;
 using Application.Features.Quizzes.Queries;
 
 using Microsoft.Extensions.Logging;
@@ -56,26 +55,15 @@ internal sealed partial class CreateLiveGameCommandHandler(
             return Result.Failure<CreatedLiveGameDto>(LiveGameErrors.InvalidTeams);
         }
 
-        var quizResult = await getQuiz.Handle(new GetQuizQuery { Id = command.QuizId }, cancellationToken).ConfigureAwait(false);
-        if (quizResult.IsFailure)
-        {
-            return Result.Failure<CreatedLiveGameDto>(quizResult.ApplicationError);
-        }
-
-        // Some stored preview links (Deezer) expire; swap them for fresh ones before the game starts
-        var quiz = await QuizPreviewRefresh
-            .ApplyAsync(quizResult.Value, previewRefresher, timeProvider.GetUtcNow(), cancellationToken)
+        var roundResult = await LiveGameRoundLoader
+            .LoadAsync(getQuiz, previewRefresher, timeProvider.GetUtcNow(), command.QuizId, cancellationToken)
             .ConfigureAwait(false);
-
-        // Flattened in the same order the host page renders (QuizDto sections/questions are pre-sorted).
-        var mode = LiveGameQuestionFactory.ResolveMode(quiz);
-        var questionsResult = LiveGameQuestionFactory.Build(quiz, mode);
-        if (questionsResult.IsFailure)
+        if (roundResult.IsFailure)
         {
-            return Result.Failure<CreatedLiveGameDto>(questionsResult.ApplicationError);
+            return Result.Failure<CreatedLiveGameDto>(roundResult.ApplicationError);
         }
 
-        var questions = questionsResult.Value;
+        var round = roundResult.Value;
 
         // Hosts often leave a lobby without ending it (going back, starting another quiz). Instead of
         // blocking them, a new game closes their least recently used unfinished games so each host
@@ -85,19 +73,19 @@ internal sealed partial class CreateLiveGameCommandHandler(
         var now = DateTimeOffset.UtcNow;
         var game = store.Create(code => new LiveGame(
             code,
-            quiz.Id,
-            quiz.Title,
+            round.QuizId,
+            round.QuizTitle,
             hostUserId,
-            questions,
-            quiz.DecisiveQuestion,
-            quiz.DecisiveAnswer,
+            round.Questions,
+            round.DecisiveQuestion,
+            round.DecisiveAnswer,
             teams,
             now,
-            quiz.IsPublic,
+            round.IsPublicQuiz,
             command.Extras,
-            mode));
+            round.Mode));
 
-        LogGameCreated(game.Code, quiz.Id, hostUserId, questions.Count, teams.Count, mode);
+        LogGameCreated(game.Code, round.QuizId, hostUserId, round.Questions.Count, teams.Count, round.Mode);
 
         return new CreatedLiveGameDto { Code = game.Code, HostKey = game.HostKey };
     }

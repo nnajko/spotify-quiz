@@ -200,6 +200,89 @@ public sealed class CreateLiveGameCommandHandlerTests
         CreateLiveGameCommandHandler.NormalizeTeams([" Red ", "Blue"]).Should().Equal("Red", "Blue");
     }
 
+    // ──────────────────────────────────────────────
+    // "Kör igen": next round on the same game
+    // ──────────────────────────────────────────────
+
+    private StartNextRoundCommandHandler NextRoundHandler() =>
+        new(_getQuiz, _store, _currentUser, new NoRefresh(), TimeProvider.System, NullLogger<StartNextRoundCommandHandler>.Instance);
+
+    private async Task<CreatedLiveGameDto> CreateFinishedGame()
+    {
+        QuizReturns(Quiz(("One", ["q1"])));
+        var created = (await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid(), Teams = ["Red", "Blue"] }).ConfigureAwait(false)).Value;
+        _store.Find(created.Code)!.Finish(DateTimeOffset.UtcNow);
+        return created;
+    }
+
+    [Fact]
+    public async Task NextRound_ByTheHost_KeepsTheGameAndLoadsTheNewQuiz()
+    {
+        var created = await CreateFinishedGame();
+        QuizReturns(Quiz(("Next", ["a", "b"])));
+
+        var result = await NextRoundHandler().Handle(new StartNextRoundCommand { Code = created.Code, HostKey = created.HostKey, QuizId = Guid.NewGuid() });
+
+        result.IsSuccess.Should().BeTrue();
+        var game = _store.Find(created.Code)!;
+        game.Phase.Should().Be(LiveGamePhase.Ready);
+        game.Questions.Should().HaveCount(2);
+        game.Teams.Should().Equal("Red", "Blue");
+        game.RoundNumber.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task NextRound_WrongHostKey_IsRejected()
+    {
+        var created = await CreateFinishedGame();
+
+        var result = await NextRoundHandler().Handle(new StartNextRoundCommand { Code = created.Code, HostKey = "nope", QuizId = Guid.NewGuid() });
+
+        result.ApplicationError.Should().Be(LiveGameErrors.NotAuthorized);
+    }
+
+    [Fact]
+    public async Task NextRound_AnotherSignedInUserWithTheKey_IsRejected()
+    {
+        var created = await CreateFinishedGame();
+        _currentUser.UserId.Returns(Guid.NewGuid());
+
+        var result = await NextRoundHandler().Handle(new StartNextRoundCommand { Code = created.Code, HostKey = created.HostKey, QuizId = Guid.NewGuid() });
+
+        result.ApplicationError.Should().Be(LiveGameErrors.NotAuthorized);
+    }
+
+    [Fact]
+    public async Task NextRound_QuizTheHostCannotSee_FailsAndKeepsTheOldRound()
+    {
+        var created = await CreateFinishedGame();
+        QuizReturns(Result.Failure<QuizDto>(QuizErrors.NotFound));
+
+        var result = await NextRoundHandler().Handle(new StartNextRoundCommand { Code = created.Code, HostKey = created.HostKey, QuizId = Guid.NewGuid() });
+
+        result.ApplicationError.Should().Be(QuizErrors.NotFound);
+        _store.Find(created.Code)!.Phase.Should().Be(LiveGamePhase.Finished);
+    }
+
+    [Fact]
+    public async Task NextRound_BeforeTheGameHasFinished_Fails()
+    {
+        QuizReturns(Quiz(("One", ["q1"])));
+        var created = (await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() })).Value;
+
+        var result = await NextRoundHandler().Handle(new StartNextRoundCommand { Code = created.Code, HostKey = created.HostKey, QuizId = Guid.NewGuid() });
+
+        result.ApplicationError.Should().Be(LiveGameErrors.InvalidPhase);
+    }
+
+    [Fact]
+    public async Task NextRound_UnknownGame_IsNotFound()
+    {
+        var result = await NextRoundHandler().Handle(new StartNextRoundCommand { Code = "ZZZZZZ", HostKey = "x", QuizId = Guid.NewGuid() });
+
+        result.ApplicationError.Should().Be(LiveGameErrors.NotFound);
+    }
+
     private sealed class FakeLiveGameStore : ILiveGameStore
     {
         private readonly Dictionary<string, LiveGame> _games = [];

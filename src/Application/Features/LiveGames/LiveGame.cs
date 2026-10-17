@@ -162,6 +162,11 @@ public sealed class LiveGame
     private readonly Dictionary<Guid, string> _decisiveAnswers = [];
     private readonly Dictionary<string, int> _teamAdjustments = new(StringComparer.Ordinal);
 
+    // Points from earlier rounds of the same evening (see StartNextRound). Not part of the round score.
+    private readonly Dictionary<Guid, int> _eveningScores = [];
+    private readonly Dictionary<string, int> _teamEveningScores = new(StringComparer.Ordinal);
+    private int _roundNumber = 1;
+
     // When each question was open for answers. Away time only counts inside these windows.
     private readonly List<QuestionWindow> _questionWindows = [];
 
@@ -202,39 +207,48 @@ public sealed class LiveGame
         IsPublicQuiz = isPublicQuiz;
         Mode = mode;
         Extras = extras ?? LiveGameExtras.All;
-        var roundCount = questions.Count == 0 ? 0 : questions.Max(q => q.SectionIndex) + 1;
-        FinalRoundStartIndex = Extras.DoubleFinal && roundCount >= 2
-            ? IndexOfFirst(questions, roundCount - 1)
-            : null;
+        FinalRoundStartIndex = ComputeFinalRoundStart(questions, Extras);
         CreatedAt = now;
         _lastActivityAt = now;
     }
 
     public string Code { get; }
-    public Guid QuizId { get; }
-    public string QuizTitle { get; }
+    public Guid QuizId { get; private set; }
+    public string QuizTitle { get; private set; }
     public Guid HostUserId { get; }
 
     /// <summary>Secret the host's browser presents to control the game over the hub.</summary>
     public string HostKey { get; }
 
-    public IReadOnlyList<LiveGameQuestion> Questions { get; }
-    public string? DecisiveQuestion { get; }
-    public string? DecisiveAnswer { get; }
+    public IReadOnlyList<LiveGameQuestion> Questions { get; private set; }
+    public string? DecisiveQuestion { get; private set; }
+    public string? DecisiveAnswer { get; private set; }
     public IReadOnlyList<string> Teams { get; }
     public bool TeamMode => Teams.Count > 0;
 
     /// <summary>Whether the quiz is published, so players may be linked to its public page.</summary>
-    public bool IsPublicQuiz { get; }
+    public bool IsPublicQuiz { get; private set; }
 
     public LiveGameExtras Extras { get; }
 
-    public LiveGameMode Mode { get; }
+    public LiveGameMode Mode { get; private set; }
 
     /// <summary>Index of the first question of the double-points final round, or null when there is none.</summary>
-    public int? FinalRoundStartIndex { get; }
+    public int? FinalRoundStartIndex { get; private set; }
 
     public bool IsFinalRound(int index) => FinalRoundStartIndex is { } start && index >= start;
+
+    /// <summary>1 for the first round; "Kör igen" on the same game increases it.</summary>
+    public int RoundNumber
+    {
+        get { lock (_lock) { return _roundNumber; } }
+    }
+
+    private static int? ComputeFinalRoundStart(IReadOnlyList<LiveGameQuestion> questions, LiveGameExtras extras)
+    {
+        var roundCount = questions.Count == 0 ? 0 : questions.Max(q => q.SectionIndex) + 1;
+        return extras.DoubleFinal && roundCount >= 2 ? IndexOfFirst(questions, roundCount - 1) : null;
+    }
 
     /// <summary>Whether players are asked for the year of this question's song.</summary>
     public bool HasYearStep(int index) =>
@@ -629,6 +643,70 @@ public sealed class LiveGame
         }
     }
 
+    /// <summary>
+    /// "Kör igen": starts another round on the same game after it has finished, so players, teams,
+    /// the join code and a paired TV stay. This round's points move into the evening totals, every
+    /// player starts the new round at 0, and the game goes to the Ready screen. Players who are
+    /// disconnected right now stay in the game so they can rejoin; the host can remove them.
+    /// </summary>
+    public Result StartNextRound(LiveGameRound round, DateTimeOffset now)
+    {
+        if (round.Questions.Count == 0)
+        {
+            return Result.Failure(LiveGameErrors.NoQuestions);
+        }
+
+        lock (_lock)
+        {
+            if (_phase != LiveGamePhase.Finished)
+            {
+                return Result.Failure(LiveGameErrors.InvalidPhase);
+            }
+
+            var scores = CalculateScores();
+            foreach (var (playerId, score) in scores)
+            {
+                _eveningScores[playerId] = _eveningScores.GetValueOrDefault(playerId) + score;
+            }
+
+            foreach (var (team, total) in TeamTotals(scores))
+            {
+                _teamEveningScores[team] = _teamEveningScores.GetValueOrDefault(team) + total;
+            }
+
+            _answers.Clear();
+            _revealed.Clear();
+            _decisiveAnswers.Clear();
+            _teamAdjustments.Clear();
+            _questionWindows.Clear();
+            foreach (var player in _players.Values)
+            {
+                player.ScoreAdjustment = 0;
+                player.AwayTotal = TimeSpan.Zero;
+                player.AwayByQuestion.Clear();
+            }
+
+            QuizId = round.QuizId;
+            QuizTitle = round.QuizTitle;
+            Questions = round.Questions;
+            DecisiveQuestion = string.IsNullOrWhiteSpace(round.DecisiveQuestion) ? null : round.DecisiveQuestion.Trim();
+            DecisiveAnswer = round.DecisiveAnswer;
+            IsPublicQuiz = round.IsPublicQuiz;
+            Mode = round.Mode;
+            FinalRoundStartIndex = ComputeFinalRoundStart(round.Questions, Extras);
+
+            _currentIndex = -1;
+            _lastAnswerAt = null;
+            _roundNumber++;
+            EnterReady(now);
+            return Result.Success();
+        }
+    }
+
+    /// <summary>A player's points from earlier rounds plus this round (equal to the round score in round 1).</summary>
+    private int EveningScore(Guid playerId, Dictionary<Guid, int> roundScores) =>
+        _eveningScores.GetValueOrDefault(playerId) + roundScores.GetValueOrDefault(playerId);
+
     public void Finish(DateTimeOffset now)
     {
         lock (_lock)
@@ -891,6 +969,8 @@ public sealed class LiveGame
             {
                 Code = Code,
                 QuizId = QuizId,
+                QuizTitle = QuizTitle,
+                RoundNumber = _roundNumber,
                 ServerNow = DateTimeOffset.UtcNow,
                 QuestionOpenedAt = OpenChoiceQuestionAt(),
                 AnswerWindowSeconds = AnswerWindow.TotalSeconds,
@@ -932,6 +1012,7 @@ public sealed class LiveGame
                         HasAnswered = _phase == LiveGamePhase.Decisive
                             ? _decisiveAnswers.ContainsKey(p.Id)
                             : currentAnswers?.ContainsKey(p.Id) == true,
+                        EveningScore = EveningScore(p.Id, scores),
                         IsAwayNow = p.AwaySince is not null,
                         AwaySecondsTotal = WholeSeconds(p.AwayTotal),
                         AwaySecondsThisQuestion = _currentIndex >= 0
@@ -990,6 +1071,7 @@ public sealed class LiveGame
             {
                 Code = Code,
                 QuizTitle = QuizTitle,
+                RoundNumber = _roundNumber,
                 ServerNow = now,
                 QuestionOpenedAt = OpenChoiceQuestionAt(),
                 AnswerWindowSeconds = AnswerWindow.TotalSeconds,
@@ -1052,7 +1134,8 @@ public sealed class LiveGame
                         Connected = p.ConnectionId is not null,
                         HasAnswered = _phase == LiveGamePhase.Decisive
                             ? _decisiveAnswers.ContainsKey(p.Id)
-                            : currentAnswers?.ContainsKey(p.Id) == true
+                            : currentAnswers?.ContainsKey(p.Id) == true,
+                        EveningScore = EveningScore(p.Id, scores)
                     })
                     .ToList(),
                 Teams = BuildTeamScores(scores, movement),
@@ -1087,6 +1170,7 @@ public sealed class LiveGame
                 .ToList();
             var myScore = scores[playerId];
             var myRank = movement.Ranks[playerId];
+            var eveningScores = _players.Keys.ToDictionary(id => id, id => EveningScore(id, scores));
 
             // Only the closest player above (by score), never the full standings
             var ahead = ranked
@@ -1108,6 +1192,7 @@ public sealed class LiveGame
             {
                 Code = Code,
                 QuizTitle = QuizTitle,
+                RoundNumber = _roundNumber,
                 ServerNow = DateTimeOffset.UtcNow,
                 QuestionOpenedAt = OpenChoiceQuestionAt(),
                 AnswerWindowSeconds = AnswerWindow.TotalSeconds,
@@ -1155,10 +1240,12 @@ public sealed class LiveGame
                 PreviousRank = movement.PreviousRanks?[playerId],
                 LastQuestionPoints = movement.LastPoints.GetValueOrDefault(playerId),
                 Ahead = ahead is null ? null : new LiveGameAheadEntry { Nickname = ahead.Nickname, Score = scores[ahead.Id] },
+                EveningScore = eveningScores[playerId],
+                EveningRank = Rank(eveningScores)[playerId],
                 PlayerCount = _players.Count,
                 Leaderboard = ranked
                     .Take(LeaderboardSize)
-                    .Select(p => new LiveGameLeaderboardEntry { Nickname = p.Nickname, Team = p.Team, Score = scores[p.Id] })
+                    .Select(p => new LiveGameLeaderboardEntry { Nickname = p.Nickname, Team = p.Team, Score = scores[p.Id], EveningScore = eveningScores[p.Id] })
                     .ToList(),
                 Teams = BuildTeamScores(scores, movement),
                 DecisiveQuestion = _phase is LiveGamePhase.Decisive or LiveGamePhase.DecisiveReveal or LiveGamePhase.Finished
@@ -1489,7 +1576,8 @@ public sealed class LiveGame
                 PlayerCount = _players.Values.Count(p => p.Team == team),
                 Rank = ranks[team],
                 PreviousRank = previousRanks?[team],
-                LastQuestionPoints = before is null ? 0 : now[team] - before[team]
+                LastQuestionPoints = before is null ? 0 : now[team] - before[team],
+                EveningScore = _teamEveningScores.GetValueOrDefault(team) + now[team]
             })
             .OrderByDescending(t => t.Score)
             .ToList();
@@ -1550,3 +1638,13 @@ internal sealed record LiveGameAnswer(
     int? Year,
     LiveGamePointsBreakdown Points,
     int? Choice = null);
+
+/// <summary>What one round plays: the quiz and its questions (see <see cref="LiveGame.StartNextRound"/>).</summary>
+public sealed record LiveGameRound(
+    Guid QuizId,
+    string QuizTitle,
+    IReadOnlyList<LiveGameQuestion> Questions,
+    string? DecisiveQuestion,
+    string? DecisiveAnswer,
+    bool IsPublicQuiz,
+    LiveGameMode Mode);

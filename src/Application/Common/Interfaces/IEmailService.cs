@@ -117,6 +117,21 @@ public interface IEmailService
         OrderConfirmationEmailDto order,
         string language = "sv",
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tells a user that the quiz they started generating is ready, with a link to its
+    /// "what next?" page.
+    /// </summary>
+    Task<Result> SendQuizReadyEmailAsync(
+        string email,
+        string firstName,
+        Guid quizId,
+        string quizTitle,
+        string language = "sv",
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Renders the quiz-ready email (subject + HTML) without sending it.</summary>
+    EmailPreview RenderQuizReadyEmail(string firstName, Guid quizId, string quizTitle, string language);
 }
 
 /// <summary>

@@ -72,5 +72,28 @@ public sealed class GetPublicQuizzesEndpoint : ICarterModule
             .RequireRateLimiting("public-search")
             .AllowAnonymous()
             .WithName("GetRandomPublicQuiz");
+
+        // "Nästa quiz" after a solo round: up to three published quizzes similar to this one.
+        app.MapGet("api/quizzes/{id:guid}/next", async (
+                Guid id,
+                string? kind,
+                IQueryHandler<GetNextQuizzesQuery, NextQuizzesDto> queryHandler) =>
+            {
+                Domain.Enums.QuizKind? parsedKind = string.Equals(kind, "trivia", StringComparison.OrdinalIgnoreCase)
+                    ? Domain.Enums.QuizKind.Trivia
+                    : string.Equals(kind, "music", StringComparison.OrdinalIgnoreCase) ? Domain.Enums.QuizKind.Music : null;
+
+                var result = await queryHandler.Handle(new GetNextQuizzesQuery(id, parsedKind)).ConfigureAwait(false);
+
+                return result.IsFailure
+                    ? Results.NotFound(result.ApplicationError)
+                    : Results.Ok(result.Value);
+            })
+            .WithTags(Tags.Quizzes)
+            .Produces<NextQuizzesDto>()
+            .Produces<ApplicationError>(StatusCodes.Status404NotFound)
+            .RequireRateLimiting("public-search")
+            .AllowAnonymous()
+            .WithName("GetNextQuizzes");
     }
 }

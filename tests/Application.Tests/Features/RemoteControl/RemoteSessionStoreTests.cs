@@ -150,6 +150,8 @@ public sealed class RemoteSessionStoreTests
     [InlineData("togglePlay", true)]
     [InlineData("scoreboard", true)]
     [InlineData("start", true)]
+    [InlineData("volumeUp", true)]
+    [InlineData("volumeDown", true)]
     [InlineData("Next", false)]
     [InlineData("kick", false)]
     [InlineData("", false)]
@@ -185,6 +187,20 @@ public sealed class RemoteSessionStoreTests
 
         result.ApplicationError.Should().Be(RemoteControlErrors.InvalidStatus);
         session.LastStatus.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(0.0, true)]
+    [InlineData(0.55, true)]
+    [InlineData(1.0, true)]
+    [InlineData(-0.1, false)]
+    [InlineData(1.5, false)]
+    [InlineData(double.NaN, false)]
+    public void SetStatus_ValidatesVolume(double volume, bool valid)
+    {
+        var session = _store.Find(_store.Open("screen-1", T0).SessionId)!;
+
+        session.SetStatus(new RemoteStatus { Volume = volume }, T0).IsSuccess.Should().Be(valid);
     }
 
     [Theory]

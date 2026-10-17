@@ -170,4 +170,25 @@
   <data name="Footer" xml:space="preserve">
     <value>Quizlas - Music Quiz Platform</value>
   </data>
+  <data name="QuizReadySubject" xml:space="preserve">
+    <value>Your quiz "{0}" is ready</value>
+  </data>
+  <data name="QuizReadyHeading" xml:space="preserve">
+    <value>Your quiz is ready!</value>
+  </data>
+  <data name="QuizReadyGreeting" xml:space="preserve">
+    <value>Hi {0}!</value>
+  </data>
+  <data name="QuizReadyBody" xml:space="preserve">
+    <value>&lt;strong&gt;{0}&lt;/strong&gt; is ready to play. Play on your own, run a quiz night where everyone answers on their phone, or share it with friends.</value>
+  </data>
+  <data name="QuizReadyButton" xml:space="preserve">
+    <value>Open the quiz</value>
+  </data>
+  <data name="QuizReadyUnsubscribe" xml:space="preserve">
+    <value>You are receiving this email because you created a quiz and left the page while it was being made. You can turn these emails off under {0}.</value>
+  </data>
+  <data name="QuizReadySettings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
 </root>

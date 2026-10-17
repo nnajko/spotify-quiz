@@ -15,6 +15,7 @@ namespace Api.Infrastructure;
 internal sealed partial class LastSeenMiddleware(
     RequestDelegate next,
     IServiceScopeFactory scopeFactory,
+    IUserPresence presence,
     ILogger<LastSeenMiddleware> logger
 )
 {
@@ -41,6 +42,11 @@ internal sealed partial class LastSeenMiddleware(
         }
 
         var now = DateTimeOffset.UtcNow;
+
+        // Undebounced, in-memory "is this user on the site right now" (used e.g. to decide
+        // whether a finished quiz needs an email or the page's own notification is enough).
+        presence.Touch(userId, now);
+
         if (LastWritePerUser.TryGetValue(userId, out var lastWrite) && now - lastWrite < DebounceWindow)
         {
             return;

@@ -112,6 +112,7 @@ public static class InfrastructureServiceRegistration
         builder.Services.AddSingleton<Application.Features.TvDisplay.ITvScreenStore,
             Application.Features.TvDisplay.InMemoryTvScreenStore>();
         builder.Services.AddHostedService<TvScreenCleanupService>();
+        builder.Services.AddSingleton<IUserPresence, Services.Presence.InMemoryUserPresence>();
         builder.Services.AddScoped<GenerateQuiz>();
 
         // Caching services

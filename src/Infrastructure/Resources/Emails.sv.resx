@@ -170,4 +170,25 @@
   <data name="Footer" xml:space="preserve">
     <value>Quizlas - Musikquiz-plattform</value>
   </data>
+  <data name="QuizReadySubject" xml:space="preserve">
+    <value>Ditt quiz "{0}" är klart</value>
+  </data>
+  <data name="QuizReadyHeading" xml:space="preserve">
+    <value>Ditt quiz är klart!</value>
+  </data>
+  <data name="QuizReadyGreeting" xml:space="preserve">
+    <value>Hej {0}!</value>
+  </data>
+  <data name="QuizReadyBody" xml:space="preserve">
+    <value>&lt;strong&gt;{0}&lt;/strong&gt; är klart att spela. Spela själv, kör quizkväll där alla svarar i mobilen eller dela det med vänner.</value>
+  </data>
+  <data name="QuizReadyButton" xml:space="preserve">
+    <value>Öppna quizet</value>
+  </data>
+  <data name="QuizReadyUnsubscribe" xml:space="preserve">
+    <value>Du får det här mejlet eftersom du skapade ett quiz och lämnade sidan medan det skapades. Vill du inte ha de här mejlen kan du stänga av dem under {0}.</value>
+  </data>
+  <data name="QuizReadySettings" xml:space="preserve">
+    <value>Inställningar</value>
+  </data>
 </root>

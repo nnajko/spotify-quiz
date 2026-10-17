@@ -5,6 +5,10 @@ public sealed record LiveGameHostView
 {
     public required string Code { get; init; }
     public required Guid QuizId { get; init; }
+    public string QuizTitle { get; init; } = string.Empty;
+
+    /// <summary>1 for the first round; each "Kör igen" on the same game adds one.</summary>
+    public int RoundNumber { get; init; } = 1;
 
     /// <summary>The server's clock when this view was built, so clients can correct for clock skew.</summary>
     public required DateTimeOffset ServerNow { get; init; }
@@ -74,6 +78,9 @@ public sealed record LiveGamePlayerView
     public required string Code { get; init; }
     public required string QuizTitle { get; init; }
 
+    /// <summary>1 for the first round; each "Kör igen" on the same game adds one.</summary>
+    public int RoundNumber { get; init; } = 1;
+
     /// <summary>The server's clock when this view was built, so clients can correct for clock skew.</summary>
     public required DateTimeOffset ServerNow { get; init; }
 
@@ -129,6 +136,12 @@ public sealed record LiveGamePlayerView
     /// <summary>The closest player above this one, for "4 poäng efter Anna"; null when leading.</summary>
     public LiveGameAheadEntry? Ahead { get; init; }
 
+    /// <summary>Points over all rounds of the evening, including this one (equals Score in round 1).</summary>
+    public int EveningScore { get; init; }
+
+    /// <summary>Place by <see cref="EveningScore"/> (equal scores share a place).</summary>
+    public int EveningRank { get; init; } = 1;
+
     public required int PlayerCount { get; init; }
     public required IReadOnlyList<LiveGameLeaderboardEntry> Leaderboard { get; init; }
     public required IReadOnlyList<LiveGameTeamScore> Teams { get; init; }
@@ -167,6 +180,9 @@ public sealed record LiveGamePlayerSummary
     public required bool Connected { get; init; }
     public required bool HasAnswered { get; init; }
 
+    /// <summary>Points over all rounds of the evening, including this one.</summary>
+    public int EveningScore { get; init; }
+
     // Host only: time this player's game page was hidden (other tab or app, locked screen) or
     // disconnected while questions were open. Never part of any player or public view.
     public required bool IsAwayNow { get; init; }
@@ -182,6 +198,9 @@ public sealed record LiveGameTeamScore
     public required int Rank { get; init; }
     public int? PreviousRank { get; init; }
     public required int LastQuestionPoints { get; init; }
+
+    /// <summary>Points over all rounds of the evening, including this one.</summary>
+    public int EveningScore { get; init; }
 }
 
 /// <summary>The player directly above someone on the leaderboard.</summary>
@@ -196,6 +215,9 @@ public sealed record LiveGameLeaderboardEntry
     public required string Nickname { get; init; }
     public string? Team { get; init; }
     public required int Score { get; init; }
+
+    /// <summary>Points over all rounds of the evening, including this one.</summary>
+    public int EveningScore { get; init; }
 }
 
 public sealed record LiveGameAnswerResult
