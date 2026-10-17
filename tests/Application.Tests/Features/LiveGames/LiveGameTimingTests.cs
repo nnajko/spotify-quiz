@@ -275,4 +275,70 @@ public sealed class LiveGameTimingTests
         var summary = game.BuildHostView().Players.Single(p => p.Id == player.Id);
         summary.AwaySecondsTotal.Should().Be(11, "10.5 s away while the question was open, rounded");
     }
+
+    // ──────────────────────────────────────────────
+    // Party: the answer window follows the song clip
+    // ──────────────────────────────────────────────
+
+    private static LiveGame CreateParty(int questions = 2) =>
+        new("PAR234", Guid.NewGuid(), "Party", Guid.NewGuid(),
+            [.. Enumerable.Range(0, questions).Select(_ => Trivia())], null, null, [], T0, false, null, LiveGameMode.Party);
+
+    [Fact]
+    public void AnswerWindow_Is30SecondsForParty_And20ForTrivia()
+    {
+        CreateParty().AnswerWindow.Should().Be(TimeSpan.FromSeconds(30));
+        CreateTrivia().AnswerWindow.Should().Be(TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
+    public void Party_AcceptsAnswersUntilTheClipEnds_AndRevealsThen()
+    {
+        var game = CreateParty();
+        var anna = Connected(game, "Anna");
+        Connected(game, "Erik");
+        game.StartPlaying(T0);
+
+        game.SubmitChoice(anna.Id, Correct(game, 0), At(25)).IsSuccess.Should().BeTrue("a trivia question would be closed by now");
+        game.AdvanceTimers(At(30.4)).Should().BeFalse();
+        game.AdvanceTimers(At(30.5)).Should().BeTrue();
+        game.Phase.Should().Be(LiveGamePhase.Reveal);
+    }
+
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(15, 5)]
+    [InlineData(30, 0)]
+    public void PartySpeedBonus_ScalesOverTheWholeClip(double elapsed, int expectedSpeed)
+    {
+        var points = LiveGame.CalculateChoicePoints(true, TimeSpan.FromSeconds(elapsed), LiveGame.PartyAnswerWindow, speedBonus: true, finalRound: false);
+
+        points.Speed.Should().Be(expectedSpeed);
+        points.Answer.Should().Be(10);
+    }
+
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(10, 5)]
+    [InlineData(20, 0)]
+    public void TriviaSpeedBonus_ScalesOverTwentySeconds(double elapsed, int expectedSpeed) =>
+        LiveGame.CalculateChoicePoints(true, TimeSpan.FromSeconds(elapsed), LiveGame.ChoiceAnswerWindow, speedBonus: true, finalRound: false)
+            .Speed.Should().Be(expectedSpeed);
+
+    [Fact]
+    public void Views_CarryTheOpenTimeAndWindow_ForTheClientsCountdownAndSong()
+    {
+        var game = CreateParty();
+        var player = Connected(game, "Anna");
+        game.StartPlaying(T0);
+
+        var host = game.BuildHostView();
+        host.QuestionOpenedAt.Should().Be(T0);
+        host.AnswerWindowSeconds.Should().Be(30);
+        game.BuildPlayerView(player.Id)!.QuestionOpenedAt.Should().Be(T0);
+        game.BuildTvView(At(1)).QuestionOpenedAt.Should().Be(T0);
+
+        game.AdvanceTimers(At(31));
+        game.BuildHostView().QuestionOpenedAt.Should().BeNull("only an open question has a running countdown");
+    }
 }

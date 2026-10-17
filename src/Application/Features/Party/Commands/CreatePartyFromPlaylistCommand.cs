@@ -108,7 +108,7 @@ internal sealed class CreatePartyFromPlaylistCommandHandler(
             .Take(MaxSongs)
             .ToList();
 
-        var playable = PartyQuestionBuilder.Build([.. songs.Select(s => new PartySong(s.Id, s.Title, s.Artist, s.IsYearReliable ? s.Year : null))]);
+        var playable = PartyQuestionBuilder.Build([.. songs.Select(s => new PartySong(s.Id, s.Title, s.Artist, s.IsYearReliable ? s.Year : null, s.Isrc))]);
         if (songs.Count < PartyQuestionBuilder.MinSongs || playable.Count < LiveGameQuestionFactory.MinPartyQuestions)
         {
             return Result.Failure<CreatedPartyDto>(PartyErrors.NotEnoughSongs);

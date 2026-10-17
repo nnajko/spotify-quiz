@@ -39,7 +39,7 @@ public sealed class LiveGameTvViewTests
         view.Phase.Should().Be(LiveGamePhase.Question);
         view.Options.Should().HaveCount(4);
         view.PreviewUrl.Should().Be("https://audio.example/dancing-queen.m4a");
-        view.SecondsLeft.Should().Be(15);
+        view.SecondsLeft.Should().Be(25, "a party question stays open for the 30-second clip");
         view.AnsweredCount.Should().Be(1);
         view.CorrectOption.Should().BeNull();
         view.OptionCounts.Should().BeNull();

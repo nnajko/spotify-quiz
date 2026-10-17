@@ -150,6 +150,7 @@ public static class InfrastructureServiceRegistration
             .AddStandardResilienceHandler();
         builder.Services.AddScoped<IPreviewSource>(sp => sp.GetRequiredService<ITunesPreviewService>());
         builder.Services.AddScoped<IPreviewSource>(sp => sp.GetRequiredService<DeezerPreviewService>());
+        builder.Services.AddScoped<Application.Common.Interfaces.IPreviewRefresher, Services.Previews.PreviewRefresher>();
         builder.Services.AddScoped<IPreviewLookupService, CompositePreviewLookupService>();
 
         builder.Services.AddTransient<IDomainEventsDispatcher, DomainEventsDispatcher>();

@@ -75,7 +75,7 @@ internal sealed class CreateLibraryPartyCommandHandler(
             .ConfigureAwait(false);
 
         var picked = PickSpread(candidates, target);
-        var playable = PartyQuestionBuilder.Build([.. picked.Select(s => new PartySong(s.Id, s.Title, s.Artist, s.IsYearReliable ? s.Year : null))]);
+        var playable = PartyQuestionBuilder.Build([.. picked.Select(s => new PartySong(s.Id, s.Title, s.Artist, s.IsYearReliable ? s.Year : null, s.Isrc))]);
         if (picked.Count < PartyQuestionBuilder.MinSongs || playable.Count < LiveGameQuestionFactory.MinPartyQuestions)
         {
             return Result.Failure<CreatedPartyDto>(PartyErrors.NotEnoughLibrarySongs);

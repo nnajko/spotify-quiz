@@ -99,7 +99,7 @@ public static class LiveGameQuestionFactory
             .ToList();
 
         var built = PartyQuestionBuilder
-            .Build([.. rows.Select(r => new PartySong(r.Question.Id, r.Song.Title, r.Song.Artist, r.Song.YearVerified ? r.Song.Year : null))])
+            .Build([.. rows.Select(r => new PartySong(r.Question.Id, r.Song.Title, r.Song.Artist, r.Song.YearVerified ? r.Song.Year : null, r.Song.Isrc))])
             .ToDictionary(q => q.QuestionId);
 
         return [.. rows

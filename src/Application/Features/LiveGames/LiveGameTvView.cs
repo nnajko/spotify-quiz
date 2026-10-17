@@ -42,6 +42,15 @@ public sealed record LiveGameTvView
     /// <summary>Whole seconds left of an open multiple-choice question's answer window (for the countdown).</summary>
     public int? SecondsLeft { get; init; }
 
+    /// <summary>The server's clock when this view was built, so clients can correct for clock skew.</summary>
+    public required DateTimeOffset ServerNow { get; init; }
+
+    /// <summary>When the open multiple-choice question opened (null otherwise); the countdown and the song follow it.</summary>
+    public DateTimeOffset? QuestionOpenedAt { get; init; }
+
+    /// <summary>How long multiple-choice questions stay open in this game: 30 s for party (the clip), 20 s for trivia.</summary>
+    public required double AnswerWindowSeconds { get; init; }
+
     // Only once the current question is revealed:
     public int? CorrectOption { get; init; }
     public IReadOnlyList<int>? OptionCounts { get; init; }

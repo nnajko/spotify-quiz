@@ -121,17 +121,22 @@ public sealed class LiveGame
 
     /// <summary>
     /// Multiple choice: a correct answer is worth 10, plus up to 10 more the faster it comes
-    /// (linearly down to 0 at <see cref="ChoiceSpeedWindow"/>) when the speed bonus is on.
+    /// (linearly down to 0 at the end of the question's answer window) when the speed bonus is on.
     /// </summary>
     internal const int MaxChoiceSpeedBonus = 10;
-    internal static readonly TimeSpan ChoiceSpeedWindow = TimeSpan.FromSeconds(20);
 
     /// <summary>
-    /// How long a multiple-choice question stays open (the countdown on the TV and phones). The
-    /// server closes it on its own clock and reveals it; answers later than this plus
+    /// How long a trivia question stays open (the countdown on the TV and phones). The server closes
+    /// it on its own clock and reveals it; answers later than the window plus
     /// <see cref="AnswerGrace"/> (network latency) are rejected.
     /// </summary>
     internal static readonly TimeSpan ChoiceAnswerWindow = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// A party question stays open as long as its song clip plays (previews are 30 seconds), so the
+    /// countdown and the music end together.
+    /// </summary>
+    internal static readonly TimeSpan PartyAnswerWindow = TimeSpan.FromSeconds(30);
     internal static readonly TimeSpan AnswerGrace = TimeSpan.FromMilliseconds(500);
 
     /// <summary>When everyone connected has answered, the reveal follows after this short beat.</summary>
@@ -482,7 +487,7 @@ public sealed class LiveGame
                 return false;
             }
 
-            var expired = now >= _questionOpenedAt + ChoiceAnswerWindow + AnswerGrace;
+            var expired = now >= _questionOpenedAt + AnswerWindow + AnswerGrace;
             if (expired || EveryoneAnswered(now))
             {
                 RevealCurrent(now);
@@ -501,11 +506,20 @@ public sealed class LiveGame
             lock (_lock)
             {
                 return _phase == LiveGamePhase.Question && _currentIndex >= 0 && Questions[_currentIndex].IsMultipleChoice
-                    ? _questionOpenedAt + ChoiceAnswerWindow
+                    ? _questionOpenedAt + AnswerWindow
                     : null;
             }
         }
     }
+
+    /// <summary>How long a multiple-choice question in this game stays open.</summary>
+    internal TimeSpan AnswerWindow => Mode == LiveGameMode.Party ? PartyAnswerWindow : ChoiceAnswerWindow;
+
+    // When the open multiple-choice question opened (for the clients' countdown and song sync), or null.
+    private DateTimeOffset? OpenChoiceQuestionAt() =>
+        _phase == LiveGamePhase.Question && _currentIndex >= 0 && _currentIndex < Questions.Count && Questions[_currentIndex].IsMultipleChoice
+            ? _questionOpenedAt
+            : null;
 
     // Everyone with a live connection has answered, and the short beat after the last answer has passed.
     private bool EveryoneAnswered(DateTimeOffset now)
@@ -761,7 +775,7 @@ public sealed class LiveGame
             }
 
             // Judged by the server's clock: the countdown is over (a little grace for latency)
-            if (now > _questionOpenedAt + ChoiceAnswerWindow + AnswerGrace)
+            if (now > _questionOpenedAt + AnswerWindow + AnswerGrace)
             {
                 return Result.Failure(LiveGameErrors.AnswersClosed);
             }
@@ -779,7 +793,7 @@ public sealed class LiveGame
                 false,
                 correct,
                 null,
-                CalculateChoicePoints(correct, now - _questionOpenedAt, Extras.SpeedBonus, IsFinalRound(_currentIndex)),
+                CalculateChoicePoints(correct, now - _questionOpenedAt, AnswerWindow, Extras.SpeedBonus, IsFinalRound(_currentIndex)),
                 option);
             _lastAnswerAt = now;
             _lastActivityAt = now;
@@ -877,6 +891,9 @@ public sealed class LiveGame
             {
                 Code = Code,
                 QuizId = QuizId,
+                ServerNow = DateTimeOffset.UtcNow,
+                QuestionOpenedAt = OpenChoiceQuestionAt(),
+                AnswerWindowSeconds = AnswerWindow.TotalSeconds,
                 Phase = _phase,
                 CountdownStarted = _phase == LiveGamePhase.Ready && _countdownStartedAt is not null,
                 CurrentIndex = _currentIndex,
@@ -896,6 +913,8 @@ public sealed class LiveGame
                 Options = current?.Choice?.Options,
                 CorrectOption = choiceRevealed ? current!.Choice!.CorrectIndex : null,
                 OptionCounts = choiceRevealed ? CountChoices(currentAnswers) : null,
+                PreviewUrl = current?.PreviewUrl,
+                NextPreviewUrl = _currentIndex + 1 < Questions.Count ? Questions[_currentIndex + 1].PreviewUrl : null,
                 Teams = BuildTeamScores(scores, movement),
                 Players = _players.Values
                     .OrderByDescending(p => scores[p.Id])
@@ -964,13 +983,16 @@ public sealed class LiveGame
             var question = CurrentQuestionOrNull();
             var revealed = question is not null && IsCurrentRevealed();
             var secondsLeft = _phase == LiveGamePhase.Question && question?.IsMultipleChoice == true
-                ? Math.Max(0, (int)Math.Ceiling((_questionOpenedAt + ChoiceAnswerWindow - now).TotalSeconds))
+                ? Math.Max(0, (int)Math.Ceiling((_questionOpenedAt + AnswerWindow - now).TotalSeconds))
                 : (int?)null;
 
             return new LiveGameTvView
             {
                 Code = Code,
                 QuizTitle = QuizTitle,
+                ServerNow = now,
+                QuestionOpenedAt = OpenChoiceQuestionAt(),
+                AnswerWindowSeconds = AnswerWindow.TotalSeconds,
                 Phase = _phase,
                 CountdownStarted = _phase == LiveGamePhase.Ready && _countdownStartedAt is not null,
                 CurrentIndex = _currentIndex,
@@ -1086,6 +1108,9 @@ public sealed class LiveGame
             {
                 Code = Code,
                 QuizTitle = QuizTitle,
+                ServerNow = DateTimeOffset.UtcNow,
+                QuestionOpenedAt = OpenChoiceQuestionAt(),
+                AnswerWindowSeconds = AnswerWindow.TotalSeconds,
                 PublicQuizId = IsPublicQuiz ? QuizId : null,
                 PlayerId = playerId,
                 Nickname = player.Nickname,
@@ -1180,14 +1205,15 @@ public sealed class LiveGame
 
     /// <summary>
     /// Multiple choice: 10 for the right option, plus a speed bonus from 10 (instant) down to 0 at
-    /// <see cref="ChoiceSpeedWindow"/>, and everything doubled in the final round.
+    /// the end of <paramref name="window"/> (20 s for trivia, 30 s for party), and everything
+    /// doubled in the final round.
     /// </summary>
-    internal static LiveGamePointsBreakdown CalculateChoicePoints(bool correct, TimeSpan elapsed, bool speedBonus, bool finalRound)
+    internal static LiveGamePointsBreakdown CalculateChoicePoints(bool correct, TimeSpan elapsed, TimeSpan window, bool speedBonus, bool finalRound)
     {
         var speed = 0;
         if (correct && speedBonus)
         {
-            var remaining = 1 - Math.Clamp(elapsed / ChoiceSpeedWindow, 0, 1);
+            var remaining = 1 - Math.Clamp(elapsed / window, 0, 1);
             speed = (int)Math.Round(MaxChoiceSpeedBonus * remaining, MidpointRounding.AwayFromZero);
         }
 

@@ -40,7 +40,7 @@ internal sealed class DeezerPreviewService(HttpClient httpClient, ICacheService 
     {
         var cacheKey = CacheKeys.DeezerPreviewByIsrc(isrc);
         var cached = cacheService.GetValue<string?>(cacheKey);
-        if (cached is not null)
+        if (cached is not null && !PreviewUrlExpiry.NeedsRefresh(cached, DateTimeOffset.UtcNow, TimeSpan.Zero))
         {
             return cached.Length == 0 ? null : cached;
         }
@@ -48,7 +48,7 @@ internal sealed class DeezerPreviewService(HttpClient httpClient, ICacheService 
         // Deezer ISRC endpoint returns a single track object directly, not a search wrapper.
         var url = $"track/isrc:{Uri.EscapeDataString(isrc)}";
         var preview = await FetchTrackPreviewAsync(url, cancellationToken).ConfigureAwait(false);
-        cacheService.SetValue(cacheKey, preview ?? string.Empty, CacheDuration);
+        CachePreview(cacheKey, preview);
         return preview;
     }
 
@@ -64,7 +64,7 @@ internal sealed class DeezerPreviewService(HttpClient httpClient, ICacheService 
 
         var cacheKey = CacheKeys.DeezerPreviewByQuery(queryArtist, queryTitle);
         var cached = cacheService.GetValue<string?>(cacheKey);
-        if (cached is not null)
+        if (cached is not null && !PreviewUrlExpiry.NeedsRefresh(cached, DateTimeOffset.UtcNow, TimeSpan.Zero))
         {
             return cached.Length == 0 ? null : cached;
         }
@@ -74,8 +74,18 @@ internal sealed class DeezerPreviewService(HttpClient httpClient, ICacheService 
         var query = $"{queryArtist} {queryTitle}";
         var url = $"search?q={Uri.EscapeDataString(query)}&limit=5";
         var preview = await FetchSearchPreviewAsync(url, queryArtist, queryTitle, cancellationToken).ConfigureAwait(false);
-        cacheService.SetValue(cacheKey, preview ?? string.Empty, CacheDuration);
+        CachePreview(cacheKey, preview);
         return preview;
+    }
+
+    // Deezer links are signed and expire, so they're never cached past their own expiry
+    private void CachePreview(string cacheKey, string? preview)
+    {
+        var duration = PreviewUrlExpiry.CacheDuration(preview, DateTimeOffset.UtcNow, CacheDuration);
+        if (duration > TimeSpan.Zero)
+        {
+            cacheService.SetValue(cacheKey, preview ?? string.Empty, duration);
+        }
     }
 
     private async Task<string?> FetchTrackPreviewAsync(string relativeUrl, CancellationToken cancellationToken)

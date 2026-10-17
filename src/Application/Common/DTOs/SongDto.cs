@@ -15,4 +15,7 @@ public sealed record SongDto
     /// </summary>
     public bool YearVerified { get; init; }
     public string? PreviewUrl { get; init; }
+
+    /// <summary>International recording code; its country prefix (e.g. SE) helps balance party options.</summary>
+    public string? Isrc { get; init; }
 }

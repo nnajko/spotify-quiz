@@ -61,7 +61,7 @@ public sealed class PartyQuestionBuilderTests
             Song("Fernando", "ABBA")
         ];
 
-        var question = PartyQuestionBuilder.TryBuild(target, PartyPrompt.Title, songs);
+        var question = PartyQuestionBuilder.TryBuild(target, PartyPrompt.Title, songs)?.Question;
 
         question.Should().NotBeNull();
         question!.Choice.Options.Count(o => o.Contains("Dancing Queen", StringComparison.Ordinal)).Should().Be(1);
@@ -118,7 +118,7 @@ public sealed class PartyQuestionBuilderTests
             Dated("Blinding Lights", "The Weeknd", 2020)
         };
 
-        var question = PartyQuestionBuilder.TryBuild(song, PartyPrompt.Title, pool)!;
+        var question = PartyQuestionBuilder.TryBuild(song, PartyPrompt.Title, pool)!.Question;
 
         question.Choice.Options.Should().BeEquivalentTo(["Take On Me", "Like a Prayer", "Billie Jean", "Jump"]);
     }
@@ -131,4 +131,98 @@ public sealed class PartyQuestionBuilderTests
     [InlineData(null, 1999, 0)]
     public void EraDistance_RanksSameDecadeThenNearbyYears(int? year, int? other, int expected) =>
         PartyQuestionBuilder.EraDistance(year, other).Should().Be(expected);
+
+    // ──────────────────────────────────────────────
+    // Language balance: a lone Swedish option gives the answer away
+    // ──────────────────────────────────────────────
+
+    private static PartySong Isrc(string title, string artist, string isrc) => new(Guid.NewGuid(), title, artist, null, isrc);
+
+    private static readonly PartySong[] MixedPool =
+    [
+        Song("Dancing Queen", "ABBA"),
+        Song("Billie Jean", "Michael Jackson"),
+        Song("Like a Prayer", "Madonna"),
+        Song("Levels", "Avicii"),
+        Song("Jag kommer", "Veronica Maggio"),
+        Song("Sommaren är kort", "Tomas Ledin"),
+        Song("Det är vi som är dom", "Lars Winnerbäck"),
+        Song("Hon har ett sätt", "Gyllene Tider")
+    ];
+
+    [Fact]
+    public void SwedishTitle_GetsSwedishWrongOptions()
+    {
+        var target = MixedPool[4]; // Jag kommer
+
+        var question = PartyQuestionBuilder.TryBuild(target, PartyPrompt.Title, MixedPool)!;
+
+        question.GivesAway.Should().BeFalse();
+        question.Question.Choice.Options.Should().OnlyContain(o => SongLanguage.IsSwedishTitle(o));
+    }
+
+    [Fact]
+    public void EnglishTitle_GetsEnglishWrongOptions()
+    {
+        var target = MixedPool[1]; // Billie Jean
+
+        var question = PartyQuestionBuilder.TryBuild(target, PartyPrompt.Title, MixedPool)!;
+
+        question.Question.Choice.Options.Should().OnlyContain(o => !SongLanguage.IsSwedishTitle(o));
+    }
+
+    [Fact]
+    public void FewSameLanguageSongs_NeverLeaveTheAnswerAsTheOnlyOneOfItsLanguage()
+    {
+        PartySong[] pool =
+        [
+            Song("Jag kommer", "Veronica Maggio"),
+            Song("Sommaren är kort", "Tomas Ledin"),
+            Song("Billie Jean", "Michael Jackson"),
+            Song("Like a Prayer", "Madonna"),
+            Song("Levels", "Avicii"),
+            Song("Jump", "Van Halen")
+        ];
+
+        var options = PartyQuestionBuilder.TryBuild(pool[0], PartyPrompt.Title, pool)!.Question.Choice.Options;
+
+        options.Count(o => SongLanguage.IsSwedishTitle(o)).Should().BeGreaterThan(1);
+    }
+
+    [Fact]
+    public void OnlySwedishSongInThePool_IsFlaggedAsAGiveaway_AndBuildPrefersTheOtherPrompt()
+    {
+        PartySong[] pool =
+        [
+            Isrc("Jag kommer", "Veronica Maggio", "SE1234500001"),
+            Isrc("Billie Jean", "Michael Jackson", "SE1234500002"),
+            Isrc("Like a Prayer", "Madonna", "SE1234500003"),
+            Isrc("Levels", "Avicii", "SE1234500004"),
+            Isrc("Jump", "Van Halen", "SE1234500005")
+        ];
+
+        PartyQuestionBuilder.TryBuild(pool[0], PartyPrompt.Title, pool)!.GivesAway.Should().BeTrue();
+
+        // Every artist counts as Swedish here (ISRC SE), so "Vilken artist?" is balanced and wins
+        var built = PartyQuestionBuilder.Build(pool);
+        built.First(q => q.QuestionId == pool[0].QuestionId).Prompt.Should().Be(PartyPrompt.Artist);
+    }
+
+    [Theory]
+    [InlineData("Avicii", "SE5BU1300001", true)]
+    [InlineData("Lars Winnerbäck", null, true)]
+    [InlineData("Madonna", "USWB10000001", false)]
+    [InlineData("Madonna", null, false)]
+    public void SwedishArtist_FromIsrcCountryOrLetters(string artist, string? isrc, bool expected) =>
+        SongLanguage.IsSwedishArtist(artist, isrc).Should().Be(expected);
+
+    [Theory]
+    [InlineData("Jag kommer", true)]
+    [InlineData("Sommaren är kort", true)]
+    [InlineData("Det är vi som är dom", true)]
+    [InlineData("Billie Jean", false)]
+    [InlineData("Minute by Minute", false)]
+    [InlineData("Dancing Queen", false)]
+    public void SwedishTitle_FromLettersOrCommonWords(string title, bool expected) =>
+        SongLanguage.IsSwedishTitle(title).Should().Be(expected);
 }

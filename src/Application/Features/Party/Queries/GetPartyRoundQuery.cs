@@ -1,5 +1,7 @@
 using Application.Abstractions.Messaging;
 using Application.Common.DTOs;
+using Application.Common.Interfaces;
+using Application.Common.Previews;
 using Application.Features.LiveGames;
 using Application.Features.Quizzes.Queries;
 
@@ -20,7 +22,9 @@ public sealed record GetPartyRoundQuery : IQuery<PartyRoundDto>
 }
 
 internal sealed class GetPartyRoundQueryHandler(
-    IQueryHandler<GetQuizQuery, QuizDto> getQuiz
+    IQueryHandler<GetQuizQuery, QuizDto> getQuiz,
+    IPreviewRefresher previewRefresher,
+    TimeProvider timeProvider
 ) : IQueryHandler<GetPartyRoundQuery, PartyRoundDto>
 {
     public async Task<Result<PartyRoundDto>> Handle(GetPartyRoundQuery query, CancellationToken cancellationToken = default)
@@ -31,11 +35,14 @@ internal sealed class GetPartyRoundQueryHandler(
             return Result.Failure<PartyRoundDto>(quizResult.ApplicationError);
         }
 
-        var quiz = quizResult.Value;
-        if (LiveGameQuestionFactory.ResolveMode(quiz) != LiveGameMode.Party)
+        if (LiveGameQuestionFactory.ResolveMode(quizResult.Value) != LiveGameMode.Party)
         {
             return Result.Failure<PartyRoundDto>(PartyErrors.NotAParty);
         }
+
+        var quiz = await QuizPreviewRefresh
+            .ApplyAsync(quizResult.Value, previewRefresher, timeProvider.GetUtcNow(), cancellationToken)
+            .ConfigureAwait(false);
 
         var built = LiveGameQuestionFactory.Build(quiz, LiveGameMode.Party);
         if (built.IsFailure)

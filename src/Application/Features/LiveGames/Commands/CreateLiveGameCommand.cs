@@ -1,6 +1,7 @@
 using Application.Abstractions.Messaging;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
+using Application.Common.Previews;
 using Application.Features.Quizzes.Queries;
 
 using Microsoft.Extensions.Logging;
@@ -35,6 +36,8 @@ internal sealed partial class CreateLiveGameCommandHandler(
     IQueryHandler<GetQuizQuery, QuizDto> getQuiz,
     ILiveGameStore store,
     ICurrentUser currentUser,
+    IPreviewRefresher previewRefresher,
+    TimeProvider timeProvider,
     ILogger<CreateLiveGameCommandHandler> logger
 ) : ICommandHandler<CreateLiveGameCommand, CreatedLiveGameDto>
 {
@@ -59,7 +62,10 @@ internal sealed partial class CreateLiveGameCommandHandler(
             return Result.Failure<CreatedLiveGameDto>(quizResult.ApplicationError);
         }
 
-        var quiz = quizResult.Value;
+        // Some stored preview links (Deezer) expire; swap them for fresh ones before the game starts
+        var quiz = await QuizPreviewRefresh
+            .ApplyAsync(quizResult.Value, previewRefresher, timeProvider.GetUtcNow(), cancellationToken)
+            .ConfigureAwait(false);
 
         // Flattened in the same order the host page renders (QuizDto sections/questions are pre-sorted).
         var mode = LiveGameQuestionFactory.ResolveMode(quiz);

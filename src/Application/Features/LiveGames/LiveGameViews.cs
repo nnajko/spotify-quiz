@@ -5,6 +5,15 @@ public sealed record LiveGameHostView
 {
     public required string Code { get; init; }
     public required Guid QuizId { get; init; }
+
+    /// <summary>The server's clock when this view was built, so clients can correct for clock skew.</summary>
+    public required DateTimeOffset ServerNow { get; init; }
+
+    /// <summary>When the open multiple-choice question opened (null otherwise); the countdown and the song follow it.</summary>
+    public DateTimeOffset? QuestionOpenedAt { get; init; }
+
+    /// <summary>How long multiple-choice questions stay open in this game: 30 s for party (the clip), 20 s for trivia.</summary>
+    public required double AnswerWindowSeconds { get; init; }
     public required LiveGamePhase Phase { get; init; }
 
     /// <summary>Ready phase: whether the host has started the 3-2-1 countdown to the first question.</summary>
@@ -44,6 +53,12 @@ public sealed record LiveGameHostView
 
     /// <summary>How many players picked each option, only once the question is revealed.</summary>
     public IReadOnlyList<int>? OptionCounts { get; init; }
+
+    /// <summary>The current question's song clip as the game holds it (expiring links were refreshed when the game was created).</summary>
+    public string? PreviewUrl { get; init; }
+
+    /// <summary>The next question's clip, so the host screen can load it in advance.</summary>
+    public string? NextPreviewUrl { get; init; }
     public required IReadOnlyList<LiveGameTeamScore> Teams { get; init; }
     public required IReadOnlyList<LiveGamePlayerSummary> Players { get; init; }
     public required int AnsweredCount { get; init; }
@@ -58,6 +73,15 @@ public sealed record LiveGamePlayerView
 {
     public required string Code { get; init; }
     public required string QuizTitle { get; init; }
+
+    /// <summary>The server's clock when this view was built, so clients can correct for clock skew.</summary>
+    public required DateTimeOffset ServerNow { get; init; }
+
+    /// <summary>When the open multiple-choice question opened (null otherwise); the countdown and the song follow it.</summary>
+    public DateTimeOffset? QuestionOpenedAt { get; init; }
+
+    /// <summary>How long multiple-choice questions stay open in this game: 30 s for party (the clip), 20 s for trivia.</summary>
+    public required double AnswerWindowSeconds { get; init; }
 
     /// <summary>The quiz id when the quiz is published (for share links), otherwise null.</summary>
     public Guid? PublicQuizId { get; init; }

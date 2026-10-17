@@ -29,7 +29,7 @@ public sealed class CreateLiveGameCommandHandlerTests
     public CreateLiveGameCommandHandlerTests()
     {
         _currentUser.UserId.Returns(_userId);
-        _handler = new CreateLiveGameCommandHandler(_getQuiz, _store, _currentUser, NullLogger<CreateLiveGameCommandHandler>.Instance);
+        _handler = new CreateLiveGameCommandHandler(_getQuiz, _store, _currentUser, new NoRefresh(), TimeProvider.System, NullLogger<CreateLiveGameCommandHandler>.Instance);
     }
 
     private static QuizDto Quiz(params (string Section, string[] Questions)[] sections) => new()
@@ -235,5 +235,11 @@ public sealed class CreateLiveGameCommandHandlerTests
 
         result.IsSuccess.Should().BeTrue();
         _store.Find(result.Value.Code)!.Mode.Should().Be(LiveGameMode.Classic);
+    }
+
+    private sealed class NoRefresh : IPreviewRefresher
+    {
+        public Task<IReadOnlyDictionary<Guid, string?>> RefreshExpiringAsync(IReadOnlyCollection<Guid> songIds, TimeSpan validFor, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, string?>>(new Dictionary<Guid, string?>());
     }
 }

@@ -64,7 +64,10 @@ public sealed class PartyRoundAndDecadesTests : IDisposable
     {
         var getQuiz = Substitute.For<IQueryHandler<GetQuizQuery, QuizDto>>();
         getQuiz.Handle(Arg.Any<GetQuizQuery>(), Arg.Any<CancellationToken>()).Returns(Result.Success(quiz));
-        return new GetPartyRoundQueryHandler(getQuiz);
+        var refresher = Substitute.For<IPreviewRefresher>();
+        refresher.RefreshExpiringAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, string?>());
+        return new GetPartyRoundQueryHandler(getQuiz, refresher, TimeProvider.System);
     }
 
     [Fact]
