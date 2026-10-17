@@ -24,9 +24,10 @@ internal sealed class LoginUserWithRefreshTokenCommandHandler(
 {
     public async Task<Result<Token>> Handle(LoginUserWithRefreshTokenCommand command, CancellationToken cancellationToken = default)
     {
+        var tokenHash = RefreshTokenHashing.Hash(command.RefreshToken);
         var refreshToken = await context.RefreshTokens
             .Include(x => x.User)
-            .FirstOrDefaultAsync(x => x.Token == command.RefreshToken, cancellationToken: cancellationToken)
+            .FirstOrDefaultAsync(x => x.Token == tokenHash || (x.Token == command.RefreshToken && x.Token.Length != RefreshTokenHashing.HashLength), cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
         if (refreshToken == null || refreshToken.User == null || refreshToken.ExpiresOnUtc < DateTimeOffset.UtcNow)
@@ -46,7 +47,7 @@ internal sealed class LoginUserWithRefreshTokenCommandHandler(
             return Result.Failure<Token>(refreshTokenResult.ApplicationError);
         }
 
-        refreshToken.Refresh(refreshTokenResult.Value, DateTimeOffset.UtcNow.AddDays(7));
+        refreshToken.Refresh(RefreshTokenHashing.Hash(refreshTokenResult.Value), DateTimeOffset.UtcNow.AddDays(7));
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 

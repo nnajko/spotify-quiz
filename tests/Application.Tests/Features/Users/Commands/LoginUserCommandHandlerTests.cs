@@ -186,7 +186,10 @@ public sealed class LoginUserCommandHandlerTests : IDisposable
         // Assert
         var refreshToken = _context.RefreshTokens.FirstOrDefault(r => r.UserId == user.Id);
         refreshToken.Should().NotBeNull();
-        refreshToken!.Token.Should().Be("refresh-token");
+        // Stored as a hash, never the token the client received
+        refreshToken!.Token.Should().NotBe("refresh-token");
+        refreshToken.Token.Should().Be(Convert.ToHexStringLower(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("refresh-token"))));
     }
 
     public void Dispose()

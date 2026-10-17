@@ -30,6 +30,9 @@ internal sealed class LoginUserCommandHandler(
     private const int FailedAttemptWindowMinutes = 15;
     private const string RateLimitKey = "login-failed";
 
+    /// <summary>A hash of a random password, verified against when the email is unknown.</summary>
+    private static string? DummyHash;
+
     public async Task<Result<Token>> Handle(LoginUserCommand command, CancellationToken cancellationToken = default)
     {
         var email = EmailNormalizer.Normalize(command.Email);
@@ -49,6 +52,14 @@ internal sealed class LoginUserCommandHandler(
             .OrderBy(x => x.EmailVerifiedOnUtc == null) // prefer the verified account if case-variants exist
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        if (user == null)
+        {
+            // Spend the same hashing time as for a real account, so response times don't reveal
+            // which emails are registered.
+            DummyHash ??= passwordHasher.Hash(Guid.NewGuid().ToString());
+            passwordHasher.Verify(command.Password, DummyHash);
+        }
 
         if (user == null || !passwordHasher.Verify(command.Password, user.PasswordHash))
         {
@@ -76,7 +87,7 @@ internal sealed class LoginUserCommandHandler(
         var refreshToken = new RefreshToken
         {
             UserId = user.Id,
-            Token = refreshTokenResult.Value,
+            Token = RefreshTokenHashing.Hash(refreshTokenResult.Value),
             ExpiresOnUtc = DateTimeOffset.UtcNow.AddDays(7)
         };
 

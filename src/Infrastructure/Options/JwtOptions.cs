@@ -22,7 +22,9 @@ internal sealed class JwtOptionsValidation : AbstractValidator<JwtOptions>
 {
     public JwtOptionsValidation()
     {
-        RuleFor(x => x.Secret).MinimumLength(30);
+        // HS256 needs a key of at least 256 bits; shorter keys fail at signing time anyway.
+        RuleFor(x => x.Secret).Must(s => s is not null && System.Text.Encoding.UTF8.GetByteCount(s) >= 32)
+            .WithMessage("Jwt:Secret must be at least 32 bytes.");
         RuleFor(x => x.Issuer).NotEmpty();
         RuleFor(x => x.Audience).NotEmpty();
         RuleFor(x => x.ExpirationInMinutes).GreaterThan(0).LessThanOrEqualTo(60);
@@ -42,6 +44,9 @@ public sealed class ConfigureJwtBearerOptions(
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Value.Secret)),
             ValidIssuer = options.Value.Issuer,
             ValidAudience = options.Value.Audience,
+            // Only the algorithm we sign with; rejects tokens that claim anything else.
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            ValidateIssuerSigningKey = true,
             ClockSkew = TimeSpan.Zero
         };
     }

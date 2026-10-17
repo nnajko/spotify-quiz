@@ -16,7 +16,7 @@ public static class LiveGameErrors
 
     public static readonly ApplicationError InvalidNickname = new(
         "LiveGame.InvalidNickname",
-        "Nickname must be between 1 and 20 characters.");
+        "Nickname must be 1-20 characters without offensive words or invisible characters.");
 
     public static readonly ApplicationError NicknameTaken = new(
         "LiveGame.NicknameTaken",

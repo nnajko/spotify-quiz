@@ -42,6 +42,7 @@ public sealed class RefreshTokenEndpoint : ICarterModule
             .Produces<TokenResponse>()
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
             .AllowAnonymous()
+            .RequireRateLimiting("anonymous-public")
             .WithName(ModuleName);
     }
 }

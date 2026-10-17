@@ -19,8 +19,9 @@ internal sealed class LogoutUserCommandHandler(
 {
     public async Task<Result> Handle(LogoutUserCommand command, CancellationToken cancellationToken = default)
     {
+        var tokenHash = RefreshTokenHashing.Hash(command.RefreshToken);
         var refreshToken = await context.RefreshTokens
-            .FirstOrDefaultAsync(x => x.Token == command.RefreshToken, cancellationToken)
+            .FirstOrDefaultAsync(x => x.Token == tokenHash || (x.Token == command.RefreshToken && x.Token.Length != RefreshTokenHashing.HashLength), cancellationToken)
             .ConfigureAwait(false);
 
         if (refreshToken == null)

@@ -38,11 +38,25 @@ public sealed class LiveGameTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("ThisNicknameIsWayTooLong")]
+    [InlineData("negern")]
+    [InlineData("Anna\u202Etxt")]
+    [InlineData("A\u200Bnna")]
+    [InlineData("Anna\u0007")]
     public void AddPlayer_InvalidNickname_Fails(string nickname)
     {
         var result = CreateGame().AddPlayer(nickname, null, T0);
 
         result.ApplicationError.Should().Be(LiveGameErrors.InvalidNickname);
+    }
+
+    [Theory]
+    [InlineData("Anna 🎉")]
+    [InlineData("Fan va bra")]
+    [InlineData("👨\u200D👩\u200D👧")]
+    [InlineData("Åsa-Öberg")]
+    public void AddPlayer_ValidNickname_Succeeds(string nickname)
+    {
+        CreateGame().AddPlayer(nickname, null, T0).IsSuccess.Should().BeTrue();
     }
 
     [Fact]

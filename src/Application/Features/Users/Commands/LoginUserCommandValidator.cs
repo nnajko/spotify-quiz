@@ -11,6 +11,7 @@ internal sealed class LoginUserCommandValidator : AbstractValidator<LoginUserCom
             .EmailAddress().WithMessage("Email must be a valid email address.");
 
         RuleFor(x => x.Password)
-            .NotEmpty().WithMessage("Password is required.");
+            .NotEmpty().WithMessage("Password is required.")
+            .MaximumLength(128).WithMessage("Password must not exceed 128 characters.");
     }
 }

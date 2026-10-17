@@ -270,7 +270,7 @@ public sealed class LiveGame
     public Result<LiveGamePlayer> AddPlayer(string? nickname, string? team, DateTimeOffset now)
     {
         var name = nickname?.Trim() ?? string.Empty;
-        if (name.Length == 0 || name.Length > MaxNicknameLength)
+        if (name.Length == 0 || name.Length > MaxNicknameLength || !NicknameRules.IsAllowed(name))
         {
             return Result.Failure<LiveGamePlayer>(LiveGameErrors.InvalidNickname);
         }

@@ -278,7 +278,7 @@ internal sealed partial class GoogleLoginCommandHandler(
         context.RefreshTokens.Add(new RefreshToken
         {
             UserId = user.Id,
-            Token = refreshTokenResult.Value,
+            Token = RefreshTokenHashing.Hash(refreshTokenResult.Value),
             ExpiresOnUtc = DateTimeOffset.UtcNow.AddDays(7)
         });
 

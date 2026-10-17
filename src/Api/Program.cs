@@ -27,6 +27,10 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// The API only takes small JSON bodies (largest: Stripe webhooks and quiz edits), so cap request
+// bodies well below Kestrel's 30 MB default to limit memory abuse.
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
+
 builder.Host.UseSerilog((context, configuration) =>
     configuration.ReadFrom.Configuration(context.Configuration));
 
@@ -163,6 +167,8 @@ app.UseCors(CorsOptions.PolicyName);
 app.UseResponseCompression();
 
 app.UseHttpsRedirection();
+
+app.UseMiddleware<SecurityHeadersMiddleware>();
 
 app.UseMiddleware<RequestLogContextMiddleware>();
 

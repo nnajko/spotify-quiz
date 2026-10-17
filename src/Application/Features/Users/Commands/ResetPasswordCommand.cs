@@ -135,6 +135,7 @@ internal sealed class ResetPasswordCommandValidator : AbstractValidator<ResetPas
 
         RuleFor(x => x.NewPassword)
             .NotEmpty().WithMessage("New password is required.")
-            .MinimumLength(8).WithMessage("New password must be at least 8 characters long.");
+            .MinimumLength(8).WithMessage("New password must be at least 8 characters long.")
+            .MaximumLength(128).WithMessage("New password must not exceed 128 characters.");
     }
 }
