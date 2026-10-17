@@ -147,17 +147,39 @@ public sealed class CreateLiveGameCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_TooManyActiveGames_Fails()
+    public async Task Handle_AtTheGameLimit_ClosesTheHostsOldestGameInsteadOfFailing()
     {
         QuizReturns(Quiz(("One", ["q1"])));
+        var codes = new List<string>();
         for (var i = 0; i < CreateLiveGameCommandHandler.MaxActiveGamesPerHost; i++)
         {
-            (await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() })).IsSuccess.Should().BeTrue();
+            var created = await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() });
+            created.IsSuccess.Should().BeTrue();
+            codes.Add(created.Value.Code);
+            await Task.Delay(5);
         }
 
         var result = await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() });
 
-        result.ApplicationError.Should().Be(LiveGameErrors.TooManyActiveGames);
+        result.IsSuccess.Should().BeTrue();
+        _store.Find(codes[0]).Should().BeNull("the least recently used game makes room");
+        _store.Find(codes[1]).Should().NotBeNull();
+        _store.Find(result.Value.Code).Should().NotBeNull();
+        _store.CountActiveForHost(_userId).Should().Be(CreateLiveGameCommandHandler.MaxActiveGamesPerHost);
+    }
+
+    [Fact]
+    public async Task Handle_DoesNotCloseOtherHostsGames()
+    {
+        QuizReturns(Quiz(("One", ["q1"])));
+        var other = await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() });
+        _currentUser.UserId.Returns(Guid.NewGuid());
+        for (var i = 0; i <= CreateLiveGameCommandHandler.MaxActiveGamesPerHost; i++)
+        {
+            (await _handler.Handle(new CreateLiveGameCommand { QuizId = Guid.NewGuid() })).IsSuccess.Should().BeTrue();
+        }
+
+        _store.Find(other.Value.Code).Should().NotBeNull();
     }
 
     [Theory]

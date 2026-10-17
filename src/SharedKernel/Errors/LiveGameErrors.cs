@@ -54,10 +54,6 @@ public static class LiveGameErrors
         "LiveGame.NoQuestions",
         "This quiz has no questions to play.");
 
-    public static readonly ApplicationError TooManyActiveGames = new(
-        "LiveGame.TooManyActiveGames",
-        "You already have the maximum number of active games. End one before starting another.");
-
     public static readonly ApplicationError NotAuthorized = new(
         "LiveGame.NotAuthorized",
         "You are not allowed to control this game.");

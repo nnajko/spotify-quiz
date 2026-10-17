@@ -53,11 +53,6 @@ internal sealed partial class CreateLiveGameCommandHandler(
             return Result.Failure<CreatedLiveGameDto>(LiveGameErrors.InvalidTeams);
         }
 
-        if (store.CountActiveForHost(hostUserId) >= MaxActiveGamesPerHost)
-        {
-            return Result.Failure<CreatedLiveGameDto>(LiveGameErrors.TooManyActiveGames);
-        }
-
         var quizResult = await getQuiz.Handle(new GetQuizQuery { Id = command.QuizId }, cancellationToken).ConfigureAwait(false);
         if (quizResult.IsFailure)
         {
@@ -75,6 +70,11 @@ internal sealed partial class CreateLiveGameCommandHandler(
         }
 
         var questions = questionsResult.Value;
+
+        // Hosts often leave a lobby without ending it (going back, starting another quiz). Instead of
+        // blocking them, a new game closes their least recently used unfinished games so each host
+        // still has at most MaxActiveGamesPerHost running at a time.
+        CloseOldestGames(hostUserId);
 
         var now = DateTimeOffset.UtcNow;
         var game = store.Create(code => new LiveGame(
@@ -96,6 +96,20 @@ internal sealed partial class CreateLiveGameCommandHandler(
         return new CreatedLiveGameDto { Code = game.Code, HostKey = game.HostKey };
     }
 
+    private void CloseOldestGames(Guid hostUserId)
+    {
+        var active = store.All()
+            .Where(g => g.HostUserId == hostUserId && g.Phase != LiveGamePhase.Finished)
+            .OrderBy(g => g.LastActivityAt)
+            .ToList();
+
+        for (var i = 0; i <= active.Count - MaxActiveGamesPerHost; i++)
+        {
+            store.Remove(active[i].Code);
+            LogGameReplaced(active[i].Code, hostUserId);
+        }
+    }
+
     /// <summary>Returns trimmed, unique team names, an empty list for no teams, or null if invalid.</summary>
     internal static List<string>? NormalizeTeams(IReadOnlyList<string>? teams)
     {
@@ -111,6 +125,9 @@ internal sealed partial class CreateLiveGameCommandHandler(
 
         return valid ? names : null;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Live game {Code} closed to make room for a new game by {HostUserId}")]
+    private partial void LogGameReplaced(string code, Guid hostUserId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Live game {Code} created for quiz {QuizId} by {HostUserId} ({QuestionCount} questions, {TeamCount} teams, {Mode})")]
     private partial void LogGameCreated(string code, Guid quizId, Guid hostUserId, int questionCount, int teamCount, LiveGameMode mode);
