@@ -50,5 +50,27 @@ public sealed class GetPublicQuizzesEndpoint : ICarterModule
             .Produces<ApplicationError>(StatusCodes.Status400BadRequest)
             .AllowAnonymous()
             .WithName(ModuleName);
+
+        // "Slumpa ett quiz" on the play page: one random published quiz of the given kind.
+        app.MapGet("api/quizzes/public/random", async (
+                string? kind,
+                IQueryHandler<GetRandomPublicQuizQuery, RandomPublicQuizDto> queryHandler) =>
+            {
+                var parsedKind = string.Equals(kind, "trivia", StringComparison.OrdinalIgnoreCase)
+                    ? Domain.Enums.QuizKind.Trivia
+                    : Domain.Enums.QuizKind.Music;
+
+                var result = await queryHandler.Handle(new GetRandomPublicQuizQuery(parsedKind)).ConfigureAwait(false);
+
+                return result.IsFailure
+                    ? Results.NotFound(result.ApplicationError)
+                    : Results.Ok(result.Value);
+            })
+            .WithTags(Tags.Quizzes)
+            .Produces<RandomPublicQuizDto>()
+            .Produces<ApplicationError>(StatusCodes.Status404NotFound)
+            .RequireRateLimiting("public-search")
+            .AllowAnonymous()
+            .WithName("GetRandomPublicQuiz");
     }
 }

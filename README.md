@@ -182,6 +182,7 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | GET / PUT / DELETE | `/api/quizzes/{id}` | Yes | Get, update or delete own quiz |
 | GET | `/api/quizzes/{id}/public` | No | Quiz for playing (approved, or own/admin when authenticated) |
 | GET | `/api/quizzes/public` | No ⏱ | Paginated published quizzes with search and sort |
+| GET | `/api/quizzes/public/random?kind=Music\|Trivia` | No ⏱ | One random published quiz (skips poorly rated ones; music prefers quizzes where most songs have previews) |
 | POST | `/api/quizzes/{id}/submit` / `withdraw` | Yes | Submit for review or withdraw |
 | POST | `/api/quizzes/{id}/remix` | Yes | Copy a published quiz as an own draft |
 | POST | `/api/quizzes/{quizId}/sections` | Yes | Add a section |
