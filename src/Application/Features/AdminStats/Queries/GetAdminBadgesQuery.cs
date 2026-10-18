@@ -20,13 +20,17 @@ public sealed record AdminBadgesDto
     /// (it asked for changes or left the decision to a human).
     /// </summary>
     public required int ModerationFlagged { get; init; }
+
+    /// <summary>Songs whose clip failed to play in the last 24 hours.</summary>
+    public int SongPlaybackFailures { get; init; }
 }
 
 /// <summary>Cheap counts for the admin sidebar badges.</summary>
 public sealed record GetAdminBadgesQuery : IQuery<AdminBadgesDto>;
 
 internal sealed class GetAdminBadgesQueryHandler(
-    IApplicationDbContext context
+    IApplicationDbContext context,
+    TimeProvider? timeProvider = null
 ) : IQueryHandler<GetAdminBadgesQuery, AdminBadgesDto>
 {
     public async Task<Result<AdminBadgesDto>> Handle(GetAdminBadgesQuery query, CancellationToken cancellationToken = default)
@@ -53,8 +57,17 @@ internal sealed class GetAdminBadgesQueryHandler(
             .CountAsync(d => d != null && d != ModerationDecision.Approve, cancellationToken)
             .ConfigureAwait(false);
 
+        var since = (timeProvider ?? TimeProvider.System).GetUtcNow().AddHours(-24);
+        var songPlaybackFailures = await context.SongPlaybackFailures
+            .Where(f => f.LastFailedAt >= since)
+            .Select(f => f.SongId)
+            .Distinct()
+            .CountAsync(cancellationToken)
+            .ConfigureAwait(false);
+
         return new AdminBadgesDto
         {
+            SongPlaybackFailures = songPlaybackFailures,
             PendingReview = pendingReview,
             OpenReports = openReports,
             UnreadMessages = unreadMessages,

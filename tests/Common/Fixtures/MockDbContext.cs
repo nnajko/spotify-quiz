@@ -59,6 +59,7 @@ public sealed class MockDbContext : DbContext, IApplicationDbContext
     public DbSet<ProcessedStripeEvent> ProcessedStripeEvents => Set<ProcessedStripeEvent>();
     public DbSet<Mailing> Mailings => Set<Mailing>();
     public DbSet<MailingRecipient> MailingRecipients => Set<MailingRecipient>();
+    public DbSet<SongPlaybackFailure> SongPlaybackFailures => Set<SongPlaybackFailure>();
 
     /// <summary>
     /// Creates a new in-memory database context with a unique database name.

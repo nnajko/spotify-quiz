@@ -59,6 +59,11 @@ public sealed record ApplyDataRetentionCommand : ICommand<DataRetentionResult>
     /// Party games (private party-only quizzes) are deleted this long after they were created.
     /// </summary>
     public TimeSpan PartyRetention { get; init; } = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// Clip playback failure counts (anonymous, per song and day) are deleted this long after the day.
+    /// </summary>
+    public TimeSpan PlaybackFailureRetention { get; init; } = TimeSpan.FromDays(90);
 }
 
 public sealed record DataRetentionResult
@@ -70,6 +75,7 @@ public sealed record DataRetentionResult
     public int IpAddressesCleared { get; init; }
     public int QuizReportsDeleted { get; init; }
     public int PartiesDeleted { get; init; }
+    public int PlaybackFailuresDeleted { get; init; }
 }
 
 internal sealed partial class ApplyDataRetentionCommandHandler(
@@ -93,8 +99,11 @@ internal sealed partial class ApplyDataRetentionCommandHandler(
             .DeleteAsync(context, context.Quizzes.Where(q => q.Created < createdBefore), cancellationToken)
             .ConfigureAwait(false);
 
+        var playbackFailures = await DeleteOldPlaybackFailuresAsync(command, cancellationToken).ConfigureAwait(false);
+
         var result = new DataRetentionResult
         {
+            PlaybackFailuresDeleted = playbackFailures,
             UnverifiedAccountsDeleted = accounts,
             ContactMessagesDeleted = messages,
             EmailVerificationTokensDeleted = verificationTokens,
@@ -107,6 +116,23 @@ internal sealed partial class ApplyDataRetentionCommandHandler(
         LogRetentionApplied(accounts, messages, verificationTokens, resetTokens, ips, reports, parties);
 
         return result;
+    }
+
+    private async Task<int> DeleteOldPlaybackFailuresAsync(ApplyDataRetentionCommand command, CancellationToken cancellationToken)
+    {
+        var before = DateOnly.FromDateTime((command.Now - command.PlaybackFailureRetention).UtcDateTime);
+        var rows = await context.SongPlaybackFailures
+            .Where(f => f.Day < before)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
+        context.SongPlaybackFailures.RemoveRange(rows);
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return rows.Count;
     }
 
     /// <summary>

@@ -36,6 +36,7 @@ public interface IApplicationDbContext
     public DbSet<ProcessedStripeEvent> ProcessedStripeEvents { get; }
     public DbSet<Mailing> Mailings { get; }
     public DbSet<MailingRecipient> MailingRecipients { get; }
+    public DbSet<SongPlaybackFailure> SongPlaybackFailures { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

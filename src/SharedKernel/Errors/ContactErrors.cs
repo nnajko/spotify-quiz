@@ -23,4 +23,6 @@ public static class ContactErrors
         "Contact message not found.");
 
     public static readonly ApplicationError InvalidStatus = new("Contact.InvalidStatus", "status must be 'all', 'unread' or 'read'.");
+
+    public static readonly ApplicationError InvalidKind = new("Contact.InvalidKind", "kind must be 'all', 'contact' or 'feedback'.");
 }

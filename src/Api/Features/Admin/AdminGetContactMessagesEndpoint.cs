@@ -6,6 +6,8 @@ using Application.Features.Contact.Queries;
 
 using Carter;
 
+using Domain.Enums;
+
 using SharedKernel;
 using SharedKernel.Errors;
 
@@ -23,6 +25,7 @@ public sealed class AdminGetContactMessagesEndpoint : ICarterModule
                     int? pageSize,
                     string? status,
                     string? search,
+                    string? kind,
                     IQueryHandler<GetContactMessagesQuery, ContactMessagesResponse> queryHandler,
                     CancellationToken cancellationToken) =>
                 {
@@ -44,8 +47,26 @@ public sealed class AdminGetContactMessagesEndpoint : ICarterModule
                         return Results.BadRequest(ContactErrors.InvalidStatus);
                     }
 
+                    ContactMessageKind? messageKind = null;
+                    if (!string.IsNullOrEmpty(kind) && !string.Equals(kind, "all", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (string.Equals(kind, "feedback", StringComparison.OrdinalIgnoreCase))
+                        {
+                            messageKind = ContactMessageKind.Feedback;
+                        }
+                        else if (string.Equals(kind, "contact", StringComparison.OrdinalIgnoreCase))
+                        {
+                            messageKind = ContactMessageKind.Contact;
+                        }
+                        else
+                        {
+                            return Results.BadRequest(ContactErrors.InvalidKind);
+                        }
+                    }
+
                     var query = new GetContactMessagesQuery
                     {
+                        Kind = messageKind,
                         Page = page ?? 1,
                         PageSize = pageSize ?? 20,
                         Unread = unread,

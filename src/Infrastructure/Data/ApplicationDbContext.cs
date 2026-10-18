@@ -37,6 +37,7 @@ internal sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext
     public DbSet<ProcessedStripeEvent> ProcessedStripeEvents => Set<ProcessedStripeEvent>();
     public DbSet<Mailing> Mailings => Set<Mailing>();
     public DbSet<MailingRecipient> MailingRecipients => Set<MailingRecipient>();
+    public DbSet<SongPlaybackFailure> SongPlaybackFailures => Set<SongPlaybackFailure>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

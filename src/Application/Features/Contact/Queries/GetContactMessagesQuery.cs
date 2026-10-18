@@ -4,6 +4,8 @@ using Application.Abstractions.Messaging;
 using Application.Common.DTOs;
 using Application.Common.Interfaces;
 
+using Domain.Enums;
+
 using Microsoft.EntityFrameworkCore;
 
 using SharedKernel;
@@ -20,6 +22,9 @@ public sealed record GetContactMessagesQuery : IQuery<ContactMessagesResponse>
 
     /// <summary>Matches the sender's email or the message text.</summary>
     public string? Search { get; init; }
+
+    /// <summary>Only contact form messages or only feedback; null = both.</summary>
+    public ContactMessageKind? Kind { get; init; }
 }
 
 internal sealed class GetContactMessagesQueryHandler(
@@ -39,6 +44,11 @@ internal sealed class GetContactMessagesQueryHandler(
         if (query.Unread is { } unread)
         {
             messages = messages.Where(x => x.IsRead != unread);
+        }
+
+        if (query.Kind is { } kind)
+        {
+            messages = messages.Where(x => x.Kind == kind);
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -66,6 +76,10 @@ internal sealed class GetContactMessagesQueryHandler(
                 Id = x.Id,
                 Email = x.Email,
                 Message = x.Message,
+                Kind = x.Kind == ContactMessageKind.Feedback ? "Feedback" : "Contact",
+                Rating = x.Rating,
+                PagePath = x.PagePath,
+                DeviceKind = x.DeviceKind,
                 ClientIp = x.ClientIp,
                 IsRead = x.IsRead,
                 ReadAt = x.ReadAt,

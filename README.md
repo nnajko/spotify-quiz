@@ -111,7 +111,7 @@ Settings come from `appsettings.json`, `appsettings.Development.json` (not commi
 | `Stripe` | Secret/publishable keys, webhook secret, frontend base URL |
 | `Google` | Optional `ClientId`; empty disables Google sign-in |
 | `Legal` | Seller name, email, address and organisation number shown in order confirmations |
-| `Retention` | Days before unverified accounts, contact messages, IP addresses, tokens and handled reports are removed |
+| `Retention` | Days before unverified accounts, contact messages and feedback, IP addresses, tokens and handled reports are removed (clip playback failure counts are kept 90 days) |
 | `Reengagement` | Optional batch size/interval for the re-engagement campaign (defaults: 50 per 60 min) |
 | `DefaultUser` | Admin user seeded (and marked verified) on first start |
 | `Unsplash` | Access key for cover images |
@@ -240,6 +240,8 @@ Auth: **No** = anonymous, **Yes** = logged-in user, **Admin** = Admin role. ⏱ 
 | GET | `/api/stats/public` | No | Landing-page totals `{ quizzesCreated, plays }`, cached for an hour |
 | GET | `/api/banners/active` | No | Active site banner |
 | POST | `/api/contact` | No | Contact form (3 per hour per IP) |
+| POST | `/api/feedback` | No ⏱ | "Tyck till": message and/or rating 1–4, page path (query string dropped), device; signed-in users get their account email (5 per hour per IP, honeypot) |
+| POST | `/api/songs/{id}/playback-failures`, `/api/songs/playback-failures` | No ⏱ | A preview clip failed to play (`errorType` network/decode/unsupported/stalled/unknown, `source` host/tv/solo/daily/quick/party/other, `previewUrl` without query). The second form finds the song by the clip address. Counted per song, day, type and source; at most once per song and hour per IP, 60 reports per hour per IP |
 | GET | `/api/credits` | Yes | Own credits |
 | GET | `/api/payments/packages` | No | Credit packages |
 | POST | `/api/payments/checkout` | Yes | Stripe Checkout (requires `acceptedWithdrawalWaiver: true`) |
@@ -253,14 +255,15 @@ Quizzes owned by an admin account are publicly credited to **Quizlas** (like own
 
 | Area | Endpoints |
 |------|-----------|
-| Overview | `stats?days=7\|30\|90` (totals, period vs. previous period, daily series in Swedish time, newest users and quizzes), `badges` (pending review, open reports, unread messages, AI-flagged quizzes) |
+| Overview | `stats?days=7\|30\|90` (totals, period vs. previous period, daily series in Swedish time, newest users and quizzes), `badges` (pending review, open reports, unread messages, AI-flagged quizzes, songs whose clip failed in the last 24 h) |
 | Users and credits | `users` (paged; `search`, `role`, `verified`, `sort`, `dir`), `users/{id}` (detail with latest quizzes and credit history), `users/{id}/role`, `users/{userId}/credits`, `credits/grant`, `credits/adjust` |
 | Quizzes | `quizzes` (paged; `search`, `status`, `sort` = createdOnUtc/title/plays/rating, `dir`), `quizzes/pending`, `quizzes/pending-approval`, `quizzes/{id}/approve`, `reject`, `unpublish`, `regenerate-cover-image`, `quizzes/generate` (no credits, Quizlas-owned; `promptGuidance` ≤ 1000 chars, `theme`, `addToSeason`, `publishImmediately`), `quizzes/generate/prompt-preview` (assembled prompt, no AI call) |
 | Seasons | `seasons` (counts per season), `seasons/{slug}/quizzes` (GET list, PUT ordered `quizIds`; new entries must be published) |
 | Moderation | `moderation/overview`, `moderation/reviews/latest`, `moderation/quizzes/{quizId}/review`, `moderation/check-text`, `moderation/terms` |
 | Reports | `reports` (paged; `status`, `reason`, `search`), `reports/open-count`, `reports/{id}/resolve`, `reports/{id}/dismiss` |
 | Content | `banners`, `daily`, `songs/backfill-previews`, `songs/recheck-years` (re-checks original years for "Gissa året") |
-| Contact | `contact-messages` (paged; `status` = all/unread/read, `search`), `contact-messages/unread-count`, `contact-messages/{id}/read`, delete |
+| Contact | `contact-messages` (paged; `status` = all/unread/read, `kind` = all/contact/feedback, `search`), `contact-messages/unread-count`, `contact-messages/{id}/read`, delete |
+| Playback failures | `song-failures?days=7\|30` (songs with failing clips, most failures first, with error types, sources, hosts, current preview and quiz count), `song-failures/{songId}/quizzes`, `song-failures/{songId}/refresh-preview` (new lookup through the preview sources), `remove-preview`, `resolve` (clears the counts) |
 | Re-engagement | `reengagement/preview`, `reengagement/queue`, `reengagement/status`, `reengagement/test-email` |
 | Mailings | `mailings` (list, POST draft), `mailings/{id}` (GET detail with counts and failures, PUT draft, DELETE draft), `mailings/preview` (renders unsaved content for the admin), `mailings/audience-count?audience=AllVerified\|Paying\|TestOnly`, `mailings/{id}/test` (to the admin only), `mailings/{id}/start`, `pause`, `resume`, `cancel`, `retry-failed` |
 

@@ -389,7 +389,7 @@ See `.env.example` for every variable. Sections: `Db`, `Jwt`, `Cors`, `Spotify`,
 
 | Level | Usage | Method |
 |-------|-------|--------|
-| **Anonymous** | Login/register/verify/reset, refresh token, logout, public quizzes, daily challenge, leaderboards, scores, plays, reports, contact, Stripe webhook | `.AllowAnonymous()` + a rate limiter (`anonymous-public` or `public-search`) |
+| **Anonymous** | Login/register/verify/reset, refresh token, logout, public quizzes, daily challenge, leaderboards, scores, plays, reports, contact, feedback, clip playback failures, Stripe webhook | `.AllowAnonymous()` + a rate limiter (`anonymous-public` or `public-search`) |
 | **Authenticated** | Own quizzes/sections/questions, generation, remix, replace song, credits, checkout, favourites, ratings, live games | `.RequireAuthorization()` + ownership check in the handler |
 | **Admin** | `/api/admin/*`, users by id, songs, questions/sections CRUD, visibility | `.RequireAuthorization("Admin")` |
 
@@ -451,4 +451,6 @@ Non-approved quizzes are only visible to their owner and admins (`GetQuizQuery`)
 - **Multiple choice** goes through `LiveGameQuestionFactory` (classic / party / trivia) for live games and solo party alike; keep option order deterministic (`MultipleChoiceRules.Arrange`) and the correct index out of player views until the reveal.
 - **Live game views**: after a revealed question (not the last) `Next` goes to `Standings` before the next question opens, so speed-bonus timing starts only then. Views carry `Rank`/`PreviousRank`/`LastQuestionPoints`; a player view only adds the closest player `Ahead`. Time away (`ReportPageHidden`/`ReportPageVisible`, disconnects) is counted only inside open-question windows and exposed only in the host view (`LiveGamePlayerSummary`) and the host's remote status – never in `LiveGamePlayerView`.
 - **Scoring extras**: `YearGuessScoring` (3/2/1, eligibility needs `Song.IsYearReliable`, set by `SongYearVerification`: AI confidence "high" and a year not later than Spotify's; `IsOriginalReleaseVerified` only means "looked up") is shared by solo (`SubmitQuizScoreCommand`, year points separate from the leaderboard) and live (`LiveGame.CalculatePoints`, year ×3, speed tiers, final ×2). The frontend mirrors solo scoring in `solo-scoring.ts` – change both together.
+- **Feedback ("Tyck till")** is stored as a `ContactMessage` with `Kind = Feedback` (rating 1–4, page path, device; email empty when anonymous) so it shows up in the admin inbox and follows the contact-message retention. Never store query strings from the page path – `SendFeedbackCommandHandler.CleanPagePath` drops them.
+- **Clip playback failures** (`SongPlaybackFailures`) are anonymous counters per song, UTC day, error type and source, reported by browsers (`$lib/utils/clip-report.ts`, never for autoplay-blocked `NotAllowedError`). Kept 90 days by the retention job. Fixes (`SongPlaybackActionCommand`) invalidate all quiz caches because cached quizzes carry the old preview link.
 - **Commits**: no `Co-Authored-By` lines.

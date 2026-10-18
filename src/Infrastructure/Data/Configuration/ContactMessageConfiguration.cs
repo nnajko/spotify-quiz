@@ -22,6 +22,10 @@ internal sealed class ContactMessageConfiguration : IEntityTypeConfiguration<Con
         builder.Property(x => x.ClientIp)
             .HasMaxLength(45); // IPv6 max length
 
+        builder.Property(x => x.Kind).HasConversion<int>();
+        builder.Property(x => x.PagePath).HasMaxLength(ContactMessage.MaxPagePathLength);
+        builder.Property(x => x.DeviceKind).HasMaxLength(16);
+
         builder.Property(x => x.IsRead)
             .HasDefaultValue(false);
 
