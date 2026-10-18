@@ -74,7 +74,7 @@ public sealed class MailingComposer(
         return $"""
             Du får det här mejlet eftersom du har ett konto på Quizlas.<br />
             <a href="{unsubscribe}" style="color: #6b7280; text-decoration: underline;">Avsluta prenumeration på nyheter</a><br />
-            Quizlas · {business} · <a href="mailto:{contact}" style="color: #9ca3af; text-decoration: none;">{contact}</a>
+            {business} · <a href="mailto:{contact}" style="color: #9ca3af; text-decoration: none;">{contact}</a>
             """;
     }
 }
