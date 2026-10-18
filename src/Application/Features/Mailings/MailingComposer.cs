@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Application.Common.Interfaces;
+using Application.Features.DailyChallenges;
 
 using Domain.Entities;
 using Domain.Enums;
@@ -17,7 +18,6 @@ public sealed class MailingComposer(
     IMailingUnsubscribeTokens tokens)
 {
     private static readonly CultureInfo Swedish = CultureInfo.GetCultureInfo("sv-SE");
-    private static readonly TimeZoneInfo Stockholm = TimeZoneInfo.FindSystemTimeZoneById("Europe/Stockholm");
 
     /// <summary>The terms-change notice period announced in the email ({villkorsdatum}).</summary>
     public const int TermsNoticeDays = 30;
@@ -55,8 +55,12 @@ public sealed class MailingComposer(
         new(settings.FrontendBaseUrl, $"/avregistrera?token={Uri.EscapeDataString(tokens.Create(userId))}");
 
     /// <summary>The date the updated terms take effect: <see cref="TermsNoticeDays"/> after sending.</summary>
+    /// <remarks>
+    /// Uses <see cref="DailyChallengeCalendar"/> rather than the OS time zone database, which the
+    /// Alpine container image may not have.
+    /// </remarks>
     public static string TermsDateFor(DateTimeOffset sentOn) =>
-        TimeZoneInfo.ConvertTime(sentOn, Stockholm).AddDays(TermsNoticeDays).ToString("d MMMM yyyy", Swedish);
+        DailyChallengeCalendar.StockholmDate(sentOn).AddDays(TermsNoticeDays).ToString("d MMMM yyyy", Swedish);
 
     private Dictionary<string, string> Variables(string firstName, DateTimeOffset sentOn) => new()
     {

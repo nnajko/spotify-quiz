@@ -571,4 +571,14 @@ public sealed class MailingTests : IDisposable
 
         email.Subject.Should().Be("Hej där");
     }
+
+    [Theory]
+    [InlineData("2026-10-18T10:00:00+00:00", "17 november 2026")]
+    [InlineData("2026-10-18T22:30:00+00:00", "18 november 2026")] // already 19 Oct in Stockholm (CEST)
+    [InlineData("2026-12-31T23:30:00+00:00", "31 januari 2027")]   // already 1 Jan in Stockholm (CET)
+    public void TermsDateFor_UsesSwedishDateWithoutTheOsTimeZoneDatabase(string sentOn, string expected)
+    {
+        MailingComposer.TermsDateFor(DateTimeOffset.Parse(sentOn, System.Globalization.CultureInfo.InvariantCulture))
+            .Should().Be(expected);
+    }
 }
