@@ -68,4 +68,10 @@ public class User : BaseEntity
     /// On by default; changed under Inställningar.
     /// </summary>
     public bool QuizReadyEmails { get; set; } = true;
+
+    /// <summary>
+    /// Receive news and offers from Quizlas (admin mailings). Service emails (password reset,
+    /// quiz ready, ...) are not affected. Turned off from Inställningar or the unsubscribe link.
+    /// </summary>
+    public bool NewsEmails { get; set; } = true;
 }

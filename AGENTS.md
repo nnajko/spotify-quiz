@@ -371,7 +371,7 @@ SignalR is part of ASP.NET Core (no extra package).
 
 ## Configuration Sections
 
-See `.env.example` for every variable. Sections: `Db`, `Jwt`, `Cors`, `Spotify`, `Gemini`, `Quiz` (RegenerationCap), `Moderation` (Mode Off/Shadow/Auto), `Smtp`, `Stripe`, `Google` (optional ClientId), `Legal` (seller details for order emails), `Retention` (days), `Reengagement` (optional pacing), `DefaultUser`, `Unsplash`, `Cloudflare` (optional cache purging), `Serilog`, `Seq`. Options are validated with FluentValidation at startup (`AddOptionsWithFluentValidation`).
+See `.env.example` for every variable. Sections: `Db`, `Jwt`, `Cors`, `Spotify`, `Gemini`, `Quiz` (RegenerationCap), `Moderation` (Mode Off/Shadow/Auto), `Smtp`, `Stripe`, `Google` (optional ClientId), `Legal` (seller details for order emails), `Retention` (days), `Reengagement` (optional pacing), `Mailings` (admin mailing pacing and optional `ApiBaseUrl` for one-click unsubscribe), `DefaultUser`, `Unsplash`, `Cloudflare` (optional cache purging), `Serilog`, `Seq`. Options are validated with FluentValidation at startup (`AddOptionsWithFluentValidation`).
 
 ## Architecture Rules
 

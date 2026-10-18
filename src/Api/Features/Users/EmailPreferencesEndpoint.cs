@@ -12,6 +12,8 @@ namespace Api.Features.Users;
 public sealed class UpdateEmailPreferencesRequest
 {
     public required bool QuizReady { get; init; }
+
+    public bool? News { get; init; }
 }
 
 public sealed class EmailPreferencesEndpoint : ICarterModule
@@ -35,7 +37,7 @@ public sealed class EmailPreferencesEndpoint : ICarterModule
         app.MapPut("api/users/me/email-preferences",
                 async (UpdateEmailPreferencesRequest request, ICommandHandler<UpdateEmailPreferencesCommand> handler) =>
                 {
-                    var result = await handler.Handle(new UpdateEmailPreferencesCommand { QuizReady = request.QuizReady }).ConfigureAwait(false);
+                    var result = await handler.Handle(new UpdateEmailPreferencesCommand { QuizReady = request.QuizReady, News = request.News }).ConfigureAwait(false);
                     return result.IsFailure
                         ? Results.BadRequest(result.ApplicationError)
                         : Results.NoContent();

@@ -26,6 +26,9 @@ internal sealed partial class CreditService(
     // Free gift, like the welcome bonus: must not count towards the paid tier.
     private const string ReengagementBonusDescription = "Re-engagement bonus credit";
 
+    // Thank-you credit from an admin mailing; also free, so it must not count towards the paid tier.
+    private const string MailingBonusDescription = "Mailing bonus credit";
+
     public async Task<int> GetAvailableCreditsAsync(Guid userId, CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;
@@ -199,6 +202,7 @@ internal sealed partial class CreditService(
         {
             RegistrationBonusSource => RegistrationBonusDescription,
             CreditSources.ReengagementBonus => ReengagementBonusDescription,
+            CreditSources.MailingBonus => MailingBonusDescription,
             "purchase" => "Purchased credit",
             "admin_grant" => "Admin granted credit",
             "refund" => "Refunded credit",
@@ -282,7 +286,7 @@ internal sealed partial class CreditService(
     public async Task<int> GetMaxSongsPerQuizAsync(Guid userId, CancellationToken ct = default)
     {
         // A user is on the paid tier if they've ever been granted any credit other than the free
-        // welcome / re-engagement bonuses (purchase, admin grant, or refund). Checked against the grant transaction log rather
+        // welcome / re-engagement / mailing bonuses (purchase, admin grant, or refund). Checked against the grant transaction log rather
         // than the Credits table: credits are kept when used, but RemoveCreditsAsync deletes
         // them, which would otherwise drop a paying user back to the free tier.
         var hasPaid = await context.CreditTransactions
@@ -290,7 +294,8 @@ internal sealed partial class CreditService(
                 t => t.UserId == userId &&
                      t.Type == CreditTransactionType.Grant &&
                      t.Description != RegistrationBonusDescription &&
-                     t.Description != ReengagementBonusDescription,
+                     t.Description != ReengagementBonusDescription &&
+                     t.Description != MailingBonusDescription,
                 ct)
             .ConfigureAwait(false);
 

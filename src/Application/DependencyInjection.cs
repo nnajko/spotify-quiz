@@ -19,5 +19,6 @@ public static class ApplicationServiceRegistration
         builder.Services.AddMessagingFromAssembly(assembly);
 
         builder.Services.AddScoped<Features.Quizzes.IQuizReadyNotifier, Features.Quizzes.QuizReadyNotifier>();
+        builder.Services.AddScoped<Features.Mailings.MailingComposer>();
     }
 }

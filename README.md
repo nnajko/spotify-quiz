@@ -115,6 +115,7 @@ Settings come from `appsettings.json`, `appsettings.Development.json` (not commi
 | `Reengagement` | Optional batch size/interval for the re-engagement campaign (defaults: 50 per 60 min) |
 | `DefaultUser` | Admin user seeded (and marked verified) on first start |
 | `Unsplash` | Access key for cover images |
+| `Mailings` | Admin mailings: `PerMinute` (default 30), `DailyLimit` per rolling 24 h (default 280, under Brevo's free 300/day so service emails still fit) and optional `ApiBaseUrl` (public API URL, enables the one-click `List-Unsubscribe` header) |
 | `Cloudflare` | Optional `ZoneId`, `ApiToken` and `SiteUrl` (default `https://www.quizlas.se`) for automatic edge-cache purging; empty disables it |
 | `Serilog`, `Seq` | Logging |
 
@@ -261,6 +262,7 @@ Quizzes owned by an admin account are publicly credited to **Quizlas** (like own
 | Content | `banners`, `daily`, `songs/backfill-previews`, `songs/recheck-years` (re-checks original years for "Gissa året") |
 | Contact | `contact-messages` (paged; `status` = all/unread/read, `search`), `contact-messages/unread-count`, `contact-messages/{id}/read`, delete |
 | Re-engagement | `reengagement/preview`, `reengagement/queue`, `reengagement/status`, `reengagement/test-email` |
+| Mailings | `mailings` (list, POST draft), `mailings/{id}` (GET detail with counts and failures, PUT draft, DELETE draft), `mailings/preview` (renders unsaved content for the admin), `mailings/audience-count?audience=AllVerified\|Paying\|TestOnly`, `mailings/{id}/test` (to the admin only), `mailings/{id}/start`, `pause`, `resume`, `cancel`, `retry-failed` |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -335,9 +337,18 @@ This project follows **Clean Architecture**: Domain has no dependencies, Applica
 ### Credits
 
 - 1 welcome credit after email verification (or Google sign-in), credits valid for 2 years, FIFO use
-- Sources: `registration_bonus`, `purchase`, `admin_grant`, `refund`, `reengagement_bonus`
+- Sources: `registration_bonus`, `purchase`, `admin_grant`, `refund`, `reengagement_bonus`, `mailing_bonus` (one per user and mailing, external reference `mailing:{id}`; bonuses don't count towards the paid tier)
 - One generation per 30 minutes; quiz length Short (10), Medium (15) or Long (25) songs, capped at 10 for users who have never bought credits
 - Packages: 1 for 19 SEK, 5 for 59 SEK, 10 for 99 SEK
+
+### Mailings ("Utskick")
+
+Admins write news emails in a small markup (`# Rubrik`, `## Underrubrik`, `**fet**`, `[länk](url)`, `[[Knapp]](url)`, `- punkt`, `---`) with the variables `{förnamn}`, `{villkorsdatum}` (send date + 30 days), `{spelaUrl}` and `{skapaUrl}`. `MailingMarkup` escapes everything first, allows only http(s)/mailto/site links and escapes variable values, so neither the body nor a user's name can inject HTML.
+- Audiences: `AllVerified` (verified, `NewsEmails` on), `Paying` (also a completed Stripe purchase) or `TestOnly` (the admin). Recipients are fixed when sending starts (`MailingRecipients`, unique per mailing and user).
+- `SendMailingsJob` sends paced batches. A recipient is marked as in progress before the SMTP call; one left in progress after a crash is marked failed (it may have been delivered) instead of being resent. Failed recipients can be retried by an admin.
+- Optional bonus credit: granted after a successful send, once per user and mailing (recipient flag, credit lookup and a filtered unique index). Not for `TestOnly`.
+- Unsubscribe: every email has `/avregistrera?token=…` in the footer plus `List-Unsubscribe` (mailto, and with `Mailings:ApiBaseUrl` an https one-click target with `List-Unsubscribe-Post`). The token is the user id with an HMAC derived from the JWT secret (no expiry, no extra config). `GET /api/mailings/unsubscribe?token=` reads the state; `POST` unsubscribes (also the RFC 8058 one-click target); `POST /api/mailings/resubscribe?token=` undoes it. It only sets `User.NewsEmails = false`; service emails are unaffected. Users can also switch it under Inställningar (`/api/users/me/email-preferences`, `news`).
+- Audit: the mailing records who created and started it, when, and the recipient count; start/pause/resume/cancel are logged.
 
 ### Publication and moderation
 
@@ -351,6 +362,7 @@ This project follows **Clean Architecture**: Domain has no dependencies, Applica
 | `SweepStuckQuizGenerationsJob` | Every 5 min | Fail and refund stalled generations |
 | `ModerateQuizJob` / `SweepUnmoderatedQuizzesJob` | On submit / every 15 min | Automated review |
 | `SendReengagementEmailsJob` | Every 5 min (sends in paced batches) | Re-engagement campaign |
+| `SendMailingsJob` | Every minute (at most `Mailings:PerMinute`, within `DailyLimit`) | Admin mailings ("Utskick") |
 | `DataRetentionJob` | Daily 01:30 UTC | Retention policy (see `Retention` options) |
 | `CleanupExpiredRefreshTokensJob` | Hourly | Remove expired refresh tokens |
 | `BackfillSongPreviewsJob` | On demand (admin) | Look up missing previews |

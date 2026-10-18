@@ -35,6 +35,8 @@ internal sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext
     public DbSet<QuizReport> QuizReports => Set<QuizReport>();
     public DbSet<ModerationTerm> ModerationTerms => Set<ModerationTerm>();
     public DbSet<ProcessedStripeEvent> ProcessedStripeEvents => Set<ProcessedStripeEvent>();
+    public DbSet<Mailing> Mailings => Set<Mailing>();
+    public DbSet<MailingRecipient> MailingRecipients => Set<MailingRecipient>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

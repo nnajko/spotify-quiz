@@ -132,7 +132,34 @@ public interface IEmailService
 
     /// <summary>Renders the quiz-ready email (subject + HTML) without sending it.</summary>
     EmailPreview RenderQuizReadyEmail(string firstName, Guid quizId, string quizTitle, string language);
+
+    /// <summary>
+    /// Wraps an admin mailing (already rendered to safe HTML) in the shared email layout.
+    /// </summary>
+    EmailPreview RenderMailingEmail(MailingEmailContent content);
+
+    /// <summary>
+    /// Sends a rendered mailing with List-Unsubscribe headers (RFC 2369 / RFC 8058 one-click).
+    /// </summary>
+    Task<Result> SendMailingEmailAsync(
+        string email,
+        EmailPreview mailing,
+        MailingUnsubscribe unsubscribe,
+        CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Parts of an admin mailing. <see cref="Heading"/> and <see cref="Preheader"/> are plain text
+/// (encoded by the layout); <see cref="BodyHtml"/> and <see cref="FooterHtml"/> are trusted HTML
+/// produced by the mailing renderer.
+/// </summary>
+public sealed record MailingEmailContent(string Subject, string Preheader, string Heading, string BodyHtml, string FooterHtml);
+
+/// <summary>
+/// Unsubscribe targets for the List-Unsubscribe header: an https URL that accepts a one-click
+/// POST (optional) and a mailto fallback (optional).
+/// </summary>
+public sealed record MailingUnsubscribe(Uri? OneClickUrl, string? Mailto);
 
 /// <summary>
 /// A rendered email, used for previews in the admin panel.

@@ -95,6 +95,11 @@ public static class InfrastructureServiceRegistration
         // Re-engagement campaign for users whose verification email never arrived
         builder.Services.AddOptionsWithFluentValidation<ReengagementOptions>(ReengagementOptions.SectionName);
         builder.Services.AddSingleton<IReengagementSettings, ReengagementSettings>();
+
+        // Admin mailings ("Utskick"): pacing and signed unsubscribe links
+        builder.Services.AddOptionsWithFluentValidation<MailingOptions>(MailingOptions.SectionName);
+        builder.Services.AddSingleton<IMailingSettings, MailingSettings>();
+        builder.Services.AddSingleton<IMailingUnsubscribeTokens, MailingUnsubscribeTokens>();
         builder.Services.AddSingleton<IRateLimitService, RateLimitService>();
 
         // Automated quiz moderation (word list + Gemini review), Shadow mode by default

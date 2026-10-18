@@ -63,7 +63,7 @@ internal sealed partial class EmailService(
             subject,
             body,
             replyToEmail: senderEmail,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result> SendWelcomeEmailAsync(
@@ -164,7 +164,7 @@ internal sealed partial class EmailService(
         var subject = L("OrderSubject", language, order.OrderReference);
         var body = BuildOrderConfirmationBody(order, language);
 
-        return await SendEmailAsync(order.Email, subject, body, replyToEmail: order.SellerEmail, cancellationToken)
+        return await SendEmailAsync(order.Email, subject, body, replyToEmail: order.SellerEmail, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -192,25 +192,93 @@ internal sealed partial class EmailService(
             .ConfigureAwait(false);
     }
 
+    public EmailPreview RenderMailingEmail(MailingEmailContent content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var html = BuildEmailLayout(
+            System.Net.WebUtility.HtmlEncode(content.Heading),
+            AccentGreen,
+            content.BodyHtml,
+            content.FooterHtml,
+            content.Preheader);
+        return new EmailPreview(content.Subject, html);
+    }
+
+    public async Task<Result> SendMailingEmailAsync(
+        string email,
+        EmailPreview mailing,
+        MailingUnsubscribe unsubscribe,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(mailing);
+        ArgumentNullException.ThrowIfNull(unsubscribe);
+
+        LogSendingEmail("mailing", email);
+
+        return await SendEmailAsync(email, mailing.Subject, mailing.Html, unsubscribe: unsubscribe, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Builds the MIME message. Mailings get List-Unsubscribe (and, with an https target,
+    /// List-Unsubscribe-Post for one-click) so inboxes can offer their own unsubscribe button.
+    /// </summary>
+    internal MimeMessage BuildMessage(
+        string toEmail,
+        string subject,
+        string htmlBody,
+        string? replyToEmail = null,
+        MailingUnsubscribe? unsubscribe = null)
+    {
+        var message = new MimeMessage();
+        message.From.Add(new MailboxAddress(_options.FromName, _options.FromEmail));
+        message.To.Add(MailboxAddress.Parse(toEmail));
+        message.Subject = subject;
+        message.Body = new TextPart(MimeKit.Text.TextFormat.Html) { Text = htmlBody };
+
+        if (!string.IsNullOrEmpty(replyToEmail))
+        {
+            message.ReplyTo.Add(MailboxAddress.Parse(replyToEmail));
+        }
+
+        if (unsubscribe is not null)
+        {
+            var targets = new List<string>();
+            if (unsubscribe.OneClickUrl is not null)
+            {
+                targets.Add($"<{unsubscribe.OneClickUrl.AbsoluteUri}>");
+            }
+
+            if (!string.IsNullOrWhiteSpace(unsubscribe.Mailto))
+            {
+                targets.Add($"<mailto:{unsubscribe.Mailto}?subject=Avregistrera>");
+            }
+
+            if (targets.Count > 0)
+            {
+                message.Headers.Add("List-Unsubscribe", string.Join(", ", targets));
+            }
+
+            if (unsubscribe.OneClickUrl is not null)
+            {
+                message.Headers.Add("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+            }
+        }
+
+        return message;
+    }
+
     private async Task<Result> SendEmailAsync(
         string toEmail,
         string subject,
         string htmlBody,
         string? replyToEmail = null,
+        MailingUnsubscribe? unsubscribe = null,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            using var message = new MimeMessage();
-            message.From.Add(new MailboxAddress(_options.FromName, _options.FromEmail));
-            message.To.Add(MailboxAddress.Parse(toEmail));
-            message.Subject = subject;
-            message.Body = new TextPart(MimeKit.Text.TextFormat.Html) { Text = htmlBody };
-
-            if (!string.IsNullOrEmpty(replyToEmail))
-            {
-                message.ReplyTo.Add(MailboxAddress.Parse(replyToEmail));
-            }
+            using var message = BuildMessage(toEmail, subject, htmlBody, replyToEmail, unsubscribe);
 
             // Auto: implicit TLS on port 465, STARTTLS when offered on other ports (e.g. 25)
             var socketOptions = _options.UseSsl ? SecureSocketOptions.Auto : SecureSocketOptions.None;
@@ -265,8 +333,13 @@ internal sealed partial class EmailService(
     /// <summary>
     /// Shared email layout wrapper for all user-facing emails.
     /// </summary>
-    private static string BuildEmailLayout(string heading, string accentColor, string innerContent, string footerText)
+    private static string BuildEmailLayout(string heading, string accentColor, string innerContent, string footerText, string? preheader = null)
     {
+        // Preview text for inboxes: hidden in the body, padded so the inbox doesn't pull in more text
+        var preheaderHtml = string.IsNullOrWhiteSpace(preheader)
+            ? string.Empty
+            : $"""<div style="display: none; max-height: 0; overflow: hidden; mso-hide: all;">{System.Net.WebUtility.HtmlEncode(preheader)}{string.Concat(Enumerable.Repeat("&#847;&zwnj;&nbsp;", 40))}</div>""";
+
         return $$"""
             <!DOCTYPE html>
             <html lang="en">
@@ -276,6 +349,7 @@ internal sealed partial class EmailService(
                 <title>{{heading}}</title>
             </head>
             <body style="margin: 0; padding: 0; background-color: {{ColorPageBg}}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+                {{preheaderHtml}}
                 <!-- Outer wrapper for background color -->
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: {{ColorPageBg}};">
                     <tr>

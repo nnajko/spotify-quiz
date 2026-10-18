@@ -13,6 +13,9 @@ public sealed record EmailPreferencesDto
 {
     /// <summary>Email me when a quiz I created is ready (only sent when I've left the site).</summary>
     public required bool QuizReady { get; init; }
+
+    /// <summary>News and offers from Quizlas (admin mailings).</summary>
+    public required bool News { get; init; }
 }
 
 public sealed record GetEmailPreferencesQuery : IQuery<EmailPreferencesDto>;
@@ -20,6 +23,9 @@ public sealed record GetEmailPreferencesQuery : IQuery<EmailPreferencesDto>;
 public sealed record UpdateEmailPreferencesCommand : ICommand
 {
     public required bool QuizReady { get; init; }
+
+    /// <summary>Null leaves the news preference unchanged (older clients).</summary>
+    public bool? News { get; init; }
 }
 
 internal sealed class GetEmailPreferencesQueryHandler(
@@ -37,7 +43,7 @@ internal sealed class GetEmailPreferencesQueryHandler(
         var preferences = await context.Users
             .AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new EmailPreferencesDto { QuizReady = u.QuizReadyEmails })
+            .Select(u => new EmailPreferencesDto { QuizReady = u.QuizReadyEmails, News = u.NewsEmails })
             .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
@@ -67,6 +73,11 @@ internal sealed class UpdateEmailPreferencesCommandHandler(
         }
 
         user.QuizReadyEmails = command.QuizReady;
+        if (command.News is { } news)
+        {
+            user.NewsEmails = news;
+        }
+
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         return Result.Success();

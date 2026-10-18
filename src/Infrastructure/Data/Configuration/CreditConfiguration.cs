@@ -40,5 +40,11 @@ internal sealed class CreditConfiguration : IEntityTypeConfiguration<Credit>
             .IsUnique()
             .HasFilter("\"Source\" = 'reengagement_bonus'")
             .HasDatabaseName("IX_Credits_UserId_Source_ReengagementBonus");
+
+        // Database backstop: at most one bonus credit per user and mailing ("mailing:{id}")
+        builder.HasIndex(x => new { x.UserId, x.ExternalReference })
+            .IsUnique()
+            .HasFilter("\"Source\" = 'mailing_bonus'")
+            .HasDatabaseName("IX_Credits_UserId_ExternalReference_MailingBonus");
     }
 }

@@ -42,6 +42,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         // Existing accounts get the email too (on by default, like new ones). The sentinel is
         // true so EF still writes an explicit false instead of falling back to the default.
         builder.Property(x => x.QuizReadyEmails).HasDefaultValue(true).HasSentinel(true);
+        builder.Property(x => x.NewsEmails).HasDefaultValue(true).HasSentinel(true);
 
         builder.Property(x => x.GoogleSubject).HasMaxLength(255);
         builder.HasIndex(x => x.GoogleSubject)

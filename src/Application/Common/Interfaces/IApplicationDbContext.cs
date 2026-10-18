@@ -34,6 +34,8 @@ public interface IApplicationDbContext
     public DbSet<ModerationTerm> ModerationTerms { get; }
     public DbSet<QuizReport> QuizReports { get; }
     public DbSet<ProcessedStripeEvent> ProcessedStripeEvents { get; }
+    public DbSet<Mailing> Mailings { get; }
+    public DbSet<MailingRecipient> MailingRecipients { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

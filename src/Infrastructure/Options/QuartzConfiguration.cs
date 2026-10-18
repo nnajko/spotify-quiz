@@ -61,6 +61,19 @@ internal static class QuartzConfiguration
                 .RepeatForever())
             .WithDescription("Sends queued re-engagement emails in paced batches"));
 
+        options.AddJob<SendMailingsJob>(c => c
+            .WithIdentity(SendMailingsJob.Name));
+
+        options.AddTrigger(c => c
+            .ForJob(SendMailingsJob.Name)
+            .WithIdentity(SendMailingsJob.TriggerName)
+            // Once a minute: each run sends at most Mailings:PerMinute emails
+            .StartAt(DateTimeOffset.UtcNow.AddSeconds(45))
+            .WithSimpleSchedule(s => s
+                .WithIntervalInMinutes(1)
+                .RepeatForever())
+            .WithDescription("Sends admin mailings in paced batches"));
+
         options.AddJob<ModerateQuizJob>(c => c
             .StoreDurably()
             .WithIdentity(ModerateQuizJob.Name));
