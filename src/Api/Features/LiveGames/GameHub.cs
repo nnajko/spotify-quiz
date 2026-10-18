@@ -81,6 +81,10 @@ public sealed partial class GameHub(
 
     public Task ShowScoreboard() => HostActionAsync(game => game.ShowScoreboard(Now));
 
+    public Task HostPause() => HostActionAsync(game => game.Pause(Now));
+
+    public Task HostResume() => HostActionAsync(game => game.Resume(Now));
+
     public Task Finish() => HostActionAsync(game =>
     {
         game.Finish(Now);

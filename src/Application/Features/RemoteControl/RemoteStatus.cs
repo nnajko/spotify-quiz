@@ -37,6 +37,9 @@ public sealed record RemoteStatus
     /// <summary>The song volume on the host screen (or its paired TV), 0..1, for the remote's volume buttons.</summary>
     public double? Volume { get; init; }
 
+    /// <summary>The game is paused ("Pausa"), so the remote shows "Fortsätt".</summary>
+    public bool Paused { get; init; }
+
     public Result Validate()
     {
         string?[] texts = [QuizTitle, Stage, SectionTitle, SongTitle, SongArtist, Answer];
@@ -97,9 +100,11 @@ public static class RemoteCommands
     public const string Start = "start";
     public const string VolumeUp = "volumeUp";
     public const string VolumeDown = "volumeDown";
+    public const string Pause = "pause";
+    public const string Resume = "resume";
 
     private static readonly HashSet<string> Allowed =
-        new(StringComparer.Ordinal) { Next, Previous, Reveal, TogglePlay, Scoreboard, Start, VolumeUp, VolumeDown };
+        new(StringComparer.Ordinal) { Next, Previous, Reveal, TogglePlay, Scoreboard, Start, VolumeUp, VolumeDown, Pause, Resume };
 
     public static bool IsAllowed(string? command) => command is not null && Allowed.Contains(command);
 }

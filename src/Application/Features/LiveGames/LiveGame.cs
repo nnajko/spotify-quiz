@@ -145,6 +145,9 @@ public sealed class LiveGame
     /// <summary>Length of the 3-2-1 countdown between the Ready screen and the first question.</summary>
     internal static readonly TimeSpan StartCountdown = TimeSpan.FromSeconds(3);
 
+    /// <summary>The 3-2-1 shown after "Fortsätt" before a paused question continues.</summary>
+    internal static readonly TimeSpan ResumeCountdown = TimeSpan.FromSeconds(3);
+
     private const int LeaderboardSize = 5;
 
     /// <summary>Longest away time a phone may report on its own (when the server never saw it leave).</summary>
@@ -180,6 +183,12 @@ public sealed class LiveGame
 
     // When the last answer to the open question arrived (for the early "everyone answered" reveal).
     private DateTimeOffset? _lastAnswerAt;
+
+    // Pause ("Pausa"): when the host paused, and when a requested resume takes effect (after the
+    // 3-2-1), or null. While paused, timers, answers and away time are frozen.
+    private DateTimeOffset? _pausedAt;
+    private DateTimeOffset? _resumeAt;
+    private bool _countdownWasRunning;
 
     public LiveGame(
         string code,
@@ -438,6 +447,11 @@ public sealed class LiveGame
     {
         lock (_lock)
         {
+            if (_pausedAt is not null)
+            {
+                return Result.Failure(LiveGameErrors.Paused);
+            }
+
             switch (_phase)
             {
                 case LiveGamePhase.Lobby:
@@ -490,6 +504,17 @@ public sealed class LiveGame
     {
         lock (_lock)
         {
+            if (_pausedAt is not null)
+            {
+                if (_resumeAt is { } resumeAt && now >= resumeAt)
+                {
+                    FinishResume(resumeAt);
+                    return true;
+                }
+
+                return false;
+            }
+
             if (_phase == LiveGamePhase.Ready && _countdownStartedAt is { } started && now >= started + StartCountdown)
             {
                 OpenFirstQuestionCore(now);
@@ -519,7 +544,7 @@ public sealed class LiveGame
         {
             lock (_lock)
             {
-                return _phase == LiveGamePhase.Question && _currentIndex >= 0 && Questions[_currentIndex].IsMultipleChoice
+                return _pausedAt is null && _phase == LiveGamePhase.Question && _currentIndex >= 0 && Questions[_currentIndex].IsMultipleChoice
                     ? _questionOpenedAt + AnswerWindow
                     : null;
             }
@@ -552,6 +577,11 @@ public sealed class LiveGame
     {
         lock (_lock)
         {
+            if (_pausedAt is not null)
+            {
+                return Result.Failure(LiveGameErrors.Paused);
+            }
+
             if (_phase == LiveGamePhase.Standings)
             {
                 _phase = LiveGamePhase.Reveal;
@@ -606,6 +636,11 @@ public sealed class LiveGame
     {
         lock (_lock)
         {
+            if (_pausedAt is not null)
+            {
+                return Result.Failure(LiveGameErrors.Paused);
+            }
+
             if (_phase == LiveGamePhase.Decisive)
             {
                 _phase = LiveGamePhase.DecisiveReveal;
@@ -627,6 +662,11 @@ public sealed class LiveGame
     {
         lock (_lock)
         {
+            if (_pausedAt is not null)
+            {
+                return Result.Failure(LiveGameErrors.Paused);
+            }
+
             if (_phase is not (LiveGamePhase.Reveal or LiveGamePhase.Question or LiveGamePhase.Standings))
             {
                 return Result.Failure(LiveGameErrors.InvalidPhase);
@@ -642,6 +682,124 @@ public sealed class LiveGame
             return Result.Success();
         }
     }
+
+    /// <summary>
+    /// "Pausa": freezes the game wherever it is. An open question's answer window, auto-reveal and
+    /// speed bonus stop counting (the remaining time is kept), answers are refused, and away time
+    /// isn't counted. Pausing while a resume countdown runs cancels the resume.
+    /// </summary>
+    public Result Pause(DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            if (_phase == LiveGamePhase.Finished)
+            {
+                return Result.Failure(LiveGameErrors.InvalidPhase);
+            }
+
+            if (_pausedAt is not null)
+            {
+                _resumeAt = null;
+                _lastActivityAt = now;
+                return Result.Success();
+            }
+
+            // Close the answer window so the pause doesn't count as time away; Resume opens a new one
+            if (_phase == LiveGamePhase.Question)
+            {
+                CloseQuestionWindow(now);
+            }
+
+            _countdownWasRunning = _phase == LiveGamePhase.Ready && _countdownStartedAt is not null;
+            _countdownStartedAt = null;
+            _pausedAt = now;
+            _resumeAt = null;
+            _lastActivityAt = now;
+            return Result.Success();
+        }
+    }
+
+    /// <summary>
+    /// "Fortsätt". An open question (or a running Ready countdown) continues after a short 3-2-1
+    /// (<see cref="ResumeCountdown"/>) so nobody is surprised; other phases continue at once.
+    /// </summary>
+    public Result Resume(DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            if (_pausedAt is null)
+            {
+                return Result.Success();
+            }
+
+            if (_phase == LiveGamePhase.Question || _countdownWasRunning)
+            {
+                _resumeAt ??= now + ResumeCountdown;
+            }
+            else
+            {
+                FinishResume(now);
+            }
+
+            _lastActivityAt = now;
+            return Result.Success();
+        }
+    }
+
+    /// <summary>Whether the game is paused (also during the 3-2-1 before it continues).</summary>
+    public bool IsPaused
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _pausedAt is not null;
+            }
+        }
+    }
+
+    // Ends the pause at <paramref name="at"/>: the open question's clock moves forward by the pause
+    // length, so remaining time, speed bonus and the client countdown carry on where they stopped.
+    private void FinishResume(DateTimeOffset at)
+    {
+        if (_pausedAt is not { } pausedAt)
+        {
+            return;
+        }
+
+        var paused = at - pausedAt;
+        if (_phase == LiveGamePhase.Question && _currentIndex >= 0)
+        {
+            _questionOpenedAt += paused;
+            if (_lastAnswerAt is { } last)
+            {
+                _lastAnswerAt = last + paused;
+            }
+
+            _questionWindows.Add(new QuestionWindow(_currentIndex, at));
+        }
+
+        if (_phase == LiveGamePhase.Ready && _countdownWasRunning)
+        {
+            _countdownStartedAt = at;
+        }
+
+        ClearPause();
+        _lastActivityAt = at;
+    }
+
+    private void ClearPause()
+    {
+        _pausedAt = null;
+        _resumeAt = null;
+        _countdownWasRunning = false;
+    }
+
+    // Frozen remaining seconds of an open multiple-choice question while paused, else null.
+    private int? PausedSecondsLeft() =>
+        _pausedAt is { } pausedAt && OpenChoiceQuestionAt() is { } openedAt
+            ? Math.Max(0, (int)Math.Ceiling((openedAt + AnswerWindow - pausedAt).TotalSeconds))
+            : null;
 
     /// <summary>
     /// "Kör igen": starts another round on the same game after it has finished, so players, teams,
@@ -697,6 +855,7 @@ public sealed class LiveGame
 
             _currentIndex = -1;
             _lastAnswerAt = null;
+            ClearPause();
             _roundNumber++;
             EnterReady(now);
             return Result.Success();
@@ -711,6 +870,7 @@ public sealed class LiveGame
     {
         lock (_lock)
         {
+            ClearPause();
             if (_phase == LiveGamePhase.Question)
             {
                 RevealCurrent(now);
@@ -782,6 +942,11 @@ public sealed class LiveGame
                 return Result.Failure(LiveGameErrors.AnswersClosed);
             }
 
+            if (_pausedAt is not null)
+            {
+                return Result.Failure(LiveGameErrors.Paused);
+            }
+
             if (!_players.ContainsKey(playerId))
             {
                 return Result.Failure(LiveGameErrors.PlayerNotFound);
@@ -839,6 +1004,11 @@ public sealed class LiveGame
             if (_phase != LiveGamePhase.Question || _currentIndex < 0 || _revealed.Contains(_currentIndex))
             {
                 return Result.Failure(LiveGameErrors.AnswersClosed);
+            }
+
+            if (_pausedAt is not null)
+            {
+                return Result.Failure(LiveGameErrors.Paused);
             }
 
             if (!_players.ContainsKey(playerId))
@@ -935,6 +1105,11 @@ public sealed class LiveGame
                 return Result.Failure(LiveGameErrors.AnswersClosed);
             }
 
+            if (_pausedAt is not null)
+            {
+                return Result.Failure(LiveGameErrors.Paused);
+            }
+
             if (!_players.ContainsKey(playerId))
             {
                 return Result.Failure(LiveGameErrors.PlayerNotFound);
@@ -976,6 +1151,10 @@ public sealed class LiveGame
                 AnswerWindowSeconds = AnswerWindow.TotalSeconds,
                 Phase = _phase,
                 CountdownStarted = _phase == LiveGamePhase.Ready && _countdownStartedAt is not null,
+                Paused = _pausedAt is not null,
+                PausedAt = _pausedAt,
+                ResumeAt = _resumeAt,
+                PausedSecondsLeft = PausedSecondsLeft(),
                 CurrentIndex = _currentIndex,
                 TotalQuestions = Questions.Count,
                 HasDecisiveQuestion = DecisiveQuestion is not null,
@@ -1064,7 +1243,7 @@ public sealed class LiveGame
             var question = CurrentQuestionOrNull();
             var revealed = question is not null && IsCurrentRevealed();
             var secondsLeft = _phase == LiveGamePhase.Question && question?.IsMultipleChoice == true
-                ? Math.Max(0, (int)Math.Ceiling((_questionOpenedAt + AnswerWindow - now).TotalSeconds))
+                ? Math.Max(0, (int)Math.Ceiling((_questionOpenedAt + AnswerWindow - (_pausedAt ?? now)).TotalSeconds))
                 : (int?)null;
 
             return new LiveGameTvView
@@ -1077,6 +1256,10 @@ public sealed class LiveGame
                 AnswerWindowSeconds = AnswerWindow.TotalSeconds,
                 Phase = _phase,
                 CountdownStarted = _phase == LiveGamePhase.Ready && _countdownStartedAt is not null,
+                Paused = _pausedAt is not null,
+                PausedAt = _pausedAt,
+                ResumeAt = _resumeAt,
+                PausedSecondsLeft = PausedSecondsLeft(),
                 CurrentIndex = _currentIndex,
                 TotalQuestions = Questions.Count,
                 HasDecisiveQuestion = DecisiveQuestion is not null,
@@ -1202,6 +1385,10 @@ public sealed class LiveGame
                 Team = player.Team,
                 Phase = _phase,
                 CountdownStarted = _phase == LiveGamePhase.Ready && _countdownStartedAt is not null,
+                Paused = _pausedAt is not null,
+                PausedAt = _pausedAt,
+                ResumeAt = _resumeAt,
+                PausedSecondsLeft = PausedSecondsLeft(),
                 CurrentIndex = _currentIndex,
                 TotalQuestions = Questions.Count,
                 SectionTitle = question?.SectionTitle,

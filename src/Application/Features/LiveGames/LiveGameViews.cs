@@ -22,6 +22,18 @@ public sealed record LiveGameHostView
 
     /// <summary>Ready phase: whether the host has started the 3-2-1 countdown to the first question.</summary>
     public bool CountdownStarted { get; init; }
+
+    /// <summary>The host paused the game ("Pausa"); timers and answers are frozen.</summary>
+    public bool Paused { get; init; }
+
+    /// <summary>When the pause started, or null.</summary>
+    public DateTimeOffset? PausedAt { get; init; }
+
+    /// <summary>When a requested resume takes effect (after a 3-2-1), or null.</summary>
+    public DateTimeOffset? ResumeAt { get; init; }
+
+    /// <summary>While paused during a multiple-choice question: the frozen seconds left.</summary>
+    public int? PausedSecondsLeft { get; init; }
     public required int CurrentIndex { get; init; }
     public required int TotalQuestions { get; init; }
     public required bool HasDecisiveQuestion { get; init; }
@@ -100,6 +112,18 @@ public sealed record LiveGamePlayerView
 
     /// <summary>Ready phase: whether the host has started the 3-2-1 countdown to the first question.</summary>
     public bool CountdownStarted { get; init; }
+
+    /// <summary>The host paused the game ("Pausa"); timers and answers are frozen.</summary>
+    public bool Paused { get; init; }
+
+    /// <summary>When the pause started, or null.</summary>
+    public DateTimeOffset? PausedAt { get; init; }
+
+    /// <summary>When a requested resume takes effect (after a 3-2-1), or null.</summary>
+    public DateTimeOffset? ResumeAt { get; init; }
+
+    /// <summary>While paused during a multiple-choice question: the frozen seconds left.</summary>
+    public int? PausedSecondsLeft { get; init; }
     public required int CurrentIndex { get; init; }
     public required int TotalQuestions { get; init; }
     public string? SectionTitle { get; init; }

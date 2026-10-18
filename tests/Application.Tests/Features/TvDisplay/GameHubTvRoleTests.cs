@@ -42,7 +42,7 @@ public sealed class GameHubTvRoleTests
 
     public static TheoryData<string> HostAndPlayerCalls => new()
     {
-        "Start", "Next", "Previous", "Reveal", "ShowScoreboard", "Finish", "HostPairTv", "HostUnpairTv", "HostSetTvVolume", "SubmitChoice"
+        "Start", "Next", "Previous", "Reveal", "ShowScoreboard", "Finish", "HostPairTv", "HostUnpairTv", "HostSetTvVolume", "HostPause", "HostResume", "SubmitChoice"
     };
 
     [Theory]
@@ -62,6 +62,8 @@ public sealed class GameHubTvRoleTests
             "HostPairTv" => () => hub.HostPairTv("ABCDEF"),
             "HostUnpairTv" => hub.HostUnpairTv,
             "HostSetTvVolume" => () => hub.HostSetTvVolume(0.5),
+            "HostPause" => hub.HostPause,
+            "HostResume" => hub.HostResume,
             _ => () => hub.SubmitChoice(0)
         };
 

@@ -38,6 +38,10 @@ public static class LiveGameErrors
         "LiveGame.InvalidPhase",
         "That action isn't possible right now.");
 
+    public static readonly ApplicationError Paused = new(
+        "LiveGame.Paused",
+        "The game is paused.");
+
     public static readonly ApplicationError AnswersClosed = new(
         "LiveGame.AnswersClosed",
         "Answers are closed for this question.");
